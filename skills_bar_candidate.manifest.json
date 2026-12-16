@@ -1,0 +1,147 @@
+{
+  "candidate_sha256": "4eb2258479ab4a1e21249748ef1861a9fa244e9aea4222725df4e039ac8aa475",
+  "candidate_bytes": 7937,
+  "source_sha256": "717f51e24b1fad7b6b67f3dff01c6bac04c457ce5142f7a7ec72becae14a3259",
+  "captured33f_source": "D:\\天涯明月刀\\analysis\\codex_takeover\\offline_sessions\\1d51b049ddb64e729fa8139411347f88.server.jsonl",
+  "global_key_count": 134,
+  "main_slots": [
+    [
+      15301001,
+      3
+    ],
+    [
+      15303001,
+      3
+    ],
+    [
+      15304001,
+      3
+    ],
+    [
+      15306001,
+      3
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ]
+  ],
+  "slot_type": 3,
+  "evidence": [
+    "33f and343 debugunion396a6a2/396a742 bothcall3961810",
+    "globalkey6u8,i32version,i32count<=500,8Brecords:39611f0",
+    "3bars u8init,i32count<=100,{i32id,u8type}:3961640,3961410",
+    "343handler1d47710 copiesworld+70 then1903b80 unpacks3bars",
+    "CONT_SLOT_SKILL enum1dbcd54 reads582ee30=double3.0",
+    "1adc22b/233 slotid/type passedto191edc0 at1adc33f",
+    "349activatesrestoredconfigvia1904000;187comesafterward"
+  ],
+  "checks": [
+    "captured33f strictdecoder consumesallbytes",
+    "unchanged343echo payload equalsreal33f payload",
+    "134globalkeybytespreserved",
+    "exactlyone343insertedbefore349",
+    "SavedPacket roundtrip/grouping"
+  ],
+  "boundary": "Main4skillslot mapping is explicit offline convenience layout, not claimed officialnewchar default; live UI acceptance pending"
+}

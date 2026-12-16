@@ -1,0 +1,30 @@
+--- static\skill_semantics\drinking_copy_optimization_20261116\native_shenbing_passive_damage_before.py
++++ native_shenbing_passive_damage.py
+@@ -12,7 +12,7 @@
+ from dataclasses import dataclass,replace
+ from functools import lru_cache
+ from pathlib import Path
+-import copy,json,math
++import copy,json,math,pickle
+ from native_shenbing_passives import (PassiveRejected,resources,original_drinking_quote)
+ from native_dungeon_damage import (Combatant,_raw_node,quote_player_attack,INT32_MAX,
+     catalog_from_profile)
+@@ -51,7 +51,8 @@
+         learned_skills=caster.learned_skills,target=target.actor_id,target_hp=(target.hp,target.max_hp),
+         target_rage=target_rage,target_buff_ids=target_buff_ids,target_buff_groups=target_buff_groups,
+         owned_decorators=owned_decorators)
+-    data=copy.deepcopy(caster.skill_catalog if caster.skill_catalog is not None else catalog_from_profile())
++    # 本地原资源目录仅含普通数据；保留所有节点的深隔离，减少Python递归复制。
++    data=pickle.loads(pickle.dumps(caster.skill_catalog if caster.skill_catalog is not None else catalog_from_profile(),protocol=5))
+     node=data['nodes'].get(str(skill))
+     if node is None:node=_raw_node(original_rows()[skill]);data['nodes'][str(skill)]=node
+     if not node or node.get('id')!=skill:raise PassiveRejected('drinking_damage_node_unavailable')
+@@ -109,7 +110,7 @@
+     for ordinal,node in enumerate(p.supplemental):
+         if result['killed']:break
+         after=replace(target,hp=result['new_hp'][0],dingli=result['new_dingli'][0])
+-        data=copy.deepcopy(caster.skill_catalog);data['nodes'][str(p.resolved_skill)]=copy.deepcopy(node)
++        data=pickle.loads(pickle.dumps(caster.skill_catalog,protocol=5));data['nodes'][str(p.resolved_skill)]=copy.deepcopy(node)
+         extra=quote_player_attack(p.resolved_skill,replace(caster,skill_catalog=data),after,
+             policy='offline-dungeon-combat-v1',rng=rng,now=now,aggregate_combo=False,event_modifiers=event_modifiers,career_modifiers=career_modifiers)
+         for hit in extra['hits']:

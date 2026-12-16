@@ -1,0 +1,109 @@
+--- backups\villa_preview_transport_20261203\native_local_server.py
++++ native_local_server.py
+@@ -103,6 +103,10 @@
+         # Credit only the complete response sent here; never match its header alone.
+         if self.allow_instance_entry_echo and len(inner)==61 and struct.unpack_from('>III',inner)==(61,0x72c0,0x72c0):
+             self.recent_instance_entry_echoes.append(bytes(inner))
++        # e4452141 retained a bare36B property-update header in villa preview.
++        # Only the full exact response sent here earns one bounded echo credit.
++        if self.allow_instance_entry_echo and len(inner)==36 and struct.unpack_from('>III',inner)==(36,0xda3,0xda3):
++            self.recent_sent_echoes.append(bytes(inner))
+         # 40455ef echoed the complete empty calendar response without its raw
+         # prefix. Retain only that observed 16-byte shape, on this connection.
+         if self.allow_calendar_info_echo and len(inner)==16 and struct.unpack('>IIII',inner)==(16,0x6b0a,0x6b0a,0):
+@@ -412,6 +416,8 @@
+             emit('native_npc_stop_echo_ignored',actor=int.from_bytes(packet[12:20],'big'),length=len(packet))
+         elif mid in (0x3a6a,0x5fb,0x72cf,0x7304,0x72c0):
+             emit('native_instance_entry_echo_ignored',mid=mid,length=len(packet))
++        elif mid==0xda3:
++            emit('native_property_update_echo_ignored',mid=mid,length=len(packet))
+         elif mid==0x1bd:
+             emit('native_attribute_echo_ignored',mid=mid,length=len(packet))
+         elif mid==0x6b0a:
+@@ -428,7 +434,7 @@
+     def _send_response(self,connection,response,session=None,reader=None):
+         """One original socket write,or a sealed handler-owned replacement."""
+         payload=wire(response) # Codec validation still precedes any send.
+-        after_write=int.from_bytes(response[4:8],'big') in (0x1d6c,0x3fa,0x5018)
++        after_write=int.from_bytes(response[4:8],'big') in (0x1d6c,0x3fa,0x5018,0xda3)
+         if reader is not None and not after_write:reader.note_response(response)
+         if session is None or not session.send_owned_response(connection,response):
+             connection.sendall(payload)
+--- backups\villa_preview_transport_20261203\test_native_local_server.py
++++ static\test_native_local_server.py
+@@ -42,6 +42,8 @@
+ VILLA_ACCESS_CLEAR_RESPONSE=bytes.fromhex('00000010000073040000730400000000')
+ # f4bdcba6出站完整61B；入站错误仅保留相同前16B，不声称已捕获完整回显。
+ VILLA_WAREHOUSE_RESPONSE=bytes.fromhex('0000003d000072c0000072c0000000000403210000000003000000000bcd0000000003000000000bce0000000003000000000d65000000000300000000')
++# e4452141出站完整36B；裸入站错误只保留相同前16B。
++VILLA_PROPERTY_RESPONSE=bytes.fromhex('0000002400000da300000da300010000034fa03101001a0000001001000002c4000003e8')
+ 
+ 
+ 
+@@ -467,6 +469,66 @@
+             events=[json.loads(line) for line in log.read_text(encoding='utf8').splitlines()]
+             self.assertEqual([(row['mid'],row['length']) for row in events
+                 if row['kind']=='native_instance_entry_echo_ignored'],[(0x72c0,61)])
++            self.assertFalse([row for row in events if row['kind']=='connection_error'])
++
++    def test_villa_property_echo_requires_sent_exact_36_byte_response_once(self):
++        request=REQUESTS[0];response=VILLA_PROPERTY_RESPONSE
++        self.assertEqual(len(response),36)
++        for split in range(len(response)+len(wire(request))+1):
++            echoes=[];reader=FrameReader(allow_instance_entry_echo=True,on_echo=echoes.append)
++            reader.note_response(response);stream=response+wire(request)
++            self.assertEqual(reader.feed(stream[:split])+reader.feed(stream[split:]),[request])
++            self.assertEqual(echoes,[response]);self.assertFalse(reader.pending)
++        with self.assertRaises(ValueError):reader.feed(response)
++        disabled=FrameReader();disabled.note_response(response)
++        for reader in (disabled,FrameReader(allow_instance_entry_echo=True)):
++            with self.assertRaises(ValueError):reader.feed(response)
++        first=FrameReader(allow_instance_entry_echo=True);first.note_response(response)
++        with self.assertRaises(ValueError):FrameReader(allow_instance_entry_echo=True).feed(response)
++        for offset in range(len(response)):
++            mutated=bytearray(response);mutated[offset]^=1
++            reader=FrameReader(allow_instance_entry_echo=True);reader.note_response(response)
++            with self.subTest(offset=offset),self.assertRaises(ValueError):reader.feed(mutated)
++        for cutoff in range(4,len(response)):
++            reader=FrameReader(allow_instance_entry_echo=True);reader.note_response(response)
++            self.assertEqual(reader.feed(response[:cutoff]),[])
++            with self.subTest(cutoff=cutoff),self.assertRaises(ValueError):reader.feed(wire(request))
++        short=struct.pack('>III',32,0xda3,0xda3)+bytes(20)
++        reader=FrameReader(allow_instance_entry_echo=True);reader.note_response(short)
++        with self.assertRaises(ValueError):reader.feed(short)
++        reader=FrameReader(allow_instance_entry_echo=True);reader.note_response(response)
++        self.assertEqual(reader.feed(wire(response)),[response])
++        self.assertEqual(reader.feed(response),[])
++        with self.assertRaises(ValueError):reader.feed(response)
++        reader=FrameReader(allow_instance_entry_echo=True);reader.note_response(response)
++        for index in range(32):reader.note_response(response[:-4]+struct.pack('>I',index))
++        self.assertEqual(len(reader.recent_sent_echoes),32)
++        with self.assertRaises(ValueError):reader.feed(response)
++
++    def test_real_socket_villa_property_echo_preserves_next_request(self):
++        seen=[];request=struct.pack('>II',8,0x72bf);next_request=struct.pack('>II',8,0x72ce)
++        class Handler:
++            def handle_request(self,mid,inner):
++                seen.append(mid)
++                return [VILLA_PROPERTY_RESPONSE] if mid==0x72bf else [VILLA_INFO_RESPONSE]
++        with tempfile.TemporaryDirectory(dir=HERE/'static') as folder:
++            log=Path(folder)/'villa-property.server.jsonl'
++            server=LocalServer(CANDIDATE,log,lambda emit:[Handler()]).start()
++            try:
++                with socket.create_connection(('127.0.0.1',server.port),timeout=3) as client:
++                    reader=FrameReader()
++                    for data,expected in ((wire(request),VILLA_PROPERTY_RESPONSE),
++                            (VILLA_PROPERTY_RESPONSE+wire(next_request),VILLA_INFO_RESPONSE)):
++                        client.sendall(data);frames=[]
++                        while not frames:
++                            chunk=client.recv(4096);self.assertTrue(chunk)
++                            frames.extend(reader.feed(chunk))
++                        self.assertEqual(frames,[expected])
++            finally:server.close()
++            self.assertEqual(seen,[0x72bf,0x72ce])
++            events=[json.loads(line) for line in log.read_text(encoding='utf8').splitlines()]
++            self.assertEqual([(row['mid'],row['length']) for row in events
++                if row['kind']=='native_property_update_echo_ignored'],[(0xda3,36)])
+             self.assertFalse([row for row in events if row['kind']=='connection_error'])
+ 
+     def test_prospective_exact_attribute_echo_all_splits_coalesced_request_and_once(self):

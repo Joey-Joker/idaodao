@@ -1,0 +1,138 @@
+--- a/native_entry_skills.py
++++ b/native_entry_skills.py
+@@ -188,6 +188,8 @@
+         self.reset();packets.extend(getattr(self,'_bianfu_cleanup',[]));self._bianfu_cleanup=[]
+         return packets
+     def controlled(self,actor):
++        from native_bianfu_local_bridge import controlled as local_bianfu_controlled
++        if local_bianfu_controlled(self,actor):return True
+         return bool(self.state and self.state['status'].get('control_actor')==actor and self.clock()<self.state['status'].get('control_until',0))
+     def modify_combatant(self,combatant):
+         if not self.state or combatant.actor_id!=self.actor:return combatant
+--- a/native_entry_world.py
++++ b/native_entry_world.py
+@@ -95,11 +95,21 @@
+         if target_binding:packets.append(build_skill_cooldown(target_binding,total_ms=0,remaining_ms=0))
+     scope=dict(actor=e.actor,map_id=w.map_id,scene=w.scene,instance=0,boss=context['target'],generation=cast['generation'])
+     prefix=hashlib.sha256(repr((proposal['scope'],sid,flow,proposal['generation'],cast['serial'])).encode()).hexdigest()
++    local_fx=None
++    if 'bianfu_transition'in proposal:
++        import native_bianfu_local_bridge as local_bridge
++        registry=local_bridge.world_registry(w,e,context)
++        local_fx=local_bridge.prepare(e,proposal['bianfu_transition'],context,
++            registry=registry,draft_state=proposal['state'])
++        proposal['state']=local_fx.state_after
++        proposal['packets'].extend(local_fx.packets)
++        local_bridge.validate(local_fx,context['powers'])
+     validate_bianfu(e,proposal,context['powers'])
+     rose_validate(e,rose,proposal,context)
+     if rose is not None or 'bianfu_transition'in proposal or any(i in(0,1,4)for i in changed):w.store._commit(proposed)
+     rose_committed(e,rose)
+     committed_bianfu(e,proposal,context['powers'])
++    if local_fx is not None:local_bridge.committed(local_fx,context['powers'])
+     w.c.active[1].bag.effect_handler.powers.update(changed)
+     cast.update(charged=True,entry_controller=id(e),entry_generation=proposal['generation'],entry_scope=scope,entry_prefix=prefix)
+     if not recast:w.cooldowns[cdkey]=w.clock()+cd/1000
+--- a/native_entry_runtime.py
++++ b/native_entry_runtime.py
+@@ -109,6 +109,16 @@
+             or reset.get('source_skill')!=1105013):raise ValueError('Unproved original Common cooldown reset')
+         target_binding=cd_binding(13121001);resets.append((13121001,target_binding))
+         if target_binding:packets.append(build_skill_cooldown(target_binding,total_ms=0,remaining_ms=0))
++    local_fx=None
++    if 'bianfu_transition'in proposal:
++        import native_bianfu_local_bridge as local_bridge
++        registry=(local_bridge.private_registry(r,e,context)if private and r.boss is not None
++                  else local_bridge.empty_registry(r,e,context))
++        local_fx=local_bridge.prepare(e,proposal['bianfu_transition'],context,
++            registry=registry,draft_state=proposal['state'])
++        proposal['state']=local_fx.state_after
++        proposal['packets'].extend(local_fx.packets)
++        local_bridge.validate(local_fx,context['powers'])
+     try:
+         validate_bianfu(e,proposal,context['powers'])
+         rose_validate(e,rose,proposal,context)
+@@ -118,6 +128,7 @@
+     # Custom0 is an existing non-saved career pool. Virtual named atoms and
+     # buffs are scene transient;none is silently assigned a guessed wire ID.
+     committed_bianfu(e,proposal,context['powers'])
++    if local_fx is not None:local_bridge.committed(local_fx,context['powers'])
+     r.effect.powers.update(changes);r._cancel_followups('career_entry',except_key=key)
+     scope=dict(actor=r.mall.actor,scene=context['scope'][2],map_id=context['scope'][1],instance=context['scope'][3],boss=context['target'])
+     cast.update(accepted=True,charged=True,hit=False,entry_controller=id(e),entry_generation=proposal['generation'],entry_scope=scope,
+--- a/native_bianfu_entry.py
++++ b/native_bianfu_entry.py
+@@ -109,6 +109,31 @@
+ 
+ 
+ def poll(controller):
++    # Owner is captured by the successful cast, including identity-owned mobs.
++    # No client target, global nearest mob or independent timer chooses it.
++    if getattr(controller,'_bianfu_local_owner',None)is not None:
++        import native_bianfu_local_bridge as local_bridge
++        from native_item_effects import build_power_sync
++        try:
++            local_fx=local_bridge.prepare_bound_poll(controller)
++            if local_fx is None:return []
++            owner=controller._bianfu_local_owner
++            proposed=copy.deepcopy(owner.store.state)
++            for index,pair in local_fx.power_changes().items():
++                if index in(0,1,4):proposed.powers[index]=pair
++            local_bridge.validate(local_fx,local_fx.before_powers)
++            owner.store._commit(proposed)
++            changes=local_bridge.committed(local_fx,local_fx.before_powers,commit_shield=True)
++            owner.mall._restore()
++            controller.effect.powers.update(changes)
++            packets=list(local_fx.all_packets)
++            if changes:packets.append(build_power_sync(controller.actor,changes))
++            if local_fx.transition.before.instance and not local_fx.transition.after.instance:
++                packets.append(_cooldown_packet(controller.bianfu_controller,local_fx.transition.after))
++            return packets
++        except (ValueError,OSError)as error:
++            controller.emit('bianfu_local_poll_deferred',actor=controller.actor,reason=str(error))
++            return []
+     shield = getattr(controller, 'bianfu_controller', None)
+     if shield is None:
+         return []
+--- a/native_dungeon_runtime.py
++++ b/native_dungeon_runtime.py
+@@ -701,6 +701,18 @@
+             powers=dict(self.effect.powers);powers.update(self.store.state.powers)
+             incoming=quote_incoming(scope,f'npc:{self.instance}:{b["actor"]}:{sid}:{self.flow}',
+                 plan['incoming_damage']if full_incoming else plan['damage'],powers,(shield,god))
++            local_fx=[]
++            if entry is not None and shield is not None:
++                import native_bianfu_local_bridge as local_bridge
++                from native_bianfu_effects import effects_for_transition
++                for stage in incoming.stages:
++                    if stage.controller is not shield:continue
++                    bundle=effects_for_transition(stage.transition)
++                    if not any(bundle[k]for k in('native_buffs','remove_native_buffs','speed','remove_speed','threat','controls')):continue
++                    old_powers={i:(current,maximum)for i,current,maximum in stage.before}
++                    context=dict(scope=scope,powers=old_powers,position=position,private=True)
++                    local_fx.append(local_bridge.prepare(entry,stage.transition,context,
++                        registry=local_bridge.private_registry(self,entry,context)))
+             plan=dict(plan,damage=incoming.feedback_damage,new_hp=incoming.hp_after,killed=incoming.killed)
+             damage=plan['damage']
+             direction=math.atan2(position[1]-b['physical'][1],position[0]-b['physical'][0])
+@@ -715,13 +727,18 @@
+                 if index in(0,1,4):proposed.powers[index]=pair
+             actual=dict(self.effect.powers);actual.update(self.store.state.powers)
+             validate_incoming(incoming,scope,actual)
+-            if incoming.stages:self._commit(proposed,after_store=lambda:commit_incoming(incoming))
++            for support in local_fx:local_bridge.validate(support,support.before_powers)
++            def commit_defences():
++                commit_incoming(incoming)
++                for support in local_fx:local_bridge.committed(support,support.before_powers)
++            if incoming.stages:self._commit(proposed,after_store=commit_defences)
+             else:self._commit(proposed)
++            for support in local_fx:packets.extend(support.packets)
+             self.effect.powers.update(changes)
+             packets.extend(incoming.packets)
+             if changes:packets.append(build_unit_powers(self.mall.actor,powers=changes))
+             self.effect.powers[3]=tuple(plan['new_dingli'])
+-            gap=max(1.2,2.5-.5*phase);b['next_attack']=now+gap
++            gap=max(1.2,2.5-.5*phase);b['next_attack']=max(now+gap,b.get('bianfu_control_until',0))
+             cd=data['nodes'][str(sid)].get('cooldown',{}).get('length_ms') or 0
+             b['skill_ready'][sid]=now+max(gap,cd/1000);b['skill_index']=(b['skill_index']+offset+1)%len(skills)
+             self.emit('dungeon_npc_hit',instance=self.instance,stage=self.index+1,phase=phase+1,spell=sid,damage=damage,player_hp=plan['new_hp'])

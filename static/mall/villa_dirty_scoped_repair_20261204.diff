@@ -1,0 +1,599 @@
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_dirty_scoped_repair_20261204\housing_villa_dig.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_dig.py
+@@ -8,7 +8,7 @@
+ import housing_villa_water_state as state
+ 
+ 
+-def _resync_dirty(housing):
++def _resync_dirty(housing, repair_land=0):
+     from housing_villa_placement import warehouse_snapshot
+     from housing_villa_protocol import building_dig_sync, version_sync
+     from housing_villa_scene import area_access, sent_updates
+@@ -17,7 +17,7 @@
+     from native_system_chat import build_system_chat
+ 
+     store, view = housing.store, housing.villa
+-    failure = wire.reply((wire.LandResult(0, 0, 0),), error=-1)
++    failure = wire.reply((wire.LandResult(0, 0, repair_land),), error=-1)
+     with transaction_lock(store), purchase_save_guard:
+         context = store.state.travel['instance']
+         if (context is None or context['phase'] != 'active' or store.state.travel['pending']
+@@ -34,10 +34,11 @@
+                       if catalog.local_areas()[land][:2] == address}
+             if (context['id'] not in owners or store.actor not in owners.values()
+                     or access != view.access
++                    or repair_land and repair_land not in view.surfaces
+                     or any(land not in owners or view.owners.get(land) != owners[land]
+                            for land in view.surfaces)):
+                 return [failure]
+-            # 零字段无法唯一关联触发通知；拒绝客户端增量，按当前权威水格恢复。
++            # 修边只重建权威水格的派生包边，不应用客户端几何或旧版本。
+             sources, layouts = state.load(store, world, access)
+             _, notice = state.update(housing, world, access, sources, layouts)
+             _, layouts = state.load(store, world, access)
+@@ -51,7 +52,9 @@
+                             version_sync(land, layout.get('version', 0))))
+         pending, view.edits = view.edits, []
+         warehouse = [warehouse_snapshot(store.state, store=store, world=world)] if pending else []
+-        return sent_updates(housing, [failure, *pending, *packets, *warehouse, *notice])
++        completed = (wire.reply((wire.LandResult(0, layouts[repair_land].get('version', 0), repair_land),))
++                     if repair_land else failure)
++        return sent_updates(housing, [completed, *pending, *packets, *warehouse, *notice])
+ 
+ 
+ def handle(housing, packet):
+@@ -72,11 +75,15 @@
+     if not commands or len({row.land for row in commands}) != len(commands):
+         return reject()
+     if any(row.fix_dirty for row in commands):
+-        if (len(commands) == 1 and commands[0].land == 0 and commands[0].fix_dirty == 1
+-                and commands[0].operation == 0 and commands[0].version == 0
++        if (len(commands) == 1 and commands[0].fix_dirty == 1
++                and commands[0].operation == 0
+                 and commands[0].cube_type == 0 and not commands[0].cubes
+                 and not commands[0].pools):
+-            return _resync_dirty(housing)
++            row = commands[0]
++            if row.land == 0 and row.version == 0:
++                return _resync_dirty(housing)
++            if row.land and row.version >= 0 and not row.borders:
++                return _resync_dirty(housing, row.land)
+         return reject()
+     if any(row.pools or row.cube_type not in (0, 1, 2) for row in commands):
+         return reject()
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_dirty_scoped_repair_20261204\npc_terrain.py
++++ D:\天涯明月刀\analysis\codex_takeover\npc_terrain.py
+@@ -442,5 +442,6 @@
+  if (typeof previous === 'function') previous.apply(this, arguments);
+  if (typeof globalThis.__offlineIdentityContextTick === 'function') globalThis.__offlineIdentityContextTick();
+ }; })();
+-'''+fashion_hook()+(chr(10)+(root/'static/npc/villa_root_cache_repair.js').read_text(encoding='utf-8')
++'''+fashion_hook()+chr(10)+(root/'static/npc/villa_dirty_repair.js').read_text(encoding='utf-8')
++        +(chr(10)+(root/'static/npc/villa_root_cache_repair.js').read_text(encoding='utf-8')
+                      if villa_root_cache else ''))
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_dirty_scoped_repair_20261204\run_villa_dirty_acceptance_20261204.py
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\run_villa_dirty_acceptance_20261204.py
+@@ -1,4 +1,4 @@
+-"""一轮隔离客户端核验原修边发送、失败回执、完整快照及真实缓存。"""
++"""一轮隔离客户端核验明确土地的修边请求、完成回执、完整快照及真实缓存。"""
+ import argparse
+ from copy import deepcopy
+ from hashlib import sha256
+@@ -16,7 +16,7 @@
+ import run_villa_ui_lifecycle_20261203 as lifecycle
+ 
+ 
+-def main(supervisor_pid):
++def main(supervisor_pid, *, visual_hold=False):
+     import housing_villa_auction as auction
+     import housing_villa_catalog as catalog
+     import housing_villa_dig_protocol as dig_wire
+@@ -41,7 +41,7 @@
+     guards = [dict(address=start, hex=native.rd(start, end-start).hex()) for start, end in (
+         (0x2e28130, 0x2e28172), (0x2e31760, 0x2e317cb), (0x2e317d0, 0x2e31b4e),
+         (0x2e2a8b0, 0x2e2a92c), (0x2e2b020, 0x2e2b0b1),
+-        (0x2e30790, 0x2e3088f), (0x2e32490, 0x2e329f0))]
++        (0x2e30790, 0x2e3088f), (0x2e32490, 0x2e324e8))]
+     config = dict(lands=[str(land) for land in lands], control=str(control), guards=guards)
+     observer = Path(__file__).with_name('villa_dirty_acceptance_20261204.js')
+     script = 'globalThis.VILLA_DIRTY_ACCEPTANCE_CONFIG='+json.dumps(config)+';\n'+observer.read_text(encoding='utf-8')
+@@ -50,7 +50,8 @@
+     manifest = []
+     frozen = qa/'sources'
+     frozen.mkdir()
+-    for path in (Path(__file__), observer, HERE/'native_local_server.py', HERE/'housing_villa_dig.py', HERE/'housing_villa_water_state.py',
++    for path in (Path(__file__), observer, HERE/'native_local_server.py', HERE/'npc_terrain.py',
++                 HERE/'static/npc/villa_dirty_repair.js', HERE/'housing_villa_dig.py', HERE/'housing_villa_water_state.py',
+                  HERE/'housing_villa_water.py', HERE/'housing_villa_scene.py', Path(lifecycle.__file__),
+                  Path(lifecycle.verify.__file__)):
+         shutil.copyfile(path, frozen/path.name)
+@@ -62,7 +63,7 @@
+         ('missing_corners_and_voxels', {home: [[0, 0, 1], [46, 46, 1]]}, home),
+         ('repeat_without_material_or_version_change', None, home),
+         ('full_private_four_corners', {home: [[x, y, 1] for y in range(47) for x in range(47)]}, home),
+-        ('more_than_256_edges', {home: [[x, y, 1] for y in range(12) for x in range(47) if y == 0 or x % 2 == 0]}, neighbor),
++        ('more_than_256_edges', {home: [[x, y, 1] for y in range(12) for x in range(47) if y == 0 or x % 2 == 0]}, home),
+         ('private_public_private_seam', {home: [[3, 0, 1]], public: [[3, 0, 1]], neighbor: [[3, 46, 1]]}, public),
+         ('full_narrow_public', {public: [[x, 0, 1] for x in range(47)]}, public),
+         ('clear_qa_water', {}, home),
+@@ -93,6 +94,10 @@
+             record = json.loads(line)
+             if record.get('type') == 'send':
+                 payload = record['payload']
++                if payload.get('kind') == 'villa_dirty_repair':
++                    if payload['status'] in ('failed', 'unsupported'):
++                        raise ValueError(payload)
++                    continue
+                 if payload.get('kind', '').startswith('villa_dirty_'):
+                     rows.append(payload)
+         failures = [row for row in rows if row['kind'] == 'villa_dirty_acceptance_failure']
+@@ -124,8 +129,11 @@
+                 commands = dig_wire.decode(session.role['actor_id'], packet)
+                 if commands and commands[0].fix_dirty:
+                     assert pending is not None, 'unscheduled independent repair'
+-                    assert (commands[0].land, commands[0].operation, commands[0].version) == (0, 0, 0)
+-                    assert dig_wire.decode_reply(result[0][12:]) == (-1, (dig_wire.LandResult(0, 0, 0),))
++                    command = commands[0]
++                    assert command.land == pending['trigger'] and command.operation == 0 and command.version >= 0
++                    assert not command.cubes and not command.pools and not command.borders and len(packet) == 63
++                    assert dig_wire.decode_reply(result[0][12:]) == (0, (dig_wire.LandResult(
++                        0, expected()[str(command.land)]['version'], command.land),))
+                     requests.append(dict(scenario=pending['name'], request=packet.hex(), replies=[p.hex() for p in result]))
+                     pending['expected'] = expected()
+                     pending['requests'] += 1
+@@ -158,9 +166,13 @@
+                         matched.append(row)
+                 if not matched:
+                     return
++                if (visual_hold and pending['name'] in ('full_private_four_corners',
++                        'private_public_private_seam', 'full_narrow_public')
++                        and not (qa/(pending['name']+'.continue')).exists()):
++                    return
+                 assert pending['requests'] == 1, 'dirty recovery loop or duplicate native send'
+                 assert any(row['kind'] == 'villa_dirty_reply_consumed' and row['sequence'] > pending['sequence']
+-                           and row['error'] == -1 and row['count'] == 1 for row in rows)
++                           and row['error'] == 0 and row['count'] == 1 for row in rows)
+                 if index == 1:
+                     assert pending['before_save'] == pending['after_save'], 'repeat recovery changed saves'
+                 check = dict(name=pending['name'], expected=pending['expected'], observed=matched[-1], requests=1)
+@@ -168,7 +180,9 @@
+                 print(json.dumps(dict(dirty_acceptance_pass=check['name'], qa=str(qa)), ensure_ascii=False), flush=True)
+                 index += 1
+                 pending = None
+-                not_before = time.monotonic()+8
++                pause = 30 if check['name'] in ('full_private_four_corners',
++                    'private_public_private_seam', 'full_narrow_public') else 8
++                not_before = time.monotonic()+pause
+                 if index == len(scenarios):
+                     control.write_text('complete', encoding='ascii')
+                 return
+@@ -202,7 +216,7 @@
+                         current['holders'] = holders[land]
+                         world.setdefault('shared_water', {})[str(land)] = current
+                 _replace_purchase_bytes(qa/auction.WORLD_FILE, auction.encode_world(world))
+-            pending = dict(name=name, requests=0, sequence=max(row['sequence'] for row in rows),
++            pending = dict(name=name, trigger=trigger, requests=0, sequence=max(row['sequence'] for row in rows),
+                            before_save={p.name: sha256(p.read_bytes()).hexdigest() for p in qa.glob('*.mall.json')})
+             packet = bytearray(wire.building_dig_sync(trigger, water=layouts()[trigger].get('water')))
+             struct.pack_into('>i', packet, 20, 1)
+@@ -213,7 +227,7 @@
+         return handlers
+ 
+     def probe(*args, **kwargs):
+-        kwargs.update(static_scene=True, native_water=True, seconds=300)
++        kwargs.update(static_scene=True, native_water=True, seconds=600 if visual_hold else 300)
+         return originals[2](*args, **kwargs)
+ 
+     def arrival(travel, target, context, token, *args, **kwargs):
+@@ -234,9 +248,10 @@
+          npc_terrain.build_hook, gameplay.create_handlers, native_travel.Travel.change_instance) = originals
+         owned = [record for path in offline.session_paths() if (record := offline.load_record(path))['owner']['pid'] == os.getpid()
+                  and record['started'] >= started]
+-        report = dict(schema='villa-dirty-client-acceptance-v1', as_of='2026-12-04', qa=str(qa),
++        report = dict(schema='villa-dirty-client-acceptance-v2', as_of='2026-12-04', qa=str(qa),
+                       error=error, checks=checks, requests=requests, manifest=manifest, inventory=inventory,
+-                      sessions=owned, scope='QA corruption and dirty trigger; real original sender/network/receivers/cache; GPU inspected separately')
++                      sessions=owned, visual_hold=visual_hold,
++                      scope='QA corruption and dirty trigger; production scoped builder, original sender/codec/network/receivers/cache; GPU checked separately')
+         if inventory:
+             store = PurchaseStore(store_path(qa, inventory['actor']), inventory['actor'], item_policies())
+             inventory['after'] = store.state.furniture
+@@ -261,4 +276,6 @@
+ if __name__ == '__main__':
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument('--supervisor-pid', type=int, required=True)
+-    main(parser.parse_args().supervisor_pid)
++    parser.add_argument('--visual-hold', action='store_true')
++    args = parser.parse_args()
++    main(args.supervisor_pid, visual_hold=args.visual_hold)
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_dirty_scoped_repair_20261204\villa_dirty_acceptance_20261204.js
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\villa_dirty_acceptance_20261204.js
+@@ -44,6 +44,9 @@
+ globalThis.runVillaNativeMergeBatch=known=>{
+  if(armed||failed||known.length===0)return;
+  try{
++  const repair=globalThis.offlineVillaDirtyRepair;
++  if(!repair||repair.status==='waiting')return;
++  if(repair.status!=='applied')throw Error('scoped dirty repair '+repair.status);
+   for(const guard of config.guards)if(hex(at(guard.address),guard.hex.length/2)!==guard.hex)
+    throw Error('runtime function differs at '+guard.address.toString(16));
+   globalThis.runVillaNativeEditorLifecycle(known);
+@@ -69,7 +72,7 @@
+   Interceptor.attach(at(0x1d4f150),{onEnter(args){if(args[1].toInt32()!==0x71b9)return;
+    const p=args[2];emit('villa_dirty_original_sender',{count:p.readS32(),land:p.add(4).readU64().toString(),
+     dirty:p.add(12).readS32(),operation:p.add(16).readS32(),version:p.add(20).readS32(),borders:p.add(0x2af).readS32()});}});
+-  armed=true;emit('villa_dirty_acceptance_armed',{after:snapshot()});
++  armed=true;emit('villa_dirty_acceptance_armed',{scoped_repair:repair.status,after:snapshot()});
+   const timer=setInterval(()=>{
+    if(failed){clearInterval(timer);return;}
+    try{if(File.readAllText(config.control).trim()==='complete'){
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\npc\villa_dirty_repair.js
+@@ -0,0 +1,57 @@
++// 离线别业：原发送器保留编码与发送，修边改发带土地身份的权威重建请求。
++(() => {
++ 'use strict';
++ if (globalThis.offlineVillaDirtyRepair) return;
++ const module = Process.getModuleByName('WuXia_Client_dx12.exe');
++ const at = address => module.base.add(address - 0x400000);
++ const guards = [{"address":48440464,"hex":"4053b8b00c0200e884c72701482be0488bda448d40d933d2488d4c2420e89ce127014c8d442420488bd3e83100000084c0741c488b0d5ed59b034c8d44242041b9890c0200bab9710000e871ccf1fe4881c4b00c02005bc3"},{"address":48440560,"hex":"48894c2408535641554881ecc0000000498bf0488bdae87545ffff488bc8488bd3e8da2dffff4c8be84885c0750c4881c4c0000000415d5e5bc38b80f8000000410385fc0000004c89a424f80000004c89b424b80000004533f6c7460c01000000448d2445fcffffffc706010000004585e40f8e6a0400004889ac24e80000004889bc24f00000004c89bc24b0000000440f294c2470f3440f100d89d79f02440f29542460f3440f101516d79f02440f295c2450450f57db0f29b424a00000000f29bc2490000000440f298424800000000f1f40006666660f1f840000000000458b85f8000000418d50ff443bf27d07418bd633c9eb4d458b8dfc000000418d41fe4103c0443bf07d0a418bce412bc8ffc1eb30478d1400418d42fd4103c1443bf07d12418bd6418d49ff412bd0412bd183c202eb0e418bce33d2412bc9412bca83c1036bc12f448d3c1085d20f8840030000413bd00f8d3703000085c90f882f030000413b8dfc0000000f8d220300004585ff0f88190300004181ffa10800000f830c030000498b456841803c07000f84fd020000458bc7488d542430498bcde8fae0ffff498dad200100004489bc24e0000000488b7d10488bdd4885ff7446488d5720488bcd4c8d8424e0000000e87b849bfd84c07509488bdf488b7f08eb03488b3f4885ff75d7483bdd74184c8d4320488bcd488d9424e0000000e84d849bfd84c07403488bdd483bdd750433d2eb04488b5328448b4424304585c075474885d20f8469020000486386af020000486bc82dc68431df02000002486386af020000486bc82d48899431b7020000486386af020000486bc82d4489bc31b3020000e925020000486386af0200004885d2743e486bc82dc68431df02000002486386af020000486bc82d48899431b7020000486386af020000486bc82d4489bc31b3020000ff86af0200008b86af0200004898418bcf486bd02dc68432df02000001486386af020000486bd02d44898432bf0200004c8b05db245c03498d4001488905d0245c03486386af020000486bd02d4c898432b7020000486386af020000486bd02d4489bc32b3020000baa1080000ff1597fd070248c1e820ba2f0000008bc8ff1586fd07028b542440488bc848c1e920660f6ec80f5bc966440f6ec1488d4c2420450f5bc00f28c1f3410f5985d8000000410f28f8f3410f59bdcc000000410f28f0f3410f59b5d0000000f3450f5985d4000000f3410f59c1f3410f59f9f3410f59f1f3410f58bdc0000000f3450f59c1f3410f58b5c4000000f3450f5885c8000000f30f58f80f28c1f3410f5985dc000000f3410f598de0000000f3410f59c1f3410f58faf3410f59c9f30f58f0f3440f58c1f3410f58f2f3450f58c3e848dcffff486386af020000f30f10442420486bc82df30f11bc31c3020000486386af020000486bc82df30f11b431c7020000486386af020000486bc82df3440f118431cb020000486386af020000486bc82df30f118431cf020000486386af020000f30f10442424486bc82df30f118431d3020000486386af020000f30f10442428486bc82df30f118431d7020000486386af020000f30f1044242c486bc82df30f118431db020000ff86af02000041ffc6453bf40f8c41fcffff440f285c2450440f28542460440f284c2470440f288424800000000f28bc24900000000f28b424a00000004c8bbc24b0000000488bbc24f0000000488bac24e80000004c8bb424b8000000b0014c8ba424f80000004881c4c0000000415d5e5bc3"},{"address":48392832,"hex":"40534883ec2065488b042558000000ba3c000000488b088b040a390548c23b047f0d488d0547c23b044883c4205bc3488d0d32c23b04e8a5792801833d26c23b04ff75de33c0488d1d23c23b04488d0d1cc3070289052fc23b046689052cc23b04880528c23b0448891d02c23b0448891d03c23b0448890504c23b04880506c23b04890508c23b04e823772801488d0dd4c13b04e8e7782801488bc34883c4205bc3"},{"address":48386800,"hex":"48895c240848897424184889542410574883ec20488b7910488bf1488bd94885ff7440488d5720488bce4c8d442438e85cc7c4fd84c07509488bdf488b7f08eb03488b3f4885ff75da483bde74154c8d4320488bce488d542438e831c7c4fd84c07403488bde33c9488d4328483bde488b5c2430488b742440480f44c14883c4205fc3"},{"address":28011024,"hex":"4883ec3848c7442420feffffffba3c00000065488b042558000000488b088b040a39051dfa6a057f0c488d0520fa6a054883c438c3488d0d08fa6a05e80f7a5f02833dfcf96a05ff75dfe8f12ac201488d0dcac23d03e8c5775f0290488d0de1f96a05e888795f02488d05e1f96a054883c438c3"},{"address":57507344,"hex":"48895c24084889742410574883ec20448b4110488bf2488b590833d2488bc6488bf949f7f08bc2488b1cc3418bc04885db7420488bd3488bcfe852870cfd483b30743b488b5b104885db75e7448b4710418bc033db488b4f084885db75074a8b1cc1418bc0483b1cc1741c8b4308488b5c2430488b7424384883c4205fc3448b4710418bc0ebce488b5c243033c0488b7424384883c4205fc3"}];
++ const state = {status:'waiting', requests:0};
++ globalThis.offlineVillaDirtyRepair = state;
++ const started = Date.now();
++ const hex = (p,n) => Array.from(new Uint8Array(p.readByteArray(n)),
++  b=>b.toString(16).padStart(2,'0')).join('');
++ const timer = setInterval(() => {
++  try {
++   const mismatched = guards.filter(g=>hex(at(g.address),g.hex.length/2)!==g.hex);
++   if (mismatched.length) {
++    if (Date.now()-started<120000) return;
++    clearInterval(timer);state.status='unsupported';
++    send({kind:'villa_dirty_repair',status:state.status,
++     mismatched:mismatched.map(g=>'0x'+g.address.toString(16))});
++    return;
++   }
++   clearInterval(timer);
++   const native = (address,result,args) => new NativeFunction(at(address),result,args);
++   const voxelManager = native(0x2e26a80,'pointer',[]);
++   const lookup = native(0x2e252f0,'pointer',['pointer','uint64']);
++   const manager = native(0x1ab6a10,'pointer',[]);
++   const version = native(0x36d7e10,'int',['pointer','uint64']);
++   state.callback = new NativeCallback((unused,land,message) => {
++    if (state.status!=='applied') return 0;
++    try {
++     if (lookup(voxelManager(),land).isNull()) return 0;
++     const current = version(manager().add(0x18).readPointer(),land);
++     if (current<0) throw Error('invalid villa version '+current);
++     // 原调用方已清零整个消息；无客户端几何，条数固定为零。
++     message.writeS32(1);
++     message.add(4).writeU64(land);
++     message.add(12).writeS32(1);
++     message.add(20).writeS32(current);
++     state.requests++;
++     return 1;
++    } catch (error) {
++     state.status='failed';
++     send({kind:'villa_dirty_repair',status:state.status,reason:String(error)});
++     return 0;
++    }
++   },'uchar',['pointer','uint64','pointer']);
++   Interceptor.replace(at(0x2e324f0),state.callback);
++   state.status='applied';
++   send({kind:'villa_dirty_repair',status:state.status,
++    full_function_guards:guards.length,request:'explicit_land_authoritative_snapshot'});
++  } catch (error) {
++   clearInterval(timer);state.status='failed';
++   send({kind:'villa_dirty_repair',status:state.status,reason:String(error)});
++  }
++ },250);
++})();
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\test_housing_villa_scoped_repair_20261204.py
+@@ -0,0 +1,138 @@
++"""明确土地的修边只请求权威重建；覆盖旧版本、大水面、权限和保存失败。"""
++from copy import deepcopy
++import struct
++import unittest
++from unittest.mock import patch
++
++from housing_furniture import HousingFurniture
++import housing_villa_auction as auction
++import housing_villa_dig_protocol as wire
++import housing_villa_protocol as scene_wire
++import housing_villa_scene as scene
++import housing_villa_water_state as state
++import native_purchase_store as saves
++from static.mall import test_housing_villa_water as fixtures
++from static.mall import test_housing_villa_public_water as public_fixtures
++from static.mall.test_housing_villa_dig_protocol import land_payload
++from static.mall.test_housing_placement_protocol import native_decode, request
++
++
++def repair(housing, land, **fields):
++    values = dict(operation=0, version=0, dirty=1, mode=0, cubes=())
++    values.update(fields)
++    return request(wire.REQUEST, struct.pack('>i', 1)+land_payload(land, **values),
++                   actor=housing.store.actor)
++
++
++def dispatch(housing, packet):
++    return HousingFurniture.handle_request(housing, wire.REQUEST, packet)
++
++
++class ScopedRepairTests(unittest.TestCase):
++    def setUp(self):
++        self.base = fixtures.VillaWaterTests()
++        self.base.setUp()
++        self.addCleanup(self.base.doCleanups)
++        self.housing, self.store, self.owner = self.base.housing, self.base.store, self.base.owner
++        self.land = self.base.land
++
++    def check_success(self, housing, land, packets):
++        _, layouts = state.load(housing.store, auction.world_state(housing.store), scene.area_access(housing.store))
++        self.assertEqual(wire.decode_reply(packets[0][12:]),
++                         (0, (wire.LandResult(0, layouts[land].get('version', 0), land),)))
++        for p in packets:
++            mid = int.from_bytes(p[4:8], 'big')
++            if mid in (wire.REPLY, 0x71BF, 0x7303, 0x7216):
++                self.assertEqual(native_decode(mid, p[12:]), (0, len(p)-12))
++        for loaded in housing.villa.surfaces:
++            self.assertIn(scene_wire.building_dig_sync(loaded, water=layouts[loaded].get('water')), packets)
++            self.assertIn(scene_wire.version_sync(loaded, layouts[loaded].get('version', 0)), packets)
++
++    def corrupt(self):
++        self.base.submit()
++        draft = deepcopy(self.owner.state)
++        draft.villa_furniture['water']['borders'] = []
++        self.owner._commit(draft)
++
++    def test_explicit_partner_land_returns_its_version_and_preserves_materials_on_repeat(self):
++        self.corrupt()
++        inventories = [(deepcopy(s.state.items), deepcopy(s.state.furniture), deepcopy(s.state.wallets))
++                       for s in (self.store, self.owner)]
++        before = deepcopy(self.owner.state.villa_furniture)
++        packet = repair(self.housing, self.land, version=0)
++        first = dispatch(self.housing, packet)
++        self.check_success(self.housing, self.land, first)
++        self.assertEqual(self.owner.state.villa_furniture['version'], before['version']+1)
++        self.assertEqual(self.owner.state.villa_furniture['water']['cells'], before['water']['cells'])
++        self.assertEqual([(s.state.items, s.state.furniture, s.state.wallets) for s in (self.store, self.owner)], inventories)
++        current = self.base.snapshot()
++        self.assertEqual(dispatch(self.housing, packet), first)
++        self.assertEqual(self.base.snapshot(), current)
++
++    def test_completion_uses_requested_land_when_multiple_lands_are_loaded(self):
++        self.base.submit(self.base.multi())
++        before = self.base.snapshot()
++        self.check_success(self.housing, self.base.home, dispatch(self.housing, repair(self.housing, self.base.home)))
++        self.assertEqual(self.base.snapshot(), before)
++
++    def test_311_borders_recover_from_constant_size_request_and_persist(self):
++        draft = deepcopy(self.owner.state)
++        cells = [[x, y, 1] for y in range(12) for x in range(47) if y == 0 or x % 2 == 0]
++        draft.villa_furniture['water'] = dict(height=self.base.villa.surfaces[self.land], cells=cells, borders=[])
++        self.owner._commit(draft)
++        packet = repair(self.housing, self.land)
++        self.assertEqual(len(packet), 63)
++        packets = dispatch(self.housing, packet)
++        self.check_success(self.housing, self.land, packets)
++        water = self.owner.state.villa_furniture['water']
++        self.assertEqual(len(water['borders']), 311)
++        self.assertEqual(water['cells'], cells)
++        fresh = saves.PurchaseStore(self.owner.path, self.owner.actor, self.owner.policies)
++        self.assertEqual(fresh.state.villa_furniture, self.owner.state.villa_furniture)
++
++    def test_unknown_unloaded_and_revoked_land_do_not_change_saves(self):
++        self.corrupt()
++        before = self.base.snapshot()
++        for land in (0x7300000000000007, 1):
++            packets = dispatch(self.housing, repair(self.housing, land))
++            self.assertEqual(len(packets), 1)
++            self.assertEqual(wire.decode_reply(packets[0][12:])[0], -1)
++            self.assertEqual(self.base.snapshot(), before)
++        with patch.object(self.base.villa, 'surfaces', {self.base.home: 50118.25}):
++            self.assertEqual(len(dispatch(self.housing, repair(self.housing, self.land))), 1)
++            self.assertEqual(self.base.snapshot(), before)
++        world = auction.world_state(self.store); world['formal_unions'] = []
++        saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE, auction.encode_world(world))
++        self.assertEqual(len(dispatch(self.housing, repair(self.housing, self.land))), 1)
++        self.assertEqual(self.base.snapshot(), before)
++
++    def test_repair_marker_cannot_carry_edits_or_negative_version(self):
++        self.corrupt()
++        before = self.base.snapshot()
++        for fields in (dict(version=-1), dict(operation=1), dict(mode=1), dict(dirty=2),
++                       dict(cubes=((1, 2, 0, 1),)), dict(pools=((1, 1, 1, 1),)),
++                       dict(borders=(fixtures.boundary(self.land),))):
++            with self.subTest(fields=fields):
++                packets = dispatch(self.housing, repair(self.housing, self.land, **fields))
++                self.assertEqual(len(packets), 1)
++                self.assertEqual(wire.decode_reply(packets[0][12:])[0], -1)
++                self.assertEqual(self.base.snapshot(), before)
++
++    def test_failed_save_does_not_report_success_or_publish_snapshot(self):
++        self.corrupt()
++        _, observer, _ = self.base.base.owner_view()
++        before = self.base.snapshot()
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=OSError('scoped repair save failure')):
++            packets = dispatch(self.housing, repair(self.housing, self.land))
++        self.assertEqual(wire.decode_reply(packets[0][12:])[0], -1)
++        self.assertFalse(any(int.from_bytes(p[4:8], 'big') == 0x71BF for p in packets))
++        self.assertEqual(self.base.snapshot(), before)
++        self.assertEqual(observer.edits, [])
++
++    def test_public_land_is_explicitly_correlated(self):
++        fixture = public_fixtures.VillaPublicWaterTests()
++        fixture.setUp(); self.addCleanup(fixture.doCleanups)
++        fixture.submit(fixture.frame(fixture.seam()))
++        packets = dispatch(fixture.housing, repair(fixture.housing, fixture.public))
++        self.check_success(fixture.housing, fixture.public, packets)
++        self.assertEqual(len(fixture.borders(fixture.public)), 1)
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\verify_villa_dirty_repair_bridge_20261204.js
+@@ -0,0 +1,65 @@
++// 执行生产加载器及回调；NativeFunction边界提供明确的地块/版本夹具。
++'use strict';
++const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
++const path=require('node:path'),crypto=require('node:crypto');
++const source=path.resolve(__dirname,'../npc/villa_dirty_repair.js'),code=fs.readFileSync(source,'utf8');
++const begin=code.indexOf('const guards = ')+15,end=code.indexOf(';',begin);
++const guards=JSON.parse(code.slice(begin,end)),cases=[];
++function run(name,{damage=-1,base=0x400000,delayed=false,missing=false,version=19,land=0x7300000000000001n}={}){
++ const segments=guards.map(g=>({address:base+g.address-0x400000,data:Buffer.from(g.hex,'hex')}));
++ const messageAddress=0x2000000000,managerAddress=0x2000100000,cacheAddress=0x2000200000;
++ const buffer=Buffer.alloc(0x20c89+16);buffer.fill(0xa5,0x20c89);
++ let now=0,tick,callback,replacements=0,nativeReads=0,cleared=false;const events=[];
++ class Pointer{
++  constructor(value){this.value=value;}
++  add(n){return new Pointer(this.value+n);}
++  isNull(){return this.value===0;}
++  readByteArray(n){const s=segments.find(s=>this.value>=s.address&&this.value+n<=s.address+s.data.length);
++   assert.ok(s,'unmapped code read');return Uint8Array.from(s.data.subarray(this.value-s.address,this.value-s.address+n)).buffer;}
++  readPointer(){assert.equal(this.value,managerAddress+0x18);return new Pointer(cacheAddress);}
++  writeS32(n){buffer.writeInt32LE(n,this.value-messageAddress);}
++  writeU64(n){buffer.writeBigUInt64LE(n,this.value-messageAddress);}
++ }
++ if(damage>=0)segments[damage].data[segments[damage].data.length-1]^=1;
++ if(delayed)segments[0].data[0]^=1;
++ const context={Process:{getModuleByName:()=>({base:new Pointer(base)})},Date:{now:()=>now},
++  setInterval:fn=>{tick=fn;return 1;},clearInterval:()=>{cleared=true;},send:row=>events.push(row),
++  NativeFunction:function(pointer){return (...args)=>{
++   nativeReads++;const address=pointer.value-base+0x400000;
++   if(address===0x2e26a80)return new Pointer(0x2000300000);
++   if(address===0x2e252f0){assert.equal(args[1],land);return new Pointer(missing?0:0x2000400000);}
++   if(address===0x1ab6a10)return new Pointer(managerAddress);
++   assert.equal(address,0x36d7e10);assert.equal(args[0].value,cacheAddress);assert.equal(args[1],land);return version;
++  };},
++  NativeCallback:function(fn,result,args){assert.equal(result,'uchar');assert.deepEqual(Array.from(args),['pointer','uint64','pointer']);return fn;},
++  Interceptor:{replace:(pointer,fn)=>{assert.equal(pointer.value,base+0x2e324f0-0x400000);callback=fn;replacements++;}}};
++ vm.runInNewContext(code,context,{filename:source});tick();
++ if(delayed){assert.equal(replacements,0);segments[0].data[0]^=1;now=500;tick();}
++ if(damage>=0){assert.equal(replacements,0);now=120001;tick();assert.equal(context.offlineVillaDirtyRepair.status,'unsupported');}
++ else{
++  assert.equal(replacements,1);assert.equal(context.offlineVillaDirtyRepair.status,'applied');
++  assert.equal(callback(new Pointer(0),land,new Pointer(messageAddress)),missing||version<0?0:1);
++  if(missing||version<0){assert.ok(buffer.subarray(0,0x20c89).every(b=>b===0));}
++  else{
++   const expected=Buffer.alloc(0x20c89);expected.writeInt32LE(1);expected.writeBigUInt64LE(land,4);
++   expected.writeInt32LE(1,12);expected.writeInt32LE(version,20);
++   assert.deepEqual(buffer.subarray(0,0x20c89),expected);
++  }
++  assert.ok(buffer.subarray(0x20c89).every(b=>b===0xa5));
++  vm.runInNewContext(code,context,{filename:source});assert.equal(replacements,1);
++ }
++ assert.ok(cleared);
++ cases.push({name,passed:true,status:context.offlineVillaDirtyRepair.status,replacements,native_reads:nativeReads,
++  ...(callback&&!missing&&version>=0?{land:land.toString(),version,native_prefix_hex:buffer.subarray(0,24).toString('hex'),native_size:0x20c89,remaining_payload_zero:true}:{})});
++}
++run('private');run('public_horizontal',{land:0x7300000000000021n});
++run('public_vertical',{land:0x7300000000000022n});run('relocated',{base:0x140000000,land:0x7300000000000039n});
++run('not_loaded',{missing:true});run('invalid_version',{version:-1});run('delayed_unpack',{delayed:true});
++guards.forEach((_,damage)=>run('mismatched_guard_'+damage,{damage}));
++const report={schema:'villa-dirty-bridge-fixture-v1',as_of:'2026-12-04',passed:true,
++ source:{path:source,sha256:crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex')},
++ producer:{path:__filename,sha256:crypto.createHash('sha256').update(fs.readFileSync(__filename)).digest('hex')},
++ cases,scope:'Production JavaScript executed in Node VM; native getters and caller-zeroed memory are fixtures, not a game run.'};
++const output=path.join(__dirname,'villa_dirty_repair_bridge_fixture_20261204.json');
++fs.writeFileSync(output,JSON.stringify(report,null,2)+String.fromCharCode(10));assert.deepEqual(JSON.parse(fs.readFileSync(output)),report);
++console.log(JSON.stringify({path:output,passed:true,cases:cases.length}));
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\recover_villa_dirty_visual_20261204.py
+@@ -0,0 +1,98 @@
++"""回收已结束画面保留轮的隔离夹具，原实机失败报告保持不变。"""
++from hashlib import sha256
++import json
++from pathlib import Path
++import shutil
++import struct
++import sys
++from types import SimpleNamespace
++
++HERE = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(HERE))
++
++from housing_furniture import HousingFurniture
++from housing_placement_protocol import VILLA_RECYCLE
++import housing_villa_auction as auction
++import housing_villa_dig as dig
++import housing_villa_dig_protocol as wire
++import housing_villa_placement as placement
++import housing_villa_scene as scene
++import housing_villa_water_state as water_state
++from native_purchase_store import PurchaseStore
++from role_appearance_store import item_policies, store_path
++
++
++def main():
++    qa = HERE/'villa_dirty_acceptance_20261204/1796374745386635400'
++    report = json.loads((qa/'report.json').read_bytes())
++    session, = report['sessions']
++    assert session['state'] == 'complete' and session['cleanup_errors'] == []
++    assert session['token'] == 'd97f291bf33b41e8b636b1d991b1498b'
++    actor, partner = report['inventory']['actor'], report['inventory']['partner']
++    store = PurchaseStore(store_path(qa, actor), actor, item_policies())
++    housing = HousingFurniture(SimpleNamespace(store=store, actor=actor), 'visual-qa-recovery',
++                               lambda *args, **kwargs: None, is_sumeru=lambda: False)
++    home = 0x7300000000000001
++    owners = scene.area_access(store)
++    assert set(owners) == {home, 0x7300000000000003, 0x7300000000000021}
++    housing.villa.surfaces = dict.fromkeys(owners, 50117.375)
++    housing.villa.owners = housing.villa.access = owners.copy()
++    housing.villa.ready = (home, 0)
++    backup = qa/'poststop_recovery_backup'
++    backup.mkdir(exist_ok=True)
++    paths = [store.path, store_path(qa, partner), qa/auction.WORLD_FILE, qa/'report.json']
++    before = {}
++    for path in paths:
++        destination = backup/path.name
++        if not destination.exists():
++            shutil.copyfile(path, destination)
++        before[path.name] = sha256(path.read_bytes()).hexdigest()
++
++    def frame(mid, body):
++        return struct.pack('>IIQQI', 28+len(body), mid, 1, actor, mid)+body
++
++    recycled = list(placement.entities(store.state.villa_furniture))
++    assert not recycled or recycled == [9079256848779968513]
++    if recycled:
++        body = (struct.pack('>ii', 910, len(recycled))
++                +b''.join(struct.pack('>Q', rid) for rid in recycled)+bytes(4)
++                +struct.pack('>BQi', 1, home, store.state.villa_furniture['version']))
++        packets = placement.edit_land(housing, VILLA_RECYCLE, frame(VILLA_RECYCLE, body))
++        assert struct.unpack_from('>ii', packets[0], 12) == (910, 0), packets[0].hex()
++    _, layouts = water_state.load(store, auction.world_state(store), owners)
++    cleared = []
++    for land, layout in layouts.items():
++        cells = layout.get('water', {}).get('cells', [])
++        if not cells:
++            continue
++        assert len(cells) <= wire.MAX_CUBES
++        body = (struct.pack('>iQiiiBi', 1, land, 0, 911, layout['version'], 0, len(cells))
++                +b''.join(struct.pack('>4B', x, y, 0, 0) for x, y, _ in cells)
++                +struct.pack('>Hi', 0, 0))
++        packets = dig.handle(housing, frame(wire.REQUEST, body))
++        assert wire.decode_reply(packets[0][12:])[0] == 0, packets[0].hex()
++        cleared.append(dict(land=str(land), cells=len(cells)))
++    current = []
++    for identity, baseline in ((actor, 'before'), (partner, 'partner_before')):
++        fresh = PurchaseStore(store_path(qa, identity), identity, item_policies())
++        actual = {str(tid): count for tid, count in fresh.state.furniture.items() if count}
++        expected = {tid: count for tid, count in report['inventory'][baseline].items() if count}
++        assert actual == expected, (actual, expected)
++        assert not placement.entities(fresh.state.villa_furniture)
++        current.append(dict(actor=identity, furniture=actual))
++    _, layouts = water_state.load(store, auction.world_state(store), owners)
++    assert all(not row.get('water') and not row.get('voxels') for row in layouts.values())
++    assert sha256((qa/'report.json').read_bytes()).hexdigest() == before['report.json']
++    result = dict(schema='villa-dirty-visual-poststop-recovery-v1', qa=str(qa),
++                  original_runtime_passed=report['passed'], runtime_result_unchanged=True,
++                  recovery='headless production recycle and water edit after session complete',
++                  recycled=[str(rid) for rid in recycled], cleared=cleared,
++                  inventory_restored=True, actors=current, before=before,
++                  after={p.name: sha256(p.read_bytes()).hexdigest() for p in paths})
++    destination = qa/'poststop_recovery.json'
++    destination.write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
++    print(json.dumps(result, ensure_ascii=False, indent=2))
++
++
++if __name__ == '__main__':
++    main()

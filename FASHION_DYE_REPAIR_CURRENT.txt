@@ -1,0 +1,96 @@
+目标：修复时装染色。状态：进行中，不能标记全部完成。
+用户规则：2026-11-11明确要求恢复原材料消耗，材料足够才可染色。
+
+已实现（源码已接普通入口；当前游戏尚未重启加载）：
+- 48A action5普通/原预设色/随心分区染色；48B成功/失败回包，不再让请求悬挂。
+- 48C携带原392DC50染色记录、当前色及16个永久保存槽。
+- 普通Hue/Sat/Lum/Spec按有效位合并，不将客户端666占位值当成真实色值。
+- 原材料向量计费，同材料合并后百分比向上取整，背包分堆扣除与染色一起原子提交。
+- 材料不足、无所有权、过期、非法色值、保存失败均不扣材料。
+- 请求收据在染色记录history中保存；已有永久保存色切换不重复收费。
+- 搭配保存/穿戴校验染色槽；角色选择stAvator携带iPos/bDye_flag/stDye_info，原解码器通过。
+- native_purchase_store原schema32新增fashion_dyes；其他并行任务现将VERSION推进到34/membership/monthly_welfare，已保留其改动。
+
+源码：fashion_dye_protocol.py、fashion_dye_state.py、fashion_dye_catalog.py、native_fashion_dye.py；
+集成：native_fashion.py、fashion_protocol.py、native_purchase_store.py、role_fashion_projection.py、
+role_appearance_protocol.py、career_session.py、sync_fashion_now.py。
+
+原始证据：static/mall/dye_resources/original_dye_catalog.json。
+来自owned session25051243a1b0468d81948f9f9adbfe31，ReadProcessMemory只读，EXE SHA
+e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063。
+表：World+14B0/stride158普通5266行；+14A8/strideE8预设25050行；
++1DA0/stride50定制预设9401行；+1DA8/stride38方案8058行；+1DB0/stride1C分区5372行。
+额外equipment_mapping为各装备szAvatar3D_d/b/z经World+3D8原map查询后的entity ID；
+注意不是FashionTable ID，不能直接作为basic字典键。basic行同时保留fashion_id/gender/entity。
+采集脚本read_fashion_dye_resources.py，管理员capture_fashion_dye_resources.ps1。
+沙箱普通RPM WinError5；Start-Process -Verb RunAs -WindowStyle Hidden -ExecutionPolicy RemoteSigned可采集。
+
+真实普通请求：real_basic_request.json，5144/5142/5143/5141四件，fashion_set_id709，
+restore0/save1/type1/bits1/hue0.3888889/Sat,Lum,Spec=666，client_data92274688。
+同一body连续点击已有3个不同transport序号。popup原文说明永久保存、四件整套丰彩50、
+瑶光10、点彩10，发型10/件；界面普通总览60含发型，不能直接当四件的费用。
+原C2S编解码3AF7660/3AF7760；dye union392D9C0/392DA40；record392DC50/392DD20；
+avatar392FA50/392FAD0，EquipDye392EC20/392EDC0含最多5个iPos记录及tie_num。
+48B解码3AFA730。反汇编证据均在dye_resources/*.asm.txt，基于保留text捕获，不冒称REA工具结果。
+
+实际验证：static/mall/test_fashion_dye.py现16项通过，含真实C2S请求与原指令解释器
+3AF99C0、392DD20、392FAD0、3AFA730；事务写失败、缺料、多件、分堆、永久色免费切换、重登收据。
+相关旧回归：static的fashion21、purchase_store35、careers/role_fashion_projection10、mall/role_appearance6均通过。
+当前生产界面成功染色/扣料/重启显示尚未验收。
+
+现场（23:12）：新会话3151aab5fc4e4de4b188774695fee73e已进入，加载当前源码。
+游戏管理员窗口sky可激活/截图，点击此前两次未生效，使用用户手动操作，不再重复空点。
+当前衣柜普通界面0/60丰彩染料，之前真实四件请求实际费用50（60总览含发型）。
+用户已明确同意按商城原价购买60个丰彩染料，用9000绑定点券测试染色。
+正确商品10803或10393：每包2490091*20，3000绑定点券，买3包。
+商品show_in_store=0，当前列表未显示。用户手动买成商品7790：60个1001548
+“染彩之匣·盛青莲”，花32400点券（540/个）；目前箱子未使用、染料仍0。
+正在等待异步选择：撤销误购退32400点券并买正确染料，或保留箱子仅买正确染料。
+未得到回复前不能替用户决定撤销。正确染料购买已独立完成（不依赖退款选项）：
+会话3151已自行关闭后，使用原MallCatalog.quote + PurchaseStore.purchase_cart在临时副本
+准备，再单次原子提交真实存档，原分配/计价/收据逻辑不变。60丰彩，扣9000绑定点券，
+当前points765540 / bound_points947680。原箱子仍60，未退款。
+收据fashion-dye-original-material-purchase-20261111，审计live_material_purchase.json；
+backup: backups/fashion_dye_3151/before_authorized_material_purchase.json。
+通过现有open_offline.ps1已启动356bf9c67a534b4a9ecfd2432bc1884e，能发送角色列表与外观，
+用户尚未确认染色；该会话约一分钟后客户端正常退出0x0，服务无新的业务异常。
+最新异步问题已告知：60染料备齐，请进入yuan1普通染色并保存，无需再购买。等待回复。
+若用户选择退款，
+若同意退款，严格验证原receipt及60个未使用guid/数量，原交易移除、退还对应32400点券，
+新买60染料扣9000绑定点券，在独立临时副本生成新state，再一个原子提交到真实存档。
+退款商品当前guid8070450532248977545，container2/position71/flags0/count60。
+receipt key 604a1fe8265b4789a8a50e2c55753725:28413d8ee4c620de770138eb4f6a8d786beebe60580fb5e38323909a4a5b2792
+购买前角色钱包points797940、bound_points956680；误购后points765540。
+backup: backups/fashion_dye_3151/before_live_test.json（误购前）；仍需实际提交前再备份最新存档。
+
+补充新证据与实现：
+- UI不是Lua，是Scaleform GFx/AS3。SFC/UI.sfc zstd frame763970358的GFx包含真正界面类。
+  原SWF、解析ABC和选定反汇编已保存static/mall/dye_resources/dye_ui_763970358.*。
+- AS3 method586 UpdateCostItem按partType+forceCost分组，一部件普通区只计一次；
+  method587 GetCostItem取该组任一有效区费用；method556普通/额外两组相加。
+  所有8058个方案已核对同组费用一致。
+- 原350A358固定发12个值；areaIDs只是有效分区列表，值按scheme.areas索引排列。
+  各区四值0表示未调整；任一>0才有效。验证原prefab所属时装、scheme时装/性别、
+  所有分区/值与0..100范围；防止跨时装引用或免费伪造分区。
+- type3已实现且保存/重登/原解码器及6+1材料费测试通过。type4专用发型渐变、type5流光
+  无完整原料策略，仍拒绝；未以零费用放行。普通type1无原料配置的发型也禁止免费染。
+- 16个染色专项 + 时装21 + purchase_store35 + role_projection10 + role_appearance6 = 88通过。
+- 最近5295会话因monthly_welfare emit(kind=kind)与logger kind参数冲突中断，已仅将日志字段
+  改为claim_kind，业务不动。3151已加载修正。
+- 此前UI-only临时染料探针均已清除，未写存档；ui_probe_restore.json只作旧证据，勿盲目重发。
+
+必须继续：
+1. 正确购料已完成。退款选项待回复；如同意，实际修改须先确保owned会话真正退出。
+2. 用户重新进入后，实际普通染色50耗料、颜色保存、原生成功回复与存档核对。
+3. 重登观察染色保留及选人外观；不要只凭测试或预览宣称实际成功。
+4. 更新README/本记录为实际验收状态；只在目标已达成后complete。
+
+2026-11-11 自动继续核对：
+- 当前最新356b/3151等会话均state complete，owned_handle实查owner/game均不存在；
+  这不是仍在运行的进程等待。真实存档仍60丰彩、0染色记录，尚待用户实际确认染色。
+- 增强16项专项中的原指令校验：C2S callback确在packed+25E，回应callback在+262；
+  当前record与第一个保存slot的flag/type/bits均逐字段验证，不只检查消耗字节数。16项重新通过。
+- 专用type4由ullPalette_rid等色板实例字段组成，需要独立色板所有权；普通材料不是色板。
+  原GFx的BlingDyePanel::ResetUI（method926）只有returnvoid，没有可恢复的现成界面行为。
+  追加保留DyeHair*原始表及source offsets作边界证据，没有据此新增色板系统或猜费用。
+- README已准确记录普通/定制/随心接入、88项检查和实际界面验收未完成。

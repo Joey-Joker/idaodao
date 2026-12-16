@@ -1,0 +1,46 @@
+{
+  "schema": "local-gm-v3-release-v1",
+  "created_at": 1793625305.275495,
+  "status": "deployed_gm_server_v3_game_bridge_loads_next_launch",
+  "user_choice": "保留当前窗口，下次启动加载GM新功能",
+  "live_session_preserved": "f885eed33a044a09b05394f800e79e86",
+  "actual_level_unchanged": 130,
+  "real_commands_submitted_for_testing": 0,
+  "features": [
+    "online_set_level_1_200",
+    "level_profile_resources_ratings_sync",
+    "kill_intent_restore",
+    "five_primaries_and_growth_overview",
+    "seven_material_presets",
+    "identity_tools_search"
+  ],
+  "level_semantics": {
+    "hp_mp": "preserve_ratio",
+    "kill_intent": "preserve_current_clamp_cap",
+    "vitality": "advance_existing_schedule_then_clamp_no_refill",
+    "saved_progress": "preserved",
+    "downgrade_ui": "some_original_monotone_qualification_caches_require_relogin",
+    "character_xp": "existing_offline_zero_xp_policy; verified next-level table; max_exp0 is not claimed original server behavior"
+  },
+  "verification": {
+    "test_gm_v3.py": "13 passed; includes real Skills profiles for 14 careers, write failure, runtime projection failure, SQLite ack failure, old replay isolation",
+    "test_gm_v2.py": "22 passed; shared GMTests included",
+    "test_gm_v3_session.py": "1 passed; actual Coordinator+Skills+GM queue under temp role saves",
+    "test_gm_v3_ui.py": "passed; real isolated browser/API, three temporary commands",
+    "test_gm_v2_ui.py": "passed; old tools/gift labels and32/50/352 grids",
+    "native_551": "all1..200 levels, downgrade, u64 edge,44 truncated and28 invalid inputs checked against retained native CPU"
+  },
+  "game_entry_hook": "career_session.py LiveGM(...,coordinator=self); all other coordinator owner changes preserved",
+  "backup": "deployment_backups/gm_v3_before_20261102_204745",
+  "sources": {
+    "gm_core.py": "3fcd79c4861e571da68b8a310d7392b65cb164eafe19af776721bf2bb9931291",
+    "gm_levels.py": "19b1b042e5132227dd5ae11338a5fb2ef872cc857d43bfd3fe8a58b02fbdecf5",
+    "gm_online_level.py": "182e8d79d4f2ae6b47d3e98febf21c34a233508e516535f19790a2af2661c76e",
+    "gm_level_protocol.py": "e153368a416e4e105e1d01739e59883bbef5c3a9fd3e0a4d34c6b8b812248ab5",
+    "gm_features.py": "7fb4367fe2090c622c77d440a39a2fe4b1ac4a3ca53155696cb5056b57c6faac",
+    "gm_server.py": "f9a21233e1aa56981bcbb0f5bbc1467600719f81bc71f7a90821808008236cd5",
+    "gm_ui.js": "256ef084f78a91aeb15bf52177c700532b2e37e02967ba90f72a8ed1a387d052",
+    "gm_panel.html": "71f4e7440724ea4629f8e30625ca6745ef2f4e51788d2457a8c4ff75ce1adf94"
+  },
+  "additional_source": "career_session.py is jointly edited; do not restore old entire file over newer owned-entry fixes"
+}

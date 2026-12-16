@@ -1,0 +1,10 @@
+--- before/verify_school_description_current.py
++++ after/verify_school_description_current.py
+@@ -76,6 +76,7 @@
+  modules+=['static.skill_semantics.test_damage_catalog_copy_contract','static.skill_semantics.test_weiming_closure_contract','static.skill_semantics.test_skill_deadline_latency','static.skill_semantics.test_drinking_catalog_copy_contract','static.skill_semantics.test_same_root_row_stamp','static.skill_semantics.test_motion_bridge_validation_cost']
+  modules+=['static.skill_semantics.test_youyu_snapshot_profile_copy','static.skill_semantics.test_youyu_ordinary_execution_gate','static.skill_semantics.test_youyu_coordinator_concurrency','static.skill_semantics.test_youyu_ordinary_delivery_race']
+  modules+=['static.skill_semantics.test_phase_resolution_profile_bytes','static.skill_semantics.test_sequence_unused_row','static.skill_semantics.test_manual_image_receipt','static.skill_semantics.test_knack_owned_overlay']
++ modules+=['static.skill_semantics.test_owner_fact_roster','static.skill_semantics.test_resource_tick_receipt']
+  modules+=['static.skill_semantics.'+p.stem for p in HERE.glob('test_longshou_party*.py')]
+  modules=sorted(set(modules));loader=unittest.TestLoader();cases={}
+  def collect(suite):

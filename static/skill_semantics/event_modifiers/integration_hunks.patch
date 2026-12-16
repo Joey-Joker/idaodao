@@ -1,0 +1,38 @@
+--- a/analysis/codex_takeover/native_dungeon_damage.py
++++ b/analysis/codex_takeover/native_dungeon_damage.py
+@@ -259,7 +259,7 @@
+     if type(value) not in (float,int) or not math.isfinite(value) or not 0<=value<1:raise DamageRejected('invalid_rng')
+     return float(value)
+ 
+-def quote_attack(skill_id,caster,target,*,policy,rng=None,catalog_data=None,resolved_spell=None,aggregate_combo=True,now=None,incoming=False):
++def quote_attack(skill_id,caster,target,*,policy,rng=None,catalog_data=None,resolved_spell=None,aggregate_combo=True,now=None,incoming=False,event_modifiers=None):
+     """Quote an already accepted cast; caller commits expected pools once.
+ 
+     Positive damage only, selected hostile player<->NPC. Unsupported/buff-only
+@@ -283,6 +283,10 @@
+     if entrance is None:raise DamageRejected('skill_resource_unavailable_'+str(skill_id))
+     if resolved_spell is None:resolved_spell=caster.branches.get(skill_id)
+     leaves,notes=_resolve(skill_id,data,resolved_spell,aggregate_combo,accepted_branch=resolved_spell is not None and caster.branches.get(skill_id)==resolved_spell)
++    if event_modifiers is not None:
++        from native_skill_event_modifiers import validate_quote,critical_chance,damage_amount
++        try:validate_quote(event_modifiers,skill_id,caster,target,leaf_ids=[leaf['skill_id']for leaf in leaves])
++        except ValueError as error:raise DamageRejected('invalid_event_modifiers:'+str(error))from error
+     a,b=caster.stats,target.stats;hp,dp=target.hp,target.dingli;hits=[]
+     if leaves:
+         minimum,maximum=_reach(entrance,leaves);cp,tp=_position(caster.position),_position(target.position)
+@@ -301,6 +305,7 @@
+         hit_chance=_clip(.05,1,.90+.10*(a.hit_rate-1)-.10*b.evasion_rate+.005*(caster.level-target.level))
+         block_chance=_clip(0,.75,b.block_rate-.5*max(0,a.hit_rate-1))
+         crit_chance=_clip(0,.8,a.crit_rate-b.tenacity)
++        if event_modifiers is not None:crit_chance=critical_chance(crit_chance,event_modifiers)
+         r_hit=_roll(rng);blocked=critical=False;rolls=[r_hit];hit=r_hit<hit_chance
+         if hit:
+             rb=_roll(rng);rolls.append(rb);blocked=rb<block_chance
+@@ -313,6 +318,7 @@
+         if blocked:amount*=1-_clip(0,.95,b.block_absorb)
+         if critical:amount*=_clip(1,5,a.crit_damage-b.crit_resist)
+         if target.max_dingli>0 and dp==0:amount*=1.25
++        if event_modifiers is not None:amount=damage_amount(amount,event_modifiers)
+         if hit and raw>0:
+             before_dingli=max(1,min(INT32_MAX,int(amount)))
+             dingli_loss=min(dp,max(1,int(math.ceil(before_dingli*.5+max(0,a.fengmang_attack-b.fengmang_defense)*.25)))) if dp>0 else 0

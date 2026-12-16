@@ -1,0 +1,27 @@
+--- before/native_career_owner_facts.py
++++ after/native_career_owner_facts.py
+@@ -172,7 +172,8 @@
+   battle=owner.boss.get('aggro')if owner.boss and type(owner.boss.get('aggro'))is bool else None
+   origin='actual current private combat owner aggro state;offline simulation,not native battle status'
+  else:
+-  values=[t.before.get('aggro')for t in within(registry,position,10000)]
++  nearby=within(registry,position,10000)
++  values=[t.before.get('aggro')for t in nearby]
+   battle=True if True in values else False if values and all(type(v)is bool for v in values)else None
+   origin='actual registered public aggro booleans only;UI selected target never means battle'
+   from native_career_public_combat import value as public_combat,POLICY as combat_policy
+@@ -203,7 +204,7 @@
+   if verified else'actual bound team unavailable;roster unverified')
+  origins['party']=origins['team_roster']
+  enemies=[]
+- for t in within(registry,position,10000):
++ for t in within(registry,position,10000)if registry.private else nearby:
+   armor,immune,origin=_controls(e,scope,t,now,state);elite,boss,symbol=_kind(t)
+   enemies.append(dict(actor=t.actor,scope=scope,position=t.physical,hp=tuple(t.before['hp']),generation=t.generation,
+    target_generation=t.generation,alive=True,enemy=True,visible=True,hostile_verified=True,
+@@ -222,4 +223,4 @@
+   out.setdefault('fact_origins',{})['motion_preparation_available']='actual ground preparation capability only;no active motion or native arrival inferred'
+   out.setdefault('fact_unknowns',{})['motion_active']='Preparation alone proves neither active motion nor physical arrival'
+  out['owner_facts_policy']=POLICY
+- return event_ownership(e,out,event_modifiers)
++ return event_ownership(e,out,event_modifiers)if event_modifiers is not None else out

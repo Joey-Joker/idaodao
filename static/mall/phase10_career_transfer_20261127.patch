@@ -1,0 +1,17 @@
+--- career_transfer_store.py.before
++++ career_transfer_store.py
+@@ -73,11 +73,11 @@
+         if type(pill) is not NormalItem or pill.container != 2 or pill.template_id not in (forward, backward):
+             raise ValueError('背包中没有对应的转职丹药')
+         activate(pill, now)
+-        returning = pill.template_id == backward
++        returning = bool(prior and not prior['returning'] and target_career == prior['before']['career'])
++        if pill.template_id != (backward if returning else forward):
++            raise ValueError('回转需要使用对应的初心丹药' if returning else '回转目标必须是原门派')
+         origins = None
+         if returning:
+-            if not prior or prior['returning'] or target_career != prior['before']['career']:
+-                raise ValueError('回转目标必须是原门派')
+             origins = dict(source=target_career, target=role['career'],
+                            equipment={guid: (old, new) for guid, old, new in prior['equipment']},
+                            fashion=dict(prior['fashion']))

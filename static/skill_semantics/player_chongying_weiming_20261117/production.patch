@@ -1,0 +1,96 @@
+--- native_player_combat_phase.py.before
++++ native_player_combat_phase.py
+@@ -55,14 +55,13 @@
+ 
+ def _plain(e,state,flow,generation,now,root=ROOT):
+     own=state.get(NAMESPACE,{}).get('0',{}).get('statuses',{})
+-    for key in('chongying_armed',f'empowered:{root}:{generation}:{flow}'):
+-        if own.get(key,{}).get('until',0)>now:raise ValueError('真人首片不支持冲盈强化')
++    if root!=WEIMING:
++        for key in('chongying_armed',f'empowered:{root}:{generation}:{flow}'):
++            if own.get(key,{}).get('until',0)>now:raise ValueError('真人首片不支持冲盈强化')
+     if root==WEIMING:
+         buffs=state.get('buffs',{}).get(str(e.actor),{})
+         if any(b['until']>now and b['id']==180201 for b in buffs.values()):
+             raise ValueError('真人微明普通主击不支持原驱影Buff')
+-        if any(k.startswith('empowered:18103001:')and v['until']>now for k,v in own.items()):
+-            raise ValueError('真人微明普通主击不支持冲盈接续')
+     driver=getattr(e,'_career_driver_parent',None)
+     if driver is not None and driver.active is not None:raise ValueError('真人首片不支持驱影阶段')
+ 
+@@ -84,9 +83,20 @@
+ 
+ 
+ def _allowed(batch,*,cast=False,root=ROOT):
+-    if set(batch.power_changes())-({10}if root==DRIVER else{3,9}):raise ValueError('真人主击源方出现未接入的资源变化')
++    changes=batch.power_changes();chongying=cast and root==WEIMING and 10 in changes
++    consumed=(dict(kind='status',feature='chongying.consume',active=False,status='chongying',source_root=WEIMING),
++        dict(kind='delegate_mechanic',feature='chongying.delegate',
++             owner='native_zhenwu_window/native_zhenwu_shadow/native_entry owned phases',
++             root=WEIMING,mode='empowered',new_child_permission=False,source_root=WEIMING))
++    if chongying:
++        before={i:(cur,mx)for i,cur,mx in batch.before_powers}
++        if changes[10]!=(before[10][0]-3,before[10][1])or any(batch.actions.count(a)!=1 for a in consumed):
++            raise ValueError('真人冲盈微明施放必须精确消费三阳及原强化动作')
++    allowed={10}if root==DRIVER else{3,9,10}if chongying else{3,9}
++    if set(changes)-allowed:raise ValueError('真人主击源方出现未接入的资源变化')
+     for action in batch.actions:
+         kind=action['kind'];feature=action.get('feature')
++        if chongying and action in consumed:continue
+         if kind=='delegate_mechanic'and(cast and feature=='base.root:'+str(root)
+            or root==WEIMING and feature=='weiming.base_combo'):continue
+         if root==WEIMING and kind=='stat_lease'and feature=='longzhu.hit_rate':continue
+--- native_player_combat_driver.py.before
++++ native_player_combat_driver.py
+@@ -4,7 +4,7 @@
+ from native_player_combat_skills import DRIVER,WEIMING,LEAVES
+ from native_player_combat_phase import Source,_signature,_sha,_phase_identity,_cast_identity,_facts,quote_source
+ from native_career_driver_parent import _service,_remaining,_SEAL as PARENT_SEAL,Window
+-from native_career_mechanic_state import profile_fingerprint,NAMESPACE
++from native_career_mechanic_state import profile_fingerprint
+ 
+ _SEAL=object()
+ ACK_SECONDS=2. # LOCAL：每个已签发影子段等待受方提交的期限；不延长原两秒接管窗口。
+@@ -48,12 +48,18 @@
+     s=_service(e)
+     if s is None or not s.valid_window()or s.window.paid.root!=WEIMING:
+         raise ValueError('真人驱影需要已完成受方ACK的微明剩余段窗口')
+-    w=s.window
+-    own=e.state.get(NAMESPACE,{}).get('0',{}).get('statuses',{})
+-    if(w.paid.plan.get('original_manual_chain',{}).get('zhenwu_empowered')
+-       or own.get('chongying_armed',{}).get('until',0)>e.clock()):
+-        raise ValueError('真人冲盈驱影合击尚未接入')
+-    return w
++    _manual_marker(s.window)
++    return s.window
++
++
++def _manual_marker(window):
++    from native_career_sequence import _get,_payload
++    paid=window.paid;sequence=_get(paid.plan)
++    phase_source=window.phase['career_sequence']
++    if(sequence is not phase_source.sequence or sequence.payload_sha256!=_payload(sequence)
++       or paid.plan['original_manual_chain']!=sequence.plan['original_manual_chain']):
++        raise ValueError('真人驱影冲盈标记必须属于原已付款密封微明序列')
++    return sequence.plan['original_manual_chain']
+ 
+ 
+ def authority(service,permit,*,target,flow,snapshot,target_snapshot):
+@@ -88,7 +94,7 @@
+     w=a['window']
+     return _sha((id(w),id(w.paid),w.target,w.target_generation,w.paid.root,w.paid.flow,
+         a['flow'],a['generation'],a['scope'],a['profile'],a['index'],a['shadow_position'],a['shadow_wire'],a['receipt'],
+-        a['player_binding'],a['cancellation']))
++        a['player_binding'],a['cancellation'],w.paid.plan['original_manual_chain']))
+ 
+ 
+ def _driver_signature(s):
+@@ -104,7 +110,7 @@
+     facts.update(driver_parent_root=WEIMING,driver_parent_flow=metadata['parent_flow'],
+         driver_parent_generation=metadata['parent_generation'],shadow_hit=True,actual_skill_id=job['spec'].leaf,
+         last_phase=job['ordinal']==len(a['window'].specs))
+-    mark=a['window'].paid.plan['original_manual_chain']
++    mark=_manual_marker(a['window'])
+     facts.update(manual_combo_key=mark['combo_key'],zhenwu_empowered_combo=mark['zhenwu_empowered'])
+     state=e.fresh_state(context['scope']);modifiers=quote_source(e.profile,state,facts)
+     from native_dungeon_damage import player_from_profile

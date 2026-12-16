@@ -1,0 +1,36 @@
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_public_scheme_ids_20261204\20261204_111845_269870\housing_villa_scheme_terrain.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_scheme_terrain.py
+@@ -95,6 +95,7 @@
+ 
+ def prepare(housing, record, mapped, world, owners, sources, previous, changes, rotation, heights):
+     from housing_villa_placement import allocate_entity_guid, entities, floor_rid
++    from housing_villa_scene import reserved_entity_ids
+     from housing_villa_scheme_apply import transformed_layout
+     from native_purchase_store import PurchaseError
+ 
+@@ -104,6 +105,7 @@
+               if draft.villa_furniture != source.state.villa_furniture}
+     layouts = deepcopy(previous)
+     layouts.update((land, draft.villa_furniture) for land, (_, draft) in drafts.items())
++    reserved = reserved_entity_ids(housing, mapped)
+     changed_public = set()
+     for (key, saved), target in zip(record['public_terrain'].items(), mapped):
+         land = int(key)
+@@ -123,7 +125,7 @@
+         actor_draft = role_drafts[store.actor][1]
+         changed = transformed_layout(store, actor_draft, saved_furniture, target, rotation,
+             layout['version'], height_delta,
+-            allocator=lambda used: shared.allocate(layout, target, used | housing.villa.entities.keys()), public=True)
++            allocator=lambda used: shared.allocate(layout, target, used), public=True, reserved=reserved)
+         for field in shared.FURNITURE_FIELDS:
+             layout.pop(field, None)
+         if changed['entities'] or current.get('entities'):
+@@ -159,7 +161,7 @@
+     # 在全部私地和公摊目标水格确定后重建包边，不能分两次提交短暂错误拓扑。
+     cells = {land: {(x, y): style for x, y, style in layout.get('water', {}).get('cells', ())}
+              for land, layout in layouts.items()}
+-    used = set(layouts)
++    used = set(layouts) | reserved
+     for group in (previous, layouts):
+         for land, layout in group.items():
+             used.update(row[1] for row in layout.get('water', {}).get('borders', ()))

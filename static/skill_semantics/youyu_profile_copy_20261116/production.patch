@@ -1,0 +1,13 @@
+--- a/fashion_youyu_effects.py
++++ b/fashion_youyu_effects.py
+@@ -109,8 +109,9 @@
+             raise ValueError('Actual Youyu owner Entry/view/context required')
+         if _view_buffs(state,entry.actor)!=tuple(sorted(view.buffs,key=lambda row:row.id)):
+             raise ValueError('Youyu published Buffs changed before owner capture')
++        profile=pickle.dumps(entry.profile,protocol=5)
+         snapshot=Snapshot(_SEAL,service,lease,id(entry),entry.generation,entry.cancellation_serial,entry.serial,
+-            copy.deepcopy(entry.profile),_profile_hash(entry.profile),tuple(sorted(view.learned)),entry.scope,copy.deepcopy(entry.state),state,
++            pickle.loads(profile),hashlib.sha256(profile).hexdigest(),tuple(sorted(view.learned)),entry.scope,copy.deepcopy(entry.state),state,
+             {key:copy.deepcopy(context[key])for key in('scope','position','wire_position','powers','battle',
+                 'native_status','native_grounded','native_height','original_native_is_air','equipment',
+                 'original_native_facing_radians','native_position_sequence','original_native_follow_mode')if key in context},

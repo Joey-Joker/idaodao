@@ -1,0 +1,26 @@
+--- D:\天涯明月刀\analysis\codex_takeover\static\mall\phase14_paint_unmount_20261128.before.py
++++ D:\天涯明月刀\analysis\codex_takeover\native_hair_palette.py
+@@ -216,10 +216,13 @@
+     success = response(UNMOUNT_RESULT, struct.pack('>iQ',0,rid))
+     with transaction_lock(store):
+         previous_state = store.state
++        replay = False
+         try:
+             store.assert_current_save()
+             state = store.state
+-            if any(key in rec.get('history',{}) for rec in state.fashion_dyes.values()):
++            replay = any(key in rec.get('history',{}) for rec in state.fashion_dyes.values())
++            if replay:
++                fashion.mall._restore()
+                 return [*fashion.mall.snapshot_packets(),fashion.initial(),snapshot(state),success]
+             fid = mounted_palettes(state).get(rid)
+             if fid is None:
+@@ -250,7 +253,7 @@
+             store._consume_exchange_items(proposed,*costs()[boards()[board][2]]['Unmount'])
+             cleanup = fashion.commit(bag=proposed.items,sets=sets,dyes=records)
+         except (ValueError,OSError) as error:
+-            if isinstance(error,OSError) and store.state is not previous_state:raise
++            if replay or store.state is not previous_state:raise
+             fashion.emit('hair_palette_unmount_rejected',rid=rid,reason=str(error))
+             return [response(UNMOUNT_RESULT,struct.pack('>iQ',-120008,rid))]
+         return [*cleanup,*fashion.mall.snapshot_packets(),fashion.initial(),snapshot(store.state),success,

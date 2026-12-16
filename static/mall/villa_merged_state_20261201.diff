@@ -1,0 +1,188 @@
+--- before/housing_villa_placement.py
++++ housing_villa_placement.py
+@@ -52,10 +52,24 @@
+     return tuple(replace(row, parent=root if row.parent == land else row.parent) for row in rows)
+ 
+ 
+-def valid_merged(rows, land):
+-    return all(rid and rid not in (land, floor_rid(land)) and template in catalog.furniture()
+-               and all(isfinite(value) for value in rotation)
+-               for rid, template, *rotation in rows)
++def valid_merged(rows, placed):
++    if type(rows) not in (tuple, list) or len(rows) > len(placed):
++        return False
++    seen = set()
++    for row in rows:
++        if (type(row) not in (tuple, list) or len(row) != 6
++                or type(row[0]) is not int or row[0] not in placed or row[0] in seen
++                or type(row[1]) is not int
++                or any(type(value) not in (int, float) or not isfinite(value)
++                       or abs(value) > 3.4028234663852886e38 for value in row[2:])):
++            return False
++        rid, template = row[:2]
++        base = placed[rid].template
++        if (template not in (0, base)
++                and int(catalog.furniture().get(template, {}).get('iBindEntityId', 0)) != base):
++            return False
++        seen.add(rid)
++    return True
+ 
+ 
+ def in_land(row, land):
+@@ -71,9 +85,9 @@
+ def validate(layout, warehouse):
+     if layout == {}:
+         return
+-    if type(layout) is not dict or layout.keys() not in (
+-            {'land', 'version', 'entities', 'receipts'},
+-            {'land', 'version', 'entities', 'receipts', 'bag_sources'}):
++    if (type(layout) is not dict
++            or not {'land', 'version', 'entities', 'receipts'} <= layout.keys()
++            or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'merged'}):
+         raise ValueError('别业家具存档结构无效')
+     land, version = layout['land'], layout['version']
+     if (type(land) is not int or land not in catalog.local_lands()
+@@ -90,6 +104,8 @@
+         raise ValueError('别业家具编号与系统底板冲突')
+     if len(placed) != len(rows):
+         raise ValueError('别业家具编号重复')
++    if not valid_merged(layout.get('merged', []), placed):
++        raise ValueError('别业合并外观记录无效')
+     sources = layout.get('bag_sources', {})
+     if type(sources) is not dict:
+         raise ValueError('别业背包家具来源无效')
+@@ -127,7 +143,7 @@
+             if len(packet) < 24:
+                 raise ValueError('别业创建回执被截断')
+             count, = struct.unpack_from('>i', packet, position)
+-            if not 1 <= count <= 500:
++            if not 0 <= count <= 500:
+                 raise ValueError('别业创建回执数量无效')
+             position += 4+count*16
+         if (len(packet) != position+13 or packet[position] != 1
+@@ -150,7 +166,11 @@
+         rows = list(rows)
+     if surface_z is not None:
+         rows.insert(0, floor_entity(land, surface_z, union_surface=union_surface))
+-    return [entity_update(ENTITY_ADD, rows[index:index+1000]) for index in range(0, len(rows), 1000)]
++    merged = {row[0]: row for row in layout.get('merged', ())}
++    return [entity_update(ENTITY_ADD, rows[index:index+1000],
++                          merged=tuple(merged[row.rid] for row in rows[index:index+1000]
++                                       if row.rid in merged))
++            for index in range(0, len(rows), 1000)]
+ 
+ 
+ def warehouse_snapshot(state, *, updated=None):
+@@ -255,11 +275,21 @@
+             return reject(VERSION_MISMATCH)
+         if version == 2**31-1:
+             return reject(SAVE_FAILED)
+-        if not command.entities or not valid_merged(command.merged, land):
++        if not command.entities and not command.merged:
+             return reject(ENTITY_NOT_FOUND)
+         placed = entities(layout)
++        merge_targets = placed.copy()
++        if mid == VILLA_CREATE:
++            merge_targets.update((row.rid, row) for row in command.entities)
++        elif mid == VILLA_RECYCLE:
++            for rid in command.entities:
++                merge_targets.pop(rid, None)
++        if not valid_merged(command.merged, merge_targets):
++            return reject(ENTITY_NOT_FOUND)
++        merged = {row[0]: list(row) for row in layout.get('merged', ())}
++        merge_updates = command.merged
+         seen = {row if mid == VILLA_RECYCLE else row.rid for row in command.entities}
+-        if (not seen or 0 in seen or land in seen or floor_rid(land) in seen
++        if (0 in seen or land in seen or floor_rid(land) in seen
+                 or len(seen) != len(command.entities)):
+             return reject(ENTITY_NOT_FOUND)
+         draft = deepcopy(owner_store.state)
+@@ -313,6 +343,7 @@
+                 used.add(rid)
+                 mappings.append((row.rid, rid))
+             identities = dict(mappings)
++            merge_updates = tuple((identities.get(row[0], row[0]), *row[1:]) for row in command.merged)
+             changed = []
+             for row in command.entities:
+                 rid = identities[row.rid]
+@@ -325,7 +356,7 @@
+             for tid, count in quantities.items():
+                 draft.furniture[tid] -= count
+             update = entity_update(ENTITY_ADD, wire_entities(land, _parent_first(placed, changed)),
+-                                   merged=command.merged)
++                                   merged=merge_updates)
+         elif mid == VILLA_MOVE:
+             if not seen <= placed.keys():
+                 return reject(ENTITY_NOT_FOUND)
+@@ -391,6 +422,10 @@
+             entities=[pack_create_entity(row).hex() for row in placed.values()], receipts=receipts)
+         if sources:
+             draft.villa_furniture['bag_sources'] = sources
++        merged.update((row[0], list(row)) for row in merge_updates)
++        saved_merged = [row for rid, row in merged.items() if rid in placed]
++        if saved_merged:
++            draft.villa_furniture['merged'] = saved_merged
+         bag_changed = draft.items != owner_store.state.items
+         notifications = [update, version_sync(land, version+1)]
+         notice = []
+--- before/housing_villa_schemes.py
++++ housing_villa_schemes.py
+@@ -13,6 +13,7 @@
+ APPLY_SAVE_VERSION = 261
+ SURFACE_SAVE_VERSION = 262
+ MULTI_SAVE_VERSION = 263
++MERGE_SAVE_VERSION = 264
+ RENAME, RENAME_REPLY = 0x728B, 0x728C
+ DETAIL, DETAIL_REPLY = 0x728D, 0x728E
+ SAVE, SAVE_REPLY = 0x728F, 0x7290
+@@ -88,9 +89,9 @@
+         if type(layouts) is not list or not 1 <= len(layouts) <= 5:
+             raise ValueError('别业方案地块数量无效')
+         for layout in layouts:
+-            if type(layout) is not dict or layout.keys() not in (
+-                    {'land', 'version', 'entities', 'receipts'},
+-                    {'land', 'version', 'entities', 'receipts', 'bag_sources'}):
++            if (type(layout) is not dict
++                    or not {'land', 'version', 'entities', 'receipts'} <= layout.keys()
++                    or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'merged'}):
+                 raise ValueError('别业方案布局无效')
+             if layout['receipts'] != {}:
+                 raise ValueError('别业方案不能携带现场编辑回执')
+--- before/housing_villa_scheme_apply.py
++++ housing_villa_scheme_apply.py
+@@ -9,7 +9,7 @@
+ 
+ import housing_villa_catalog as catalog
+ import housing_villa_placement as placement
+-from housing_placement_protocol import (CREATE_ROW, ENTITY_REMOVE, create_entity, entity_update,
++from housing_placement_protocol import (CREATE_ROW, MERGE_ROW, ENTITY_REMOVE, create_entity, entity_update,
+                                        pack_create_entity)
+ from housing_villa_protocol import body, version_sync
+ from skill_protocol import response
+@@ -101,6 +101,12 @@
+     if saved.get('bag_sources'):
+         layout['bag_sources'] = {str(identities[int(rid)]): list(source)
+                                  for rid, source in saved['bag_sources'].items()}
++    if saved.get('merged'):
++        layout['merged'] = []
++        for rid, template, *quaternion in saved['merged']:
++            quaternion = placement._rotation_product(delta, quaternion) if rotation else quaternion
++            encoded = MERGE_ROW.pack(identities[rid], template, *quaternion)
++            layout['merged'].append(list(MERGE_ROW.unpack(encoded)))
+     placement.validate(layout, draft.furniture)
+     return layout
+ 
+--- before/native_purchase_store.py
++++ native_purchase_store.py
+@@ -61,8 +61,9 @@
+ from housing_villa_schemes import (SAVE_VERSION as VILLA_SCHEME_SAVE_VERSION,
+                                   APPLY_SAVE_VERSION as VILLA_SCHEME_APPLY_SAVE_VERSION,
+                                   SURFACE_SAVE_VERSION as VILLA_SCHEME_SURFACE_SAVE_VERSION,
+-                                  MULTI_SAVE_VERSION as VILLA_SCHEME_MULTI_SAVE_VERSION)
+-SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
++                                  MULTI_SAVE_VERSION as VILLA_SCHEME_MULTI_SAVE_VERSION,
++                                  MERGE_SAVE_VERSION as VILLA_MERGE_SAVE_VERSION)
++SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
+ MAX_BYTES=2*1024*1024;MAX_RECEIPTS=4096
+ MAX_LINES=450  # Native cart50: up to7 main grants + first-price split + first bonus.
+ RANKING_MONEY={'MONEY_BANGYIN':'bound_silver','MONEY_BANGYUAN':'bound_points'}

@@ -1,0 +1,49 @@
+空格跳跃修复 · 2026-10-30
+
+用户现象：只有动作，没有高度，原地蹦跶。
+
+证据
+  b04857295dde47889c924e8437d0f9b1.server.jsonl：空格请求真实spell1101091、
+  空中动作1105013被Skills职业白名单记为unsupported_spell并回复17D/ff897045。
+  static/movement/jump_20261030_210054.jsonl：站立按空格，实际显示高度不变。
+  jump_20261030_211150.jsonl未在窗口内收到空格，仅作对照，不作跳跃结论。
+  后续600秒detail观察收到3次有效跳跃，先生成有高度的上升路径并进入40002，
+  数毫秒内从1BA678F调用2F583F0清空路径、切40003，随后落地。
+  2F583F0调用栈上层1A7DBEC对应1A7DAC0 onSkillPreprocessorInterrupt，
+  与未学习错误返回和实际高度不变相符；不是跳跃高度配置为0。
+  脚本使用Frida只读采样和函数观察，没有修改玩家/物理状态。
+
+原资源
+  jump_20261030_212251.jsonl完整纯读技能表，实际scanned=51290，
+  missing=[]、truncated=false。1101091 group同ID、behavior11023、castType4；
+  1105013 group同ID、behavior0、castType56；两者有效非被动。
+  static/movement/jump_skills.json保留两条原始定义与客户端SHA；
+  jump_requests.json保留两个实际172请求用于回归。
+  静态来源为历史客户端代码捕获与同构建PE，不冒称实时反编译；
+  现场的状态、路径清空与返回地址由当前原客户端直接观察。
+  REA本会话没有MCP注册，doctor检测Ghidra版本不支持/受限运行环境；
+  未改工具配置，继续用现有Capstone/PE分析器和受控运行观察。
+
+修复
+  native_jump.py提供严格的两ID共享跳跃资源及请求校验。
+  native_gameplay.Skills将这两条定义加入可处理资源，按真实请求返回15F
+  START|DEFAULT确认，避免17D取消本地跳跃预测；1105013无behavior是明确支持例外。
+  不把所有通用技能或别的职业放开，不构造虚假高度，不改重力、碰撞、人物存档。
+  原职业技能学习列表、快捷栏和GM技能同步不变。新跳跃取消旧的延迟攻击阶段。
+
+测试
+  static/test_native_jump.py 4项：14职业×2个真实请求确认、请求重送去重、
+  外部角色/未知请求变种拒绝、跨职业仍拒绝、旧延迟攻击取消。
+  static/test_native_movement_state.py 6项通过。
+  static/test_skill_motion_integration.py 8项通过。
+  static/test_career_session_integration.py 2项通过。
+  全部使用隔离状态/临时文件，未改真实角色存档。
+
+部署与玩家验收
+  b048会话正常停止，complete/replay restored/firewall complete/cleanup_errors=[]，
+  SavedPacket.dat恢复原空文件SHA256。
+  普通入口新会话54874b04a25c48e98e0bc5ea78f16c70，五毒yuan1进入地图。
+  已收到native_jump_accepted；现场日志和高度统计见
+  static/movement/jump_repair_live_summary.json。
+  用户按要求试单次空格、连续空格及W+空格后确认“已经正常”。
+  只读观察器验收后停止，游戏继续保留运行；110级、定力和GM修复保留。

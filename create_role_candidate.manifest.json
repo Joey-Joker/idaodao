@@ -1,0 +1,143 @@
+{
+  "scope": "Synthetic first-character probe; never installed by this script",
+  "source_trace": "D:\\天涯明月刀\\analysis\\codex_takeover\\runs\\20261029_001414_dx12_none.jsonl",
+  "source_line": 63,
+  "trace_sha256": "ce68b7c3794701e49ab07f82ec13bbc2a863dcbbc5b8c8073e0f480943f1a836",
+  "request_sha256": "0acbdba9250ae2ef44a1d749f5ed2d131fca20accf893b9a08d4bd42aaf3abde",
+  "login_candidate_sha256": "81a5d5ed3449fff7136748eeaf695e8e96b0e49e33267bfbd85210e19e9b6f2f",
+  "candidate_sha256": "003940390e175e5aacb94e717cf722c6c5ac85d9ffcff82022270c7080945ab3",
+  "candidate_bytes": 5304,
+  "response_inner_bytes": 2104,
+  "actor_info_bytes": 2080,
+  "fields": [
+    {
+      "field": "ullActor_id",
+      "offset": 0,
+      "size": 8
+    },
+    {
+      "field": "iExpire_time",
+      "offset": 8,
+      "size": 4
+    },
+    {
+      "field": "szName",
+      "offset": 12,
+      "size": 11
+    },
+    {
+      "field": "iNewbie_flag",
+      "offset": 23,
+      "size": 4
+    },
+    {
+      "field": "stActor_full_model",
+      "offset": 27,
+      "size": 1304
+    },
+    {
+      "field": "iCareer/iLevel/iMap_id/iMap_x/iMap_y",
+      "offset": 1331,
+      "size": 20
+    },
+    {
+      "field": "bAlive",
+      "offset": 1351,
+      "size": 1
+    },
+    {
+      "field": "stAvator",
+      "offset": 1352,
+      "size": 186
+    },
+    {
+      "field": "ulLastlogin/ullFamily_rid/block_start/block_end/delete_protect",
+      "offset": 1538,
+      "size": 24
+    },
+    {
+      "field": "bValid_sec_pass",
+      "offset": 1562,
+      "size": 1
+    },
+    {
+      "field": "stUsed_name",
+      "offset": 1563,
+      "size": 23
+    },
+    {
+      "field": "bPuppet_gender_changed",
+      "offset": 1586,
+      "size": 1
+    },
+    {
+      "field": "iCreate_time",
+      "offset": 1587,
+      "size": 4
+    },
+    {
+      "field": "stCareer_exclusive_data",
+      "offset": 1591,
+      "size": 474
+    },
+    {
+      "field": "iPre_register_status",
+      "offset": 2065,
+      "size": 4
+    },
+    {
+      "field": "szFamily_name",
+      "offset": 2069,
+      "size": 5
+    },
+    {
+      "field": "szFamily_leader_name",
+      "offset": 2074,
+      "size": 5
+    },
+    {
+      "field": "bAlliance_id",
+      "offset": 2079,
+      "size": 1
+    }
+  ],
+  "captured": {
+    "uid": 5555,
+    "name": "qs5555",
+    "career": 2,
+    "new_equipment": 1,
+    "model_bytes": 1304,
+    "model_items": 26,
+    "model_sha256": "84e624b16d1742f74623c117749d24dffebb7a4c047cc292b1a7ed34000003a4"
+  },
+  "experimental": {
+    "actor_id": 55550001,
+    "level": 1,
+    "newbie_flag": 0,
+    "map_id": 10001,
+    "map_x": 269200,
+    "map_y": 362800,
+    "create_time": 1793204734,
+    "alive": 1
+  },
+  "optional_values": "Empty equipment/cosmetic vectors, guild strings, history names, no block/delete timers. Sister model uses captured scalar prefix/suffix with zero customization items.",
+  "eof_boundary": "Final full captured 0x2f8 request isolates runtime EOF phantom into second create group. Only first create is covered; retries are not a server implementation.",
+  "evidence": {
+    "union": "0x3969aca -> request0x3964d20;0x3969ae5 -> response0x3965030",
+    "actor_info": "0x3962570",
+    "model": "0x3931930,0x39300d0,0x3930a00,0x392fdd0",
+    "optional": "0x392fad0,0x392edc0,0x392f660,0x392f840,0x3932620,0x39620b0,0x393b8b0",
+    "handler": "0x1d46b20 checks ret0, appends actor and emits EVENT_TRANS_TO_SELECTCHARACTER"
+  },
+  "checks": [
+    "complete captured outer/inner lengths",
+    "native string bounds/terminator",
+    "model264+40N and count0..30",
+    "request consumed exactly",
+    "actor-info schema round trip",
+    "truncated and surplus actor-info rejected",
+    "replay records round trip",
+    "first login/create reply groups isolated from EOF phantom"
+  ],
+  "limitation": "Static codec transcription; no native decoder execution or world entry claimed"
+}

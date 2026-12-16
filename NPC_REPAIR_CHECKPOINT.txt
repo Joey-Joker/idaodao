@@ -1,0 +1,91 @@
+NPC恢复任务开始（2026-10-30，当前进度未完成）
+用户要求：修复地图中的NPC。
+- 当前本地服务只有玩家/职业傀儡，没有普通地图NPC handler。普通NPC不同于DA3/type9傀儡。
+- Npc普通spawn=58D（encoder3AEE340,decoder3AEE950,nativebody5FC6），RID类型2；leave597，turnB，positionF。
+- npc_protocol.py已由worker写好，10 tests；含build_npc_spawn(NpcSpawn)、CDC/CF0请求、CE5/CEF交互回复。
+- 两轮真客户端纯codec验证完成（未创建NPC）：132430原encoder1349B→decoder同长回读全字段；
+  132856新Python body1352B，native decode0，HPmask1 count1 200/300、实例72全部回读匹配。
+- chState枚举未明，不伪称alive/dead。HPmask0只跳过UI同步，不等于显式0血；普通NPC外观来自真实NpcProperty。
+- 世界NpcProperty表world2F8、vec78、stride288，实际150738行。原Deepseek数据严重不完整，商人误配空模型，弃用模糊配名。
+- 原Cache/otherbin.sfc@133286092 DesignerStats恢复九华5902对象/3806 NPC；匹配MapUi标记34/37（次候选8）。
+  3个marker55407/55408/55409未恢复。无Z或heading。
+- static/npc/jiuhua_service_npcs.json已join实际Native定义22/22，保留全部34实例；
+  jiuhua_world_npcs.json排除5个原标火堆但当前ID30105001=猛虎的冲突，仅29个可信type1人形服务NPC。
+  entity_name用当前Native.name，保留MapUI.display_name与来源hash。全部height/heading null，不虚构。
+- 定义pure快照runtime_20261030_134432/events.jsonl，22个ID全部存在；function表不在world100..6000，
+  worker mall_store刚从原TableBin离线精确解出NpcFuncListTable4430行，正做服务功能映射。
+- 地面getter265F130，签名16B40534883ec50488b0513021904498bd8；
+  bool(float*x,float*y,float*z,int layer,void*hint)，无游戏state写入。NPCInit scene-provider[67EF350]+225==0时wireZ先×2再查询。
+  XY直接协议整数单位无/100；physicalZ与wireZ比例必须用实际玩家地面样本确认。
+  已知前轮九华wire地面点269200,362800,5625,0。不能将未知高度统一填玩家Z或0。
+- 游戏已从普通入口启动，当前最近b430cd2dc0a9494da57b990e9d2fad3e pid58236（可能被另一个聊天重启，操作前重核）。
+  已问用户进入九华、走几步并保持前台，等待“已进入”，用于高度基线；尚无这条回复。
+- 新observe_npc.py/.ps1受管身份校验+hash guard，读static/npc/probe_plan.json sources列表，输出runtime_*/events.jsonl。
+  当前plan=probe_service_scope.js+read_npc_definitions.js+read_map_marker_resources.js，只读资源。
+  NPC_IMAGE_HEX/NPC_WIRE_HEX占位可用于pure encoder/decoder scratch校验，不分发测试fixture。
+- 下一主线程工作：实现只读terrain request bridge（Python server↔Frida，使用已有UI主线程tick回调执行纯GetHeight），
+  等真实mapReady+本人地面sample后查询附近NPC原XY高度，成功才spawn；实现WorldNpc scene/AOI lifecycle和真实talk。
+  不要在地图角色选择场景D47 map10050/owner10误spawn。
+- career_session.py目前含其他聊天新增CareerPuppet、LiveGM，不能覆盖；create_handlers可加optional terrain参数但保留原调用。
+- 原MALL/衣柜/RawSocket1MiB修改已验证并继续保留。Store现由GM聊天扩schema含gm_history，勿覆盖旧版本。
+- 其它聊天同目录开发并可能重启共享游戏，勿发消息到别的聊天（用户未明确授权）。
+
+更新2026-10-30 14:44（尚未完成；以本节最新事实为准）
+- 已实现npc_terrain.py/TerrainBridge、static/npc/terrain_bridge.js与native_world_npcs.py，接入offline_prototype.py/native_gameplay.py/career_session.py optional terrain参数。29个原服务NPC按200m AOI最多64创建，实际测高成功才58D，离开范围597。地图D47 owner严格选中角色，选择场景owner10不创建。现有Skills/Items/Mall/Fashion/CareerPuppet/GM保留。
+- static/items/repair_listen_ui_tick.js原限定调用点onEnter中可选调用__offlineNpcTerrainTick，实现仅主线程只读地面查询；无NPC/UI状态写入。
+- 地面原生验证runtime_20261030_143430/events.jsonl：真实玩家269403,362618,wire5605查询physical11216.085/factor2；邮差271638,361088→physical10976.607/wire5488；车夫271980,356924→physical11335.767/wire5667。3个seed结果全相同且XY不变。
+- 9项static/test_world_npcs.py + 原职业集成2项 + NPC协议14项 + 资源条件5项均通过。职业测试使用临时存档路径，未改真实存档。
+- 已正常stop并cleanup旧b430cd...，普通入口启动7e048bd486864a92a37e45e5bb873917，pid53120（操作前重新核身份）。hook已ready，真实角色owner281475032260659已进入九华并走动。
+- 新server日志已记录2个NPC实际58D：大宋邮差template20104701/instance55031/RID726611441560162；门派车夫80037/instance172/RID829136233986616。实测高度同上。
+- 用户视觉验证：“头顶无名字，对话一次后就不能再进行对话”。模型已出现；任务未完成。CDC邮差一次已回复CE5 functions[]；CF0后回复CEF同NPC RID。protocol worker已证明CEF body应NPC RID、不能改成玩家；CE5会设玩家互动bit，正查正确解除生命周期。catalog worker独立查名字/头顶显示原因。
+- 只读现存NPCgetter1A52550(manager,RID)原函数无写入，普通NPC manager world+[78,88,90,98]，不可用标志obj+E91。新read_npc_live_state.js主线程只读对象及玩家35B4/v388，probe计划正在执行。
+- 已恢复真实NpcFunc Entry/Config/Tree/Cond/List/EventGroup原资源；static/npc/npc_service_functions.json祖先条件严格过滤，unknown条件不开放，CE5最多3不可截断。
+- NPC商店37DE1→37DD1，已有NpcShopStock/open协议；购买action2原字段协议由worker恢复中，尚未实现实际交易。不要泛用1519成功ACK。
+- 原ShopItem stride2A0由DAB1BB idiv与DAB22D imul双证据，runtime_20261030_143517读14343全表，7店筛208货架；static/npc/npc_shop_catalog.json已导出208真实itemID/3成本/条件/包数。药店3024当前原资源是兽夹/昆仑玉/明玉箱，不能按店名伪补药。
+- ShopCostRes MONEY1/2/3→6CD货币索引与wire stockMode未明，store worker继续静态验证；不能覆盖商城2/3槽或猜币种。
+- 当前无需再问用户进入/走动（已收到全部三条回复）；下次应修好名字/对话后一次重启验证。
+
+更新15:23（仍未完成，游戏当前仍7e048bd...旧显示版，下一次重启才加载新shop/talk adapter）
+- 用户三条pending均已答：进入/走动；NPC头顶无名字，对话一次后不能再对话。勿重复问已进入。
+- 对话具体原因已原生只读+静态证实：CEF正确应NPC RID，仅隐藏面板；CE5将player主状态E3C设8=STATE_TALK，但CEF缺少离线后续结束状态。真实runtime144604为E3C8/stateVT54AD220，35B4=0。
+- worker交static/npc/repair_talk_exit.js+NPC_TALK_EXIT_AUDIT.txt。只捕获成功CE5会话→匹配CEF原consumer onLeave后，当前同world/player且vt/available/mainState8/stateVT正确，调用原1A708E0(player,1,3=IDLE)退出。无裸写E3C/无调用UI函数。重复CEF/异NPC/换图320/换角色/其他state不改变。Node lifecycle tests通过。已接offline_prototype延迟解密四签名ready后装载，尚未实际重启验证。
+- 只读原Npc对象lookup1A52550/纯桶遍历已确认两NPC真实可用。resource bShowNamePanel1，basecomponent1+D0中文名字实际已写对；native gate B88/B8C0，B90/B91=1，BEC0，label+AC请求visible1。
+- 实际缺失：两NPC inline label unit+600的setup+8=1但initialized+9=0、text+60空、render+38null；玩家init9=1/nameyuan1。不是字符串漏传或资源show flag问题。
+- static/npc/runtime_20261030_151216/events.jsonl：NPC view578有效VT548B1F8；C8C0/1048=0，secondaryVT54B0B28/1901A32D60/1A01A29DB0/2581AB60E0；viewv1581831100/v4C018515B0/17D9=1。HPcur/max0。worker已排除HP早退，不凭空补1HP。
+- 1A1F170实际UpdateHeadLabel；签名488bc45556574154415541564157488d。1A32D60读view+C28，1831100(view,0)读view+2C；worker mall_catalog正加视图这两值/masterhead+D0和窄passive trace。最近其turn因capacity失败，已followup恢复，当前在跑。勿重做旧分析。
+- NPC原商品catalog已固定208货架；ShopCost1/2/3→6CD0银两/1碎银/2绑定点券直接原码闭合。188只MONEY2，18只MONEY1，2换物多成本。limited/personalLimit/refreshMode全0，价格槽对应cost槽，mode0只是未启用字段基线不宣称无限量enum。
+- root新增native_npc_shops.py接career_session独立npc_shops字段，不改active[0..3]。支持真实绑定Treefunc_type1且unconditional叶参数0shopID，先近距3D物理300cm+present检查，open37DE1→37DD1；购买37DE2→统一PurchaseStore原子扣款/发物品/receipt，同session+request hash幂等，成功后snapshot+6CD+37DD2。205可支持货架（剔除3135条件和2换物）。不实现多币/条件/修理/出售/仓库/邮寄/任务，不假报成功。
+- NpcShops只初次给新silver/bound_silver key各1m，既有余额不补满；沿用schema6可扩展wallets，copy原state atomiccommit不覆盖GM/fashion/receipts。native_mall.money可同步optional新key到6CD0/1，商城2/3保持。
+- review发现并已修：WorldNpcs CDC现在用interaction_point物理距离；合法全局RID0 shop另feature返回[]emitunsupported，不抛disconnect，普通codec仍严格type2。CF0已知NPC在消失/换图后仍CEF解锁，不要求present。
+- 更新测试：static/test_npc_shops.py 6项（实际统一store扣款/背包/重复/重启/背包满/越距/换图/错误绑定/伪造owner/RID0）通过；world9通过；career regression2再次通过；talk_exit node通过。
+- 当前probeplan仍head_state+label_visibility pure旧脚本待worker给新trace。当前NPC入图还是旧server代码，不要误以为205shop/talkexit已实际游戏验证。
+
+更新2026-10-30 16:52（最新状态，本任务仍等待实际对话验收）
+- NPC名字已被用户确认显示。根因：58D未提供HP→1D0C56F BaseData+114 XOR key后的HP<=0→virtual388(1,6)进入ManStateDying。Label更新读state6主动隐藏，不是UI设置/未tick/名字编码。static/npc/NPC_HP_LIFECYCLE_AUDIT.txt、head_name_dying_evidence.txt有闭合原生证据。
+- WorldNpcs首次58D现在hp=(1,1)，明确为本地非战斗服务NPC存活配置，不当作原战斗数值。apply_npc_liveness.py仅限显式受管token，将已存在原邮差/车夫597→58D重建；153225真实复验state3/labelinit1/text中文，用户也确认有名。
+- 用户后续“有名字了，打不开对话框”真实原因是root新增300cm guard用了旧4/C坐标。自动追NPC客户端原地物理位置已变，但旧MovementState仍出生点；CDC日志拒距。故现已扩展实际physics位置桥，不能仅让用户再走/重问。
+- native位置纯读链：world130 player；secondary+20 vE8=1A8E7D0选player580非空优先否则578 view；viewv1E8=182D240只返回[view100]+9C；直接读3float无需native调用。player+508真实RID由secondaryvB0=1AB6100纯返回[this4E8]，164336已实读正确281475032260659。签名/VT/RID/场景/范围全部核对。
+- npc_terrain.py/terrain_bridge.js已加activate(scene,actor,map)→npc_scene_context、每200ms主线程纯读npc_player_sample；Python接收仅当前context且坐标/倍率一致，sample最多1秒有效。World.scene_ready即activate，不再需要W才出NPC；poll优先用实际physics位置做AOI与交互3D300cm验证。
+- CDC距不合时不即拒，挂pending_talk，samecontext activate强刷下一帧，等新sample再回复/2秒超时错误。CF0取消、换场景reset清理、重复同目标不延长期限、新目标清旧pending、过期native不偷渡movement fallback已修。terrain不同context/deactivate清旧高度jobs/results，request回收8秒过期任务避免128slot耗尽。
+- 独立review已复现3边界，以上均补测试。现在world14项、physics bridge6项、JS physics conversion/identity、NPC shops6项、talk exit Node、career2通过。旧NPC protocol/resource已通过。当前native_market回归16也通过。
+- root停止protocol agent后接管其未完独立tests；两产品文件最终由root补清理，无需等该agent。其完成的context_send_lock已保留。
+- 其它chat新增Gifts/Market/物品材料兑换schema逻辑仍保留。不得覆写core。career_session现在有gifts/market与npc_shops并列。
+- 游戏被别chat从2153正常重启为327472...后在16:46退出0xC0000005；server先出现market_group_open[4063]stock0，37DD9空错误子包55B被客户端原样回送，raw parser报big-endian prefix不合法，随后断线。root在native_market action9仅新增guard：全部children无可支持非空库存时emitunsupported返回[]，避免该定时查询错误回复；现有16 market tests通过。未关闭已有正常市场/商城功能。此因果是日志关联，深层原生空错误分组消费者尚未恢复，不把它称为全面市集修复。
+- 已从普通入口重新启动ba23709545ca4e2c85f102590df1f01b，16:50。hook已npc_talk_exit_ready、terrainbridge player_sampling true、raw1MiB ready。原输入/职业/物品/衣柜都保留。
+- 最新待用户问题：“完整修复版已重新启动。请进入九华，靠近有名字的NPC，测试打开→关闭→再次打开；这次已修正自动寻路后的距离同步。能否连续打开两次？” 尚未收到这条答复。不要重问老的进入/W或只名字确认。
+- 接下来：看最新active record(可能其它chat重启)，核新npc_scene_context/player_sample、无W spawn positiveHP；核CDC成功、CF0→hook npc_talk_exit_released 8→3、第二CDC成功。等用户实际对话确认。再验证NPC商店真实打开/购买/背包/扣币，未实际验收前不能宣称全部功能修复。
+
+最终本轮验收2026-10-30 18:xx（基础服务NPC已由用户确认可正常使用）
+- 用户在NPC聊天明确回复“允许协调”，已授权跨聊天协调游戏启动/停止及测试顺序。已联系商城/礼包01a18a06-0a46-74e0-9278-a1061e611284和市集/GM01a18a06-2dcf-7393-a017-b0bdfaff2c50；两方均同意保留会话。之后如需继续协调不必重问相同权限。
+- 本聊天真实threadID=01a18693-0a34-7ff3-aa95-4b8297d27604。read_thread整turn可能输出超大，后续只用JS解析返回JSON并过滤最后agent/userMessage，别直接打印所有items。
+- 最新同一NPC重复对话“没什么好感”最终根因不是STATE_TALK残留：ecdf hook已实证v2本地Hide让8→3，但第二次仍不发CDC。精确提示TIP_NPC_NO_TALK =看起来对你没有什么好感，不愿意搭理你；1A740EE→2665A20行为返回非E_CA_TALK2导致。
+- NPC58D native4FF5=iCamp→component4+124；4FF9=iNature→component4+12C。原builder均0，原资源均无0。原CampActions只有1..5，5=MOLD_neutral所有8列E_CA_TALK；CampTable/PrestigeTable29个id含10=FORCE_wildness野外友好。资源来源XML+hash在original_camp_resources.json/talk_camp_gate_evidence.txt。
+- CAMP_INFO_SYNC100F初始化此前缺失，world2420 RuntimePrestigeData camp缓存为空。原100F是signedBE16 nPrestige_count<=256、count个signedBE16数值、u8 hostile_count<=32和raw位集，无actorRID；按真实camp.id索引，不能发仅29行短数组。
+- 新camp_protocol.py builder强制required_camp_ids覆盖；root initial_camp_info()用256个0和32个0敌对位，明确新本地会话初始政策，不声称历史声望恢复，不提高友好声望、不自造矩阵。
+- WorldNpcs本地非战斗service policy最终HP1/1+camp10+nature5。initial_camp_info()核原资源命名/5全部Talk，D47 scene_ready返回100F在后续NPC spawn前；重复D47不叠加；NpcSpawn字段native及wire原skeleton5C/60（变长名字偏移随之）已验证。非历史逐NPC战斗参数，未来怪物/任务相位不得复用此政策。
+- 当前ecdf8a44a30f4aebb11029bf09cb2d0e会话由apply_npc_liveness.py identity-verified send_native队列在线送生产100F+两NPC597→58D10/5/HP1/1，用户最新直接回答“可以正常使用了”。同一NPC名字/重复对话已验收。
+- pure原生decoder复验runtime_20261030_180241：100F result0/cursor547/len547/count256/hostile32所有sentinel正确；58D result0/cursor1357/len1357/camp10/nature5/HP1/1/name商人。均scratchdecoder无真实分发。实际生产100F是全0，不是codec sentinel fixture，绝勿将测试fixture发送给游戏。
+- runtime180435只读NPCcomponent4实际10/5已确认；camp BST遍历从manager48最小节点开始仅记录1行，是探针遍历不完整，不当作全缓存count。当前实际可对话证明camp10查询可用；不要误判只有camp1初始化。
+- 最终World15项含HP/camp wire与完整100F先序、camp协议5、NPC协议17、physics bridge6+JS、NPC shops6、talk_exit Node、职业会话2均通过。原市场回归16通过；市场chat又补18项与eShopRefreshType缺省修复，保留其修改。
+- 已向另外两聊天发消息释放运行时窗口，市集chat将做最后重启/画面复验；请优先由其统一安排下一次启动，避免再互相打断。当前ecdf仍运行，代码下一次普通入口启动将自动发送同样100F/10/5/HP1/1。无需再手动补发才能日常使用。
+- 本轮恢复范围：九华29个原布点服务NPC，模型/名称/按地形高度/AOI/交互重复打开和普通NPC商店原子购买代码（205个可支持原货架）。NPC商店事务与协议已测，尚未有用户针对地图商店实际购买验收；不要声称所有NPC任务、仓库、传送、邮寄、怪物AI已经恢复。3806原放置包含相位/剧情/怪物，仍不能无条件全刷。

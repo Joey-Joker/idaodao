@@ -1,0 +1,213 @@
+--- original-production/native_entry_runtime.py
++++ current-production/native_entry_runtime.py
+@@ -50,7 +50,10 @@
+     remote=remote_selection(r,e,request.get('spell'),request.get('flow'))
+     from native_tianxiang_fusion import stopping as liufeng_stopping
+     if liufeng_stopping(e,request.get('spell')):requested_target=0
+-    b=unit_target(r,requested_target)if private else None
++    from native_longshou_party_combat import service as shared_service,node as shared_node
++    shared=shared_service(r)if private else None
++    shared_actor=shared.member.encounter.npc['actor']if shared is not None and shared.member.encounter.npc is not None else 0
++    b=(shared_node(r,requested_target or shared_actor)if shared_actor else None)if shared is not None else unit_target(r,requested_target)if private else None
+     from native_zhenpai_recast import input_owned as town_root
+     if b is not None and b['hp'][0]<=0 and town_root(e,request.get('spell')):requested_target=0;b=None
+     target=b['actor']if b and b['hp'][0]>0 else None
+@@ -250,6 +253,8 @@
+     if phase is None:return []
+     key=(phase['root'],phase['flow']);cast=r.casts.get(key)
+     if not cast or cast.get('entry_controller')!=id(e)or cast.get('entry_generation')!=phase['generation']:return []
++    from native_longshou_party_combat import gate_phase
++    if gate_phase(r,e,packet,phase):return []
+     from native_career_image_transfer import accept as accept_remote_image
+     remote_result=accept_remote_image(r,e,packet,phase)
+     if remote_result is not None:return remote_result
+@@ -332,10 +337,12 @@
+             return automatic
+     career_phase=career_bridge.prepare(r,e,phase,row,context,state,changes)if reason is None else None
+     from native_dungeon_units import target as unit_target,stage_hits,committed_hp,position as unit_position
+-    plan=None;b=unit_target(r,context['target'])if context['private']else None;reply=visual
++    from native_longshou_party_combat import service as shared_service,node as shared_node
++    shared=shared_service(r)if context['private']else None
++    plan=None;b=(shared_node(r,context['target'])if context['target']else None)if shared is not None else unit_target(r,context['target'])if context['private']else None;reply=visual
+     from native_career_phase_sources import can_damage as career_can_damage,caster as career_caster
+     career_batch=None
+-    if reason is None and career_phase is not None:
++    if reason is None and career_phase is not None and shared is None:
+         from native_career_primary_batch import quote as quote_career_batch
+         from native_career_action_owner import StaleOwnerPosition
+         try:
+@@ -356,7 +363,11 @@
+                 data['nodes'][str(row['id'])]=_raw_node(row)
+                 # The exact selected leaf is quoted,never the entry's full graph.
+                 caster=replace(caster,learned_skills=(*caster.learned_skills,row['id']),skill_catalog=data)
+-            npc=r._npc(b)
++            if shared is None:npc=r._npc(b)
++            else:
++                from native_dungeon_damage import npc_from_content
++                npc=npc_from_content(b['row'],b['actor'],hp=b['hp'],dingli=b['dingli'],position=b['physical'])
++                npc=e.modify_combatant(npc)
+             if b.get('step'):
+                 npc=replace(npc,position=unit_position(b,r.clock())[0])
+             from native_shenbing_hit import quote_player as quote_shenbing_hit
+@@ -395,7 +406,7 @@
+     jiuchi=(career_phase.heloumingyue if career_phase is not None and career_phase.heloumingyue is not None
+         else begin_jiuchi(r,proposed)if context['private']else None)
+     primary_deaths=stage_hits(r,proposed,private_hits,career_bridge.quote_rng(career_phase,r),jiuchi=jiuchi,
+-        impact_receipt=career_batch.selection.receipt if career_batch is not None else receipt)if context['private']else ()
++        impact_receipt=career_batch.selection.receipt if career_batch is not None else receipt)if context['private']and shared is None else ()
+     if context['private']:proposed.travel['instance']['casts']=(proposed.travel['instance']['casts']+[receipt])[-256:]
+     # Even a whiff gets one phase receipt;retry after a failed commit is safe.
+     career=career_bridge.finish(career_phase,state,context,plan,changes,proposed,
+@@ -420,75 +431,81 @@
+     if reason is None and row['id']!=phase['root']and e.data['entries'][phase['root']].get('literal_book'):
+         from literal_skill_books import phase_battle_valid
+         if not phase_battle_valid(r.terrain,e,row,phase,context):return [build_cast_failure(phase['root'],phase['flow'])]
+-    if career is not None or context['private']or any(i in(0,1,4)for i in changes)or reason is None and(phase.get('literal_stop_source')is not None
+-        or e.data['entries'][phase['root']].get('literal_book')and row['id']!=phase['root']):r._commit(proposed)
+-    career_result=career_bridge.installed(career)
+-    document_packets=install_jiuchi(jiuchi_transition)
+-    if career_result is not None:state=career_result['state'];status_packets.extend(career_result['packets'])
+-    if reason is None:
+-        from native_career_wudu_baohun import first_stage_committed
+-        first_stage_committed(e,phase,state)
+-    from fashion_temporary_skills import changes as temporary_changes
+-    status_packets.extend(temporary_changes(e,e.state,state))
+-    if reason is None and worker is not e and career_result is None:e.serial=worker.serial
+-    e.state=state;r.effect.powers.update(changes);phase['done']=True
+-    if basic_motion:committed_basic_motion(r,basic_motion)
+-    if motion:committed_motion(r,phase,motion,accepted=reason is None)
+-    result=[reply,*status_packets]
+-    if reason is None:
+-        from native_dungeon_mechanics import action_committed as document_action_committed
+-        result.extend(document_action_committed(r))
+-    if b and e.controlled(b['actor']):
+-        b['aggro']=True
+-        if b.get('step'):
+-            b['physical'],b['wire']=unit_position(b,r.clock());b['step']=None
+-            result.append(build_npc_stop(b['actor'],b['wire'],0.))
+-        if b is r.boss and r.pending_height and r.pending_height['kind']=='move':r.pending_height=None
+-    if changes:result.append(build_unit_powers(e.actor,powers=changes))
+-    if plan:
+-        if career_result is not None:
+-            final_plan=next((q['damage_plan']for q in reversed(career_result['quotes'])if q['target']==b['actor']),plan)
+-            final_hp=committed_hp(r,b,final_plan)
++    def finish_phase(state=state):
++        if career is not None or context['private']or any(i in(0,1,4)for i in changes)or reason is None and(phase.get('literal_stop_source')is not None
++            or e.data['entries'][phase['root']].get('literal_book')and row['id']!=phase['root']):r._commit(proposed)
++        career_result=career_bridge.installed(career)
++        document_packets=install_jiuchi(jiuchi_transition)
++        if career_result is not None:state=career_result['state'];status_packets.extend(career_result['packets'])
++        if reason is None:
++            from native_career_wudu_baohun import first_stage_committed
++            first_stage_committed(e,phase,state)
++        from fashion_temporary_skills import changes as temporary_changes
++        status_packets.extend(temporary_changes(e,e.state,state))
++        if reason is None and worker is not e and career_result is None:e.serial=worker.serial
++        e.state=state;r.effect.powers.update(changes);phase['done']=True
++        if basic_motion:committed_basic_motion(r,basic_motion)
++        if motion:committed_motion(r,phase,motion,accepted=reason is None)
++        result=[reply,*status_packets]
++        if reason is None:
++            from native_dungeon_mechanics import action_committed as document_action_committed
++            result.extend(document_action_committed(r))
++        if b and shared is None and e.controlled(b['actor']):
++            b['aggro']=True
++            if b.get('step'):
++                b['physical'],b['wire']=unit_position(b,r.clock());b['step']=None
++                result.append(build_npc_stop(b['actor'],b['wire'],0.))
++            if b is r.boss and r.pending_height and r.pending_height['kind']=='move':r.pending_height=None
++        if changes:result.append(build_unit_powers(e.actor,powers=changes))
++        if plan and shared is None:
++            if career_result is not None:
++                final_plan=next((q['damage_plan']for q in reversed(career_result['quotes'])if q['target']==b['actor']),plan)
++                final_hp=committed_hp(r,b,final_plan)
++                final_dingli=final_plan['new_dingli']
++                if any(p.target.actor==b['actor']and 'dingli'in p.changes for p in career.action.primitive.targets):
++                    # 同事务的定力效果已接续原伤害并安装，不能再用效果前报价覆盖。
++                    final_dingli=b['dingli']
++                if image_settlement is not None:final_dingli=image_settlement.expected_dingli
++                b['hp']=tuple(final_hp);b['dingli']=tuple(final_dingli)
++            else:b['hp']=committed_hp(r,b,plan);b['dingli']=tuple(plan['new_dingli'])
++            b['aggro']=True
++            result.append(build_unit_powers(b['actor'],hp=b['hp'],dingli=b['dingli']))
++            if b is r.boss and r.wudu_tracking and not(career is not None and career.action.external_wudu):result.extend(r.wudu_tracking.after_hit(key[0],plan))
++            r.emit('dungeon_player_hit',instance=r.instance,stage=r.index+1,spell=key[0],resolved=row['id'],damage=plan['damage'],hp=b['hp'],policy=POLICY)
++            if plan['killed']:
++                result.append(build_unit_dead(b['actor'],timestamp=int(time.time())))
++                if b is r.boss:r.next_stage=r.clock()+3
++                from native_career_wudu_baohun import keep_roll_after_kill
++                if not keep_roll_after_kill(r,e,phase):e.cancel('boss_defeated')
++                cast['hit']=True
++        for hit in private_hits if shared is None else():
++            node=unit_target(r,hit['target'])
++            if node is b:continue
++            quote=hit['damage_plan']
++            final_plan=next((q['damage_plan']for q in reversed(career_result['quotes'])if q['target']==node['actor']),quote)if career_result is not None else quote
++            node['hp']=committed_hp(r,node,final_plan)
+             final_dingli=final_plan['new_dingli']
+-            if any(p.target.actor==b['actor']and 'dingli'in p.changes for p in career.action.primitive.targets):
+-                # 同事务的定力效果已接续原伤害并安装，不能再用效果前报价覆盖。
+-                final_dingli=b['dingli']
+-            if image_settlement is not None:final_dingli=image_settlement.expected_dingli
+-            b['hp']=tuple(final_hp);b['dingli']=tuple(final_dingli)
+-        else:b['hp']=committed_hp(r,b,plan);b['dingli']=tuple(plan['new_dingli'])
+-        b['aggro']=True
+-        result.append(build_unit_powers(b['actor'],hp=b['hp'],dingli=b['dingli']))
+-        if b is r.boss and r.wudu_tracking and not(career is not None and career.action.external_wudu):result.extend(r.wudu_tracking.after_hit(key[0],plan))
+-        r.emit('dungeon_player_hit',instance=r.instance,stage=r.index+1,spell=key[0],resolved=row['id'],damage=plan['damage'],hp=b['hp'],policy=POLICY)
+-        if plan['killed']:
+-            result.append(build_unit_dead(b['actor'],timestamp=int(time.time())))
+-            if b is r.boss:r.next_stage=r.clock()+3
+-            from native_career_wudu_baohun import keep_roll_after_kill
+-            if not keep_roll_after_kill(r,e,phase):e.cancel('boss_defeated')
+-            cast['hit']=True
+-    for hit in private_hits:
+-        node=unit_target(r,hit['target'])
+-        if node is b:continue
+-        quote=hit['damage_plan']
+-        final_plan=next((q['damage_plan']for q in reversed(career_result['quotes'])if q['target']==node['actor']),quote)if career_result is not None else quote
+-        node['hp']=committed_hp(r,node,final_plan)
+-        final_dingli=final_plan['new_dingli']
+-        if career is None or not any(p.target.actor==node['actor']and 'dingli'in p.changes for p in career.action.primitive.targets):node['dingli']=tuple(final_dingli)
+-        node['aggro']=True
+-        result.append(build_unit_powers(node['actor'],hp=node['hp'],dingli=node['dingli']))
+-        if quote['killed']:
+-            result.append(build_unit_dead(node['actor'],timestamp=int(time.time())))
+-            if node is r.boss:r.next_stage=r.clock()+3
+-    if phase['last']:cast['hit']=True
+-    from native_dungeon_jiaowang_combat import installed as install_jiaowang
+-    result.extend(install_jiaowang(r,([plan]if plan else[])+[q['damage_plan']for q in private_hits]))
+-    result.extend(document_packets)
+-    result.extend(install_target_motion(r,e,target_move))
+-    result.extend(committed_basic_hit(r,basic_hit))
+-    from native_dungeon_combat import finish_targets
+-    result.extend(finish_targets(career.action.jiuchi if career is not None else jiuchi_transition))
+-    r.emit('career_entry_phase_committed',root=key[0],skill=row['id'],flow=key[1],ordinal=phase['ordinal'],reason=reason,receipt=receipt if context['private']else None,policy=POLICY,
+-           coefficient_policy=__import__('native_career_phase_sources').coefficient_policy(row))
+-    from native_zhenwu_target_visuals import phase_packets
+-    from native_xueyi_sister_command import order_packets as order_xueyi_command
+-    return phase_packets(e,phase,order_xueyi_command(e,phase,result))
++            if career is None or not any(p.target.actor==node['actor']and 'dingli'in p.changes for p in career.action.primitive.targets):node['dingli']=tuple(final_dingli)
++            node['aggro']=True
++            result.append(build_unit_powers(node['actor'],hp=node['hp'],dingli=node['dingli']))
++            if quote['killed']:
++                result.append(build_unit_dead(node['actor'],timestamp=int(time.time())))
++                if node is r.boss:r.next_stage=r.clock()+3
++        if phase['last']:cast['hit']=True
++        from native_dungeon_jiaowang_combat import installed as install_jiaowang
++        result.extend(install_jiaowang(r,([plan]if plan else[])+[q['damage_plan']for q in private_hits]))
++        result.extend(document_packets)
++        result.extend(install_target_motion(r,e,target_move))
++        result.extend(committed_basic_hit(r,basic_hit))
++        from native_dungeon_combat import finish_targets
++        result.extend(finish_targets(career.action.jiuchi if career is not None else jiuchi_transition))
++        r.emit('career_entry_phase_committed',root=key[0],skill=row['id'],flow=key[1],ordinal=phase['ordinal'],reason=reason,receipt=receipt if context['private']else None,policy=POLICY,
++               coefficient_policy=__import__('native_career_phase_sources').coefficient_policy(row))
++        from native_zhenwu_target_visuals import phase_packets
++        from native_xueyi_sister_command import order_packets as order_xueyi_command
++        return phase_packets(e,phase,order_xueyi_command(e,phase,result))
++
++    if shared is not None and shared.pending is not None:
++        from native_longshou_party_combat import stage_phase
++        return stage_phase(r,phase,packet,context,plan,career,private_hits,proposed,finish_phase)
++    return finish_phase()

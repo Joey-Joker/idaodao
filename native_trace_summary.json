@@ -1,0 +1,208 @@
+{
+  "source": "D:\\天涯明月刀\\analysis\\codex_takeover\\runs\\20261028_233604_dx12_none.jsonl",
+  "client_send_calls": 25,
+  "server_send_calls": 0,
+  "server_recv_calls": 11,
+  "complete_client_frames": 25,
+  "request_ids": {
+    "0x2e4": 1,
+    "0xbee": 1,
+    "0x516d": 1,
+    "0x787b": 1,
+    "0x7875": 1,
+    "0x7880": 1,
+    "0x8a68": 1,
+    "0x260b": 1,
+    "0x15b3": 1,
+    "0x8a17": 1,
+    "0x54c5": 1,
+    "0x8c43": 1,
+    "0x7f8b": 2,
+    "0x7f9b": 1,
+    "0x405": 2,
+    "0x406": 2,
+    "0x408": 2,
+    "0x407": 2,
+    "0x67b6": 2
+  },
+  "requests": [
+    {
+      "elapsed": 28.222,
+      "outer_size": 389,
+      "inner_size": 389,
+      "message_id": 740,
+      "message_id_hex": "0x2e4"
+    },
+    {
+      "elapsed": 28.413,
+      "outer_size": 44,
+      "inner_size": 44,
+      "message_id": 3054,
+      "message_id_hex": "0xbee"
+    },
+    {
+      "elapsed": 28.415,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 20845,
+      "message_id_hex": "0x516d"
+    },
+    {
+      "elapsed": 28.418,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 30843,
+      "message_id_hex": "0x787b"
+    },
+    {
+      "elapsed": 28.418,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 30837,
+      "message_id_hex": "0x7875"
+    },
+    {
+      "elapsed": 28.418,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 30848,
+      "message_id_hex": "0x7880"
+    },
+    {
+      "elapsed": 28.887,
+      "outer_size": 29,
+      "inner_size": 29,
+      "message_id": 35432,
+      "message_id_hex": "0x8a68"
+    },
+    {
+      "elapsed": 28.903,
+      "outer_size": 37,
+      "inner_size": 37,
+      "message_id": 9739,
+      "message_id_hex": "0x260b"
+    },
+    {
+      "elapsed": 28.904,
+      "outer_size": 29,
+      "inner_size": 29,
+      "message_id": 5555,
+      "message_id_hex": "0x15b3"
+    },
+    {
+      "elapsed": 28.946,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 35351,
+      "message_id_hex": "0x8a17"
+    },
+    {
+      "elapsed": 29.852,
+      "outer_size": 36,
+      "inner_size": 36,
+      "message_id": 21701,
+      "message_id_hex": "0x54c5"
+    },
+    {
+      "elapsed": 30.853,
+      "outer_size": 29,
+      "inner_size": 29,
+      "message_id": 35907,
+      "message_id_hex": "0x8c43"
+    },
+    {
+      "elapsed": 40.774,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 32651,
+      "message_id_hex": "0x7f8b"
+    },
+    {
+      "elapsed": 40.775,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 32651,
+      "message_id_hex": "0x7f8b"
+    },
+    {
+      "elapsed": 40.775,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 32667,
+      "message_id_hex": "0x7f9b"
+    },
+    {
+      "elapsed": 87.247,
+      "outer_size": 48,
+      "inner_size": 48,
+      "message_id": 1029,
+      "message_id_hex": "0x405"
+    },
+    {
+      "elapsed": 87.247,
+      "outer_size": 73,
+      "inner_size": 73,
+      "message_id": 1030,
+      "message_id_hex": "0x406"
+    },
+    {
+      "elapsed": 87.247,
+      "outer_size": 34,
+      "inner_size": 34,
+      "message_id": 1032,
+      "message_id_hex": "0x408"
+    },
+    {
+      "elapsed": 88.257,
+      "outer_size": 46,
+      "inner_size": 46,
+      "message_id": 1031,
+      "message_id_hex": "0x407"
+    },
+    {
+      "elapsed": 88.857,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 26550,
+      "message_id_hex": "0x67b6"
+    },
+    {
+      "elapsed": 147.249,
+      "outer_size": 48,
+      "inner_size": 48,
+      "message_id": 1029,
+      "message_id_hex": "0x405"
+    },
+    {
+      "elapsed": 147.25,
+      "outer_size": 73,
+      "inner_size": 73,
+      "message_id": 1030,
+      "message_id_hex": "0x406"
+    },
+    {
+      "elapsed": 147.25,
+      "outer_size": 34,
+      "inner_size": 34,
+      "message_id": 1032,
+      "message_id_hex": "0x408"
+    },
+    {
+      "elapsed": 148.259,
+      "outer_size": 46,
+      "inner_size": 46,
+      "message_id": 1031,
+      "message_id_hex": "0x407"
+    },
+    {
+      "elapsed": 148.859,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 26550,
+      "message_id_hex": "0x67b6"
+    }
+  ],
+  "incomplete": [],
+  "interpretation": "Observed send/recv only; not proof of playability or a complete implementation. Message semantics require separate evidence.",
+  "exception_note": "The trace reports first-chance exceptions; process survived to observation deadline."
+}

@@ -1,0 +1,642 @@
+--- before/housing_furniture.py
++++ after/housing_furniture.py
+@@ -165,6 +165,7 @@
+         import housing_villa_attention
+         import housing_villa_bid_cancel
+         import housing_villa_protocol
++        import housing_villa_scale
+ 
+         if mid in housing_villa_directory.REQUESTS:
+             return housing_villa_directory.handle(self, mid, inner)
+@@ -178,7 +179,7 @@
+             return housing_villa_bid_cancel.handle(self, inner)
+         if mid == housing_villa_protocol.BUILDING_QUERY:
+             return self.villa.building_query(inner)
+-        if mid in VILLA_EDIT:
++        if mid in VILLA_EDIT or mid == housing_villa_scale.REQUEST:
+             from housing_villa_placement import edit_land
+ 
+             return edit_land(self, mid, inner)
+--- before/housing_villa_placement.py
++++ after/housing_villa_placement.py
+@@ -9,9 +9,10 @@
+ import struct
+ 
+ import housing_villa_catalog as catalog
++import housing_villa_scale as scale_wire
+ from housing_placement_protocol import (
+     CREATE_ROW, ENTITY_ADD, ENTITY_MOVE, ENTITY_REMOVE, VILLA_CREATE, VILLA_MOVE, VILLA_RECYCLE,
+-    EntityCreate, create_entity, decode_edit, edit_reply, entity_update, pack_create_entity,
++    Edit, EntityCreate, create_entity, decode_edit, edit_reply, entity_update, pack_create_entity,
+ )
+ from housing_sumeru_placement import _parent_first, _valid_parent
+ 
+@@ -147,8 +148,19 @@
+                 or len(encoded) % 2 or re.fullmatch('[0-9a-f]+', encoded) is None):
+             raise ValueError('别业编辑回执无效')
+         packet = bytes.fromhex(encoded)
+-        size, mid, selector, operation, error = struct.unpack_from('>IIIii', packet)
+-        if size != len(packet) or mid != selector or mid not in (VILLA_CREATE+1, VILLA_MOVE+1, VILLA_RECYCLE+1) or error:
++        size, mid, selector = struct.unpack_from('>III', packet)
++        if (size != len(packet) or mid != selector
++                or mid not in (VILLA_CREATE+1, VILLA_MOVE+1, VILLA_RECYCLE+1, scale_wire.REPLY)):
++            raise ValueError('别业编辑回执字段无效')
++        if mid == scale_wire.REPLY:
++            if len(packet) != 32:
++                raise ValueError('别业缩放回执长度无效')
++            operation, saved_version, error, rid = struct.unpack_from('>iiiQ', packet, 12)
++            if error or not 1 <= saved_version <= version or rid in (0, land, floor_rid(land)):
++                raise ValueError('别业缩放回执字段无效')
++            continue
++        operation, error = struct.unpack_from('>ii', packet, 12)
++        if error:
+             raise ValueError('别业编辑回执字段无效')
+         position = 20
+         if mid == VILLA_CREATE+1:
+@@ -246,12 +258,22 @@
+     from housing_villa_protocol import version_sync
+ 
+     store = housing.store
++    scaling = mid == scale_wire.REQUEST
+     try:
+-        command = decode_edit(mid, store.actor, packet)
++        if scaling:
++            scale = scale_wire.decode(store.actor, packet)
++            command = Edit((), (), scale.operation)
++            mid = VILLA_MOVE
++        else:
++            command = decode_edit(mid, store.actor, packet)
+     except ValueError:
+         return []
++    current_version = 0
++    token = sha256(housing.nonce.encode()+packet).hexdigest()
+     with transaction_lock(store), purchase_save_guard:
+         def reject(error):
++            if scaling:
++                return [scale_wire.reply(scale, current_version, error)]
+             return [edit_reply(mid, operation=command.operation, error=error)]
+ 
+         owners = visitable(store)
+@@ -265,8 +287,15 @@
+                 or (mid != VILLA_MOVE and context['id'] not in owned_lands)):
+             return reject(NOT_LOADED)
+         land = context['id']
+-        requested = dict(command.lands)
+-        if (len(requested) != len(command.lands) or land not in requested
++        if scaling:
++            view = housing.villa
++            if view.ready is None or view.ready[0] != land or land not in view.surfaces:
++                return reject(NOT_LOADED)
++            requested = {target: scale.version for target in view.surfaces
++                         if target in owners and view.owners.get(target) == owners[target]}
++        else:
++            requested = dict(command.lands)
++        if ((not scaling and len(requested) != len(command.lands)) or land not in requested
+                 or not requested.keys() <= owners.keys()):
+             return reject(VERSION_MISMATCH)
+         if mid in (VILLA_CREATE, VILLA_MOVE):
+@@ -289,11 +318,19 @@
+                 if current and current['land'] != target:
+                     raise PurchaseError('别业家具布局与土地权属不一致')
+                 layouts[target] = source, current
++            if scaling:
++                matches = [target for target, (_, current) in layouts.items()
++                           if scale.entity in entities(current) or token in current.get('receipts', {})]
++                if len(matches) != 1:
++                    return reject(ENTITY_NOT_FOUND)
++                land = matches[0]
++                requested = {land: scale.version}
++                layouts = {land: layouts[land]}
+             owner_store, layout = layouts[land]
+         except (PurchaseError, OSError) as error:
+             return [*reject(SAVE_FAILED), build_system_chat(str(error), server_time=int(store.wall_clock()))]
+         version = layout['version'] if layout else 0
+-        token = sha256(housing.nonce.encode()+packet).hexdigest()
++        current_version = version
+         old = layout.get('receipts', {}).get(token)
+         if old is not None:
+             return [bytes.fromhex(old)]
+@@ -302,6 +339,14 @@
+             return reject(VERSION_MISMATCH)
+         if any(value == 2**31-1 for value in versions.values()):
+             return reject(SAVE_FAILED)
++        if scaling:
++            previous = entities(layout)[scale.entity]
++            metadata = catalog.furniture()[previous.template]
++            if (metadata.get('bScalable') != 'TRUE'
++                    or not int(metadata['fScaleMin']) <= scale.value <= int(metadata['fScaleMax'])):
++                return reject(-1)
++            command = replace(command, entities=(replace(previous, scale=scale.value, mirror=scale.negative),),
++                              lands=((land, version),))
+         if not command.entities and not command.merged:
+             return reject(ENTITY_NOT_FOUND)
+         placed = entities(layout)
+@@ -455,8 +500,9 @@
+                 sources.pop(str(rid), None)
+             update = entity_update(ENTITY_REMOVE, tuple(row.rid for row in reversed(removal)),
+                                    merged=command.merged)
+-        reply = edit_reply(mid, operation=command.operation, mappings=mappings,
+-                           lands=tuple((target, value+1) for target, value in versions.items()))
++        reply = (scale_wire.reply(scale, version+1) if scaling else
++                 edit_reply(mid, operation=command.operation, mappings=mappings,
++                            lands=tuple((target, value+1) for target, value in versions.items())))
+         draft.villa_furniture = dict(land=land, version=version+1,
+             entities=[pack_create_entity(row).hex() for row in placed.values()], receipts={})
+         if sources:
+--- before/native_purchase_store.py
++++ after/native_purchase_store.py
+@@ -58,13 +58,14 @@
+                              SAVE_VERSION as YULINGONG_SAVE_VERSION)
+ MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION=217
+ from housing_villa_item import SAVE_VERSION as VILLA_ITEM_SAVE_VERSION
++from housing_villa_scale import SAVE_VERSION as VILLA_SCALE_SAVE_VERSION
+ from housing_villa_schemes import (SAVE_VERSION as VILLA_SCHEME_SAVE_VERSION,
+                                   APPLY_SAVE_VERSION as VILLA_SCHEME_APPLY_SAVE_VERSION,
+                                   SURFACE_SAVE_VERSION as VILLA_SCHEME_SURFACE_SAVE_VERSION,
+                                   MULTI_SAVE_VERSION as VILLA_SCHEME_MULTI_SAVE_VERSION,
+                                   MERGE_SAVE_VERSION as VILLA_MERGE_SAVE_VERSION,
+                                   CROSS_MERGE_SAVE_VERSION as VILLA_CROSS_MERGE_SAVE_VERSION)
+-SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
++SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCALE_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
+ MAX_BYTES=2*1024*1024;MAX_RECEIPTS=4096
+ MAX_LINES=450  # Native cart50: up to7 main grants + first-price split + first bonus.
+ RANKING_MONEY={'MONEY_BANGYIN':'bound_silver','MONEY_BANGYUAN':'bound_points'}
+--- before/static/test_mall_villa_template_application_20261126.py
++++ after/static/test_mall_villa_template_application_20261126.py
+@@ -698,6 +698,47 @@
+                 original_decoder_full_consumption=True, saves_and_counters_unchanged=True,
+                 real_career_session_dispatch=True)
+ 
++            # 当前角色在本人地块，独立缩放已测高邻地的物件，保存到真正所有者。
++            self.assertEqual(partner_villa.poll(partner_travel), [])
++            self.assertTrue(partner_villa.poll(partner_travel))
++            scale_target = next(entry for entry in placement.entities(partner.state.villa_furniture).values()
++                if villa_catalog.furniture()[entry.template].get('bScalable') == 'TRUE'
++                and int(villa_catalog.furniture()[entry.template]['fScaleMax']) >= 20)
++            scale_value = 20 if scale_target.scale != 20 else 10
++            scale_version = partner.state.villa_furniture['version']
++            scale_inventory = [(deepcopy(s.state.items), deepcopy(s.state.furniture),
++                deepcopy(s.state.wallets), s.state.next_guid) for s in (reloaded_store, partner)]
++            own_before = reloaded_store.path.read_bytes()
++            scale_body = struct.pack('>iiQBB', 61, scale_version, scale_target.rid, scale_value, 1)
++            self.assertEqual(native_decode(0x71B3, scale_body), (0, len(scale_body)))
++            scale_command = frame(0x71B3, scale_body)
++            scale_replies = reloaded.handle_request(0x71B3, scale_command)
++            self.assertEqual([roles.op(p) for p in scale_replies], [0x71B4, 0x7213, 0x7303, 0x72C0])
++            self.assertEqual(struct.unpack_from('>iiiQ', scale_replies[0], 12),
++                             (61, scale_version+1, 0, scale_target.rid))
++            for packet in scale_replies:
++                self.assertEqual(native_decode(roles.op(packet), packet[12:]), (0, len(packet)-12))
++            self.assertEqual(placement.entities(partner.state.villa_furniture)[scale_target.rid],
++                             replace(scale_target, scale=scale_value, mirror=1))
++            self.assertEqual(PurchaseStore(partner.path, partner.actor, partner.policies).state.villa_furniture,
++                             partner.state.villa_furniture)
++            self.assertEqual(reloaded_store.path.read_bytes(), own_before)
++            self.assertEqual([(s.state.items, s.state.furniture, s.state.wallets, s.state.next_guid)
++                              for s in (reloaded_store, partner)], scale_inventory)
++            self.assertEqual(partner_villa.poll(partner_travel),
++                             [*scale_replies[1:3], placement.warehouse_snapshot(partner.state)])
++            self.assertEqual(partner_villa.poll(partner_travel), [])
++            scale_saves = reloaded_store.path.read_bytes(), partner.path.read_bytes()
++            self.assertEqual(reloaded.handle_request(0x71B3, scale_command), [scale_replies[0]])
++            self.assertEqual((reloaded_store.path.read_bytes(), partner.path.read_bytes()), scale_saves)
++            self.assertEqual(partner_villa.poll(partner_travel), [])
++            OBSERVED['independent_scale'] = dict(request='0x71B3', reply='0x71B4',
++                target_owner=str(partner.actor), target_land=str(land), target_entity=str(scale_target.rid),
++                version_before=scale_version, version_after=scale_version+1, scale=scale_value, negative=1,
++                native_request_and_replies_decoded=True, correct_owner_persisted=True,
++                requesting_owner_save_unchanged=True, inventories_wallets_and_counters_unchanged=True,
++                observer_notified_once=True, replay_ack_only=True, real_career_session_dispatch=True)
++
+             visible_before = set(villa.entities)
+             unchanged = reloaded_store.path.read_bytes(), partner.path.read_bytes()
+             world = auction.world_state(reloaded_store)
+--- /dev/null
++++ after/housing_villa_scale.py
+@@ -0,0 +1,31 @@
++"""原别业独立家具缩放请求与回执。"""
++from dataclasses import dataclass
++import struct
++
++from housing_villa_protocol import body
++from skill_protocol import response
++
++
++SAVE_VERSION = 266
++REQUEST, REPLY = 0x71B3, 0x71B4
++ROW = struct.Struct('>iiQBB')
++
++
++@dataclass(frozen=True)
++class Scale:
++    operation: int
++    version: int
++    entity: int
++    value: int
++    negative: int
++
++
++def decode(actor, packet):
++    payload = body(REQUEST, actor, packet)
++    if len(payload) != ROW.size:
++        raise ValueError('别业家具缩放请求长度无效')
++    return Scale(*ROW.unpack(payload))
++
++
++def reply(command, version, error=0):
++    return response(REPLY, struct.pack('>iiiQ', command.operation, version, error, command.entity))
+--- /dev/null
++++ after/static/mall/test_housing_villa_scale.py
+@@ -0,0 +1,261 @@
++"""原71B3缩放的临时存档、土地版本、回执及共建同步验证。"""
++from concurrent.futures import ThreadPoolExecutor
++from copy import deepcopy
++from dataclasses import replace
++import json
++import struct
++import unittest
++from unittest.mock import patch
++
++import housing_villa_auction as auction
++import housing_villa_catalog as catalog
++import housing_villa_placement as place
++import native_purchase_store as saves
++from housing_furniture import HousingFurniture
++from housing_placement_protocol import pack_create_entity
++from static.mall import test_housing_villa_scene as fixtures
++from static.mall.test_housing_placement_protocol import native_decode, request
++
++
++class VillaScaleTests(unittest.TestCase):
++    def setUp(self):
++        self.base = fixtures.VillaSceneTests()
++        self.base.setUp()
++        self.addCleanup(self.base.doCleanups)
++        self.store, self.owner = self.base.store, self.base.owner_store
++        self.housing, self.villa = self.base.housing, self.base.villa
++        self.housing.villa = self.villa
++        attributes = catalog.lands()[catalog.local_lands()[self.base.home][2]]
++        self.local = replace(self.base.entity, rid=self.base.entity.rid+10, parent=self.base.home,
++            position=(int(attributes['iPosX'])+int(attributes['iLengthX'])/2,
++                      int(attributes['iPosY'])+int(attributes['iLengthY'])/2, 50118.25))
++        draft = deepcopy(self.store.state)
++        draft.villa_furniture = dict(land=self.base.home, version=2,
++            entities=[pack_create_entity(self.local).hex()], receipts={})
++        self.store._commit(draft)
++        self.base.terrain.take.return_value['points'].append(
++            dict(key=str(self.base.home), ok=True, physical_z=50118.25))
++        self.assertEqual(self.villa.poll(self.base.travel), [])
++        self.assertTrue(self.villa.poll(self.base.travel))
++
++    def frame(self, *, rid=None, version=7, scale=20, negative=0, operation=7, actor=None):
++        rid = self.base.entity.rid if rid is None else rid
++        actor = self.store.actor if actor is None else actor
++        payload = struct.pack('>iiQBB', operation, version, rid, scale, negative)
++        self.assertEqual(native_decode(0x71B3, payload), (0, len(payload)))
++        return request(0x71B3, payload, actor=actor)
++
++    def submit(self, packet, *, error=0):
++        packets = HousingFurniture.handle_request(self.housing, 0x71B3, packet)
++        self.assertIsNotNone(packets)
++        self.assertTrue(packets)
++        operation, version, result, rid = struct.unpack_from('>iiiQ', packets[0], 12)
++        self.assertEqual((operation, result, rid),
++            (struct.unpack_from('>i', packet, 28)[0], error, struct.unpack_from('>Q', packet, 36)[0]))
++        self.assertEqual(int.from_bytes(packets[0][4:8], 'big'), 0x71B4)
++        for reply in packets:
++            mid = int.from_bytes(reply[4:8], 'big')
++            if mid in (0x71B4, 0x7213, 0x7303, 0x72C0):
++                self.assertEqual(native_decode(mid, reply[12:]), (0, len(reply)-12))
++        return packets, version
++
++    def snapshot(self):
++        return tuple((s.path.read_bytes(), deepcopy(s.state.villa_furniture), s.state.next_guid,
++                      deepcopy(s.state.furniture), deepcopy(s.state.items), deepcopy(s.state.wallets))
++                     for s in (self.store, self.owner))
++
++    def test_partner_scale_persists_native_reply_and_replays_without_material_changes(self):
++        inventories = [(deepcopy(s.state.items), deepcopy(s.state.furniture), deepcopy(s.state.wallets),
++                        s.state.next_guid) for s in (self.store, self.owner)]
++        original = self.base.entity
++        packet = self.frame(negative=1)
++        replies, version = self.submit(packet)
++        self.assertEqual(version, 8)
++        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in replies],
++                         [0x71B4, 0x7213, 0x7303, 0x72C0])
++        self.assertEqual(place.entities(self.owner.state.villa_furniture)[original.rid],
++                         replace(original, scale=20, mirror=1))
++        self.assertEqual(self.store.state.villa_furniture['version'], 2)
++        fresh = saves.PurchaseStore(self.owner.path, self.owner.actor, self.owner.policies)
++        self.assertEqual(fresh.state.villa_furniture, self.owner.state.villa_furniture)
++        self.assertEqual([(s.state.items, s.state.furniture, s.state.wallets, s.state.next_guid)
++                          for s in (self.store, self.owner)], inventories)
++        before = self.snapshot()
++        self.assertEqual(self.submit(packet)[0], [replies[0]])
++        self.assertEqual(self.snapshot(), before)
++
++    def test_visible_neighbor_target_resolves_its_owner_and_version_from_entity_id(self):
++        partner_before = self.owner.path.read_bytes()
++        replies, version = self.submit(self.frame(rid=self.local.rid, version=2, scale=30))
++        self.assertEqual(version, 3)
++        self.assertEqual(self.store.state.travel['instance']['id'], self.base.land)
++        self.assertEqual(place.entities(self.store.state.villa_furniture)[self.local.rid].scale, 30)
++        self.assertEqual(self.owner.path.read_bytes(), partner_before)
++        self.assertEqual(struct.unpack_from('>iQi', replies[2], 12), (1, self.base.home, 3))
++
++    def test_original_scale_bounds_and_stale_versions_are_enforced_before_save(self):
++        for value in (1, 50):
++            version = self.owner.state.villa_furniture['version']
++            self.submit(self.frame(version=version, scale=value))
++            self.assertEqual(place.entities(self.owner.state.villa_furniture)[self.base.entity.rid].scale, value)
++        before = self.snapshot()
++        for value, version in ((0, 9), (51, 9), (255, 9), (20, 7)):
++            self.submit(self.frame(scale=value, version=version), error=-1)
++            self.assertEqual(self.snapshot(), before)
++
++    def test_non_scalable_furniture_and_system_floor_cannot_be_scaled(self):
++        tid = next(tid for tid, row in catalog.furniture().items()
++                   if row.get('bScalable') != 'TRUE' and row.get('bVillaOnly') == 'TRUE')
++        draft = deepcopy(self.owner.state)
++        row = replace(self.base.entity, template=tid)
++        draft.furniture[tid] = 1
++        draft.villa_furniture['entities'] = [pack_create_entity(row).hex()]
++        self.owner._commit(draft)
++        before = self.snapshot()
++        self.submit(self.frame(), error=-1)
++        self.submit(self.frame(rid=place.floor_rid(self.base.land)), error=place.ENTITY_NOT_FOUND)
++        self.assertEqual(self.snapshot(), before)
++
++    def test_unknown_unmeasured_revoked_and_malformed_requests_do_not_change_saves(self):
++        before = self.snapshot()
++        self.submit(self.frame(rid=self.base.entity.rid+999), error=place.ENTITY_NOT_FOUND)
++        self.villa.surfaces.pop(self.base.home)
++        self.submit(self.frame(rid=self.local.rid, version=2), error=place.ENTITY_NOT_FOUND)
++        for packet in (self.frame(actor=self.owner.actor),
++                       request(0x71B3, bytes(17), actor=self.store.actor),
++                       request(0x71B3, bytes(19), actor=self.store.actor)):
++            self.assertEqual(HousingFurniture.handle_request(self.housing, 0x71B3, packet), [])
++        self.assertEqual(self.snapshot(), before)
++        world = auction.world_state(self.store)
++        world['formal_unions'] = []
++        saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE, auction.encode_world(world))
++        self.submit(self.frame(), error=place.NOT_LOADED)
++        self.assertEqual(self.snapshot(), before)
++
++    def test_observer_receives_scale_and_version_once_then_replay_is_ack_only(self):
++        _, observer, travel = self.base.owner_view()
++        packet = self.frame()
++        self.submit(packet)
++        updates = observer.poll(travel)
++        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in updates], [0x7213, 0x7303, 0x72C0])
++        self.assertEqual(observer.poll(travel), [])
++        self.assertEqual(len(self.submit(packet)[0]), 1)
++        self.assertEqual(observer.poll(travel), [])
++
++    def test_full_observer_queue_and_commit_failure_preserve_every_owner(self):
++        from native_raid_team import MAX_OUTBOX
++        _, observer, _ = self.base.owner_view()
++        observer.edits = [b'pending']*(MAX_OUTBOX-1)
++        before = self.snapshot()
++        self.submit(self.frame(), error=auction.SAVE_FAILED)
++        self.assertEqual(self.snapshot(), before)
++        observer.edits.clear()
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=OSError('isolated scale save failure')):
++            self.submit(self.frame(), error=auction.SAVE_FAILED)
++        self.assertEqual(self.snapshot(), before)
++        self.assertEqual(observer.edits, [])
++
++    def test_concurrent_same_version_has_one_commit_and_replay_survives_later_edit(self):
++        packets = [self.frame(scale=value) for value in (20, 30)]
++        with ThreadPoolExecutor(max_workers=2) as pool:
++            results = list(pool.map(lambda packet: HousingFurniture.handle_request(self.housing, 0x71B3, packet), packets))
++        self.assertTrue(all(result is not None for result in results))
++        errors = [struct.unpack_from('>i', result[0], 20)[0] for result in results]
++        self.assertEqual(sorted(errors), [-1, 0])
++        self.assertEqual(self.owner.state.villa_furniture['version'], 8)
++        winner = errors.index(0)
++        self.submit(self.frame(version=8, scale=40))
++        before = self.snapshot()
++        self.assertEqual(self.submit(packets[winner])[0], [results[winner][0]])
++        self.assertEqual(self.snapshot(), before)
++
++    def test_version265_layout_upgrades_and_invalid_scale_receipts_are_rejected(self):
++        document = json.loads(self.owner.path.read_bytes())
++        document['version'] = 265
++        self.owner.path.write_text(json.dumps(document, ensure_ascii=False), encoding='utf-8')
++        self.owner = saves.PurchaseStore(self.owner.path, self.owner.actor, self.owner.policies)
++        self.base.owner_store = self.owner
++        replies, version = self.submit(self.frame())
++        self.assertEqual(json.loads(self.owner.path.read_bytes())['version'], saves.VERSION)
++        self.assertGreaterEqual(saves.VERSION, 266)
++        layout = deepcopy(self.owner.state.villa_furniture)
++        for bad_version, error in ((0, 0), (version+1, 0), (version, 1)):
++            body = struct.pack('>iiiQ', 7, bad_version, error, self.base.entity.rid)
++            reply = struct.pack('>III', 12+len(body), 0x71B4, 0x71B4)+body
++            layout['receipts'] = {'1'*64: reply.hex()}
++            with self.assertRaises(ValueError):
++                place.validate(layout, self.owner.state.furniture)
++
++    def test_durable_partial_save_recovers_and_replay_does_not_apply_scale_twice(self):
++        replace_bytes = saves._replace_purchase_bytes
++        def fail_owner(path, data):
++            if path == self.owner.path:
++                raise OSError('isolated durable scale write failure')
++            return replace_bytes(path, data)
++        packet = self.frame()
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=fail_owner):
++            replies, version = self.submit(packet)
++        self.assertEqual(version, 8)
++        self.assertTrue((self.store.path.parent/saves._FAMILY_JOURNAL).exists())
++        fresh = saves.PurchaseStore(self.owner.path, self.owner.actor, self.owner.policies)
++        self.assertEqual(fresh.state.villa_furniture['version'], 8)
++        self.assertEqual(place.entities(fresh.state.villa_furniture)[self.base.entity.rid].scale, 20)
++        self.assertFalse((self.store.path.parent/saves._FAMILY_JOURNAL).exists())
++        before = self.snapshot()
++        self.assertEqual(self.submit(packet)[0], [replies[0]])
++        self.assertEqual(self.snapshot(), before)
++
++    def test_parent_scale_preserves_child_size_and_saved_merge_appearances(self):
++        parent = self.base.entity
++        child = replace(parent, rid=parent.rid+1, parent=parent.rid, scale=5, mirror=1,
++                        position=(parent.position[0]+50, *parent.position[1:]))
++        draft = deepcopy(self.owner.state)
++        draft.villa_furniture['entities'].append(pack_create_entity(child).hex())
++        merged = [[parent.rid, parent.template, 0., 0., 1., 0.],
++                  [child.rid, child.template, 0., 0., 0., 1.]]
++        draft.villa_furniture['merged'] = merged
++        self.owner._commit(draft)
++        self.submit(self.frame())
++        rows = place.entities(self.owner.state.villa_furniture)
++        self.assertEqual(rows[parent.rid], replace(parent, scale=20))
++        self.assertEqual(rows[child.rid], child)
++        self.assertEqual(self.owner.state.villa_furniture['merged'], merged)
++
++    def test_unloaded_scene_version_exhaustion_and_per_furniture_upper_bound(self):
++        before = self.snapshot()
++        ready = self.villa.ready
++        self.villa.ready = None
++        self.submit(self.frame(), error=place.NOT_LOADED)
++        self.assertEqual(self.snapshot(), before)
++        self.villa.ready = ready
++        draft = deepcopy(self.owner.state)
++        draft.villa_furniture['version'] = 2**31-1
++        self.owner._commit(draft)
++        before = self.snapshot()
++        self.submit(self.frame(version=2**31-1), error=auction.SAVE_FAILED)
++        self.assertEqual(self.snapshot(), before)
++        draft = deepcopy(self.owner.state)
++        draft.villa_furniture['version'] = 7
++        self.owner._commit(draft)
++        metadata = deepcopy(catalog.furniture())
++        metadata[3021]['fScaleMax'] = '30'
++        with patch.object(catalog, 'furniture', return_value=metadata):
++            self.submit(self.frame(scale=30))
++            before = self.snapshot()
++            self.submit(self.frame(version=8, scale=31), error=-1)
++            self.assertEqual(self.snapshot(), before)
++
++    def test_scale_receipt_remains_replayable_after_the_furniture_is_recycled(self):
++        from housing_placement_protocol import VILLA_RECYCLE
++        packet = self.frame()
++        replies, _ = self.submit(packet)
++        owner_housing, _, _ = self.base.owner_view()
++        self.base.edit(owner_housing, mid=VILLA_RECYCLE, version=8)
++        self.assertNotIn(self.base.entity.rid, place.entities(self.owner.state.villa_furniture))
++        before = self.snapshot()
++        self.assertEqual(self.submit(packet)[0], [replies[0]])
++        self.assertEqual(self.snapshot(), before)
++
++
++if __name__ == '__main__':
++    unittest.main()
+--- /dev/null
++++ after/static/mall/inspect_villa_scale_20261201.py
+@@ -0,0 +1,128 @@
++"""保存原家具缩放配置、18字节请求、20字节回执及字节钳制指令证据。"""
++from hashlib import sha256
++import json
++from pathlib import Path
++import struct
++import sys
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
++import housing_villa_catalog as catalog
++from static import current_listen_static as native
++from static.mall.emulate_empty_actor import CPU, OUTPUT, STREAM
++from static.mall.inspect_villa_building_resource_boundary_20261201 import window
++from static.mall.inspect_villa_edit_flags_and_refresh_20261201 import run_window
++from static.mall.inspect_villa_entity_create_transform_20261130 import function_evidence
++
++
++if __name__ == '__main__':
++    functions = [function_evidence(a) for a in (0x36614E0, 0x3661900, 0x36CF9A0,
++        0x36CFC10, 0x36D13A0, 0x36D1510, 0x36D1680, 0x3BB22C0, 0x2E27020)]
++    windows = [window(start, end) for start, end in (
++        (0x3915D70, 0x3915E79), (0x3BB24F0, 0x3BB258C), (0x39157B8, 0x39157DC))]
++    instructions = {row['address']: row['asm'] for f in functions+windows for row in f['instructions']}
++    checks = {
++        '0x36615dc': 'call 0x36d1680',
++        '0x366167a': 'call 0x36d1510',
++        '0x366170e': 'call 0x36d13a0',
++        '0x36617e4': 'movzx esi, byte ptr [rcx + 0x38]',
++        '0x36cfa84': 'cmp byte ptr [rax + 0xfc], 0',
++        '0x36cfa91': 'movzx edx, byte ptr [rax + 0x105]',
++        '0x36cfaa2': 'movzx ecx, byte ptr [rax + 0x104]',
++        '0x36cfab1': 'mov byte ptr [rbp + 0x48], cl',
++        '0x36d14a6': 'movzx edi, byte ptr [rax + 0x104]',
++        '0x36d1616': 'movzx edi, byte ptr [rax + 0x105]',
++        '0x3bb239d': 'mov byte ptr [r10 + 0x10], cl',
++        '0x3bb23c0': 'mov byte ptr [r10 + 0x11], cl',
++        '0x39157b8': 'movzx eax, byte ptr [rsi + 0x30]',
++        '0x2e2702f': 'mov ecx, dword ptr [rbx + 8]',
++        '0x2e27052': 'mov edx, dword ptr [rbx]',
++        '0x2e2705c': 'jmp 0x36dbfb0',
++    }
++    for address, expected in checks.items():
++        if instructions[address] != expected:
++            raise ValueError((address, expected, instructions[address]))
++    binding_bytes = native.PE.get_data(0x6423C50-native.IB, 32)
++    binding = struct.unpack('<4Q', binding_bytes)
++    if binding != (0x578B070, 0x36614E0, 0x578B088, 0x3661900):
++        raise ValueError(('原AS缩放桥接表', binding))
++    names = {0x578B070: 'GetFurnitureScaleConfig', 0x578B088: 'SetFurnitureScale',
++             0x57B2EA0: '[bNew_scale]', 0x57B2DE8: '[bScale_negative]'}
++    for address, name in names.items():
++        if native.string(address) != name:
++            raise ValueError((address, name, native.string(address)))
++    scalable = {tid: row for tid, row in catalog.furniture().items() if row.get('bScalable') == 'TRUE'}
++    groups = {}
++    for tid, row in scalable.items():
++        bounds = int(row['fScaleMin']), int(row['fScaleMax'])
++        if not 0 < bounds[0] <= bounds[1] <= 255:
++            raise ValueError(('原家具缩放范围', tid, bounds))
++        groups.setdefault(bounds, []).append(tid)
++    clamp_probes = []
++    for (minimum, maximum), ids in sorted(groups.items()):
++        for value in range(256):
++            cpu = CPU(b'')
++            table, selection = OUTPUT+0x1000, OUTPUT+0x2000
++            cpu.write(table+0x104, maximum, 1)
++            cpu.write(table+0x105, minimum, 1)
++            cpu.reg.update(rax=table, rbp=selection, r13=value)
++            run_window(cpu, 0x36CFA91, {0x36CFAB4})
++            actual = cpu.read(selection+0x48, 1)
++            if actual != min(max(value, minimum), maximum):
++                raise ValueError(('原UI缩放钳制', minimum, maximum, value, actual))
++            clamp_probes.append(dict(minimum=minimum, maximum=maximum, input=value, output=actual,
++                                     interpreted_instructions=cpu.steps))
++    packet_probes = []
++    for operation, version, rid, value, negative in ((7, 9, 0x7E00000000000001, 20, 0),
++            (-1, 2**31-1, 0x7E01000000000002, 50, 1), (99, 0, 1234, 255, 255)):
++        body = struct.pack('>iiQBB', operation, version, rid, value, negative)
++        cpu = CPU(body); cpu.reg.update(rdx=0x71B3, r8=STREAM)
++        result = cpu.run(0x3BB73C0)
++        actual = struct.unpack('<iiQBB', cpu.bytes(OUTPUT, 18))
++        if result != (0, len(body)) or actual != (operation, version, rid, value, negative):
++            raise ValueError(('原缩放请求字段', result, actual))
++        packet_probes.append(dict(mid='0x71b3', body=body.hex(), result=result,
++                                  native_fields=list(actual)))
++        for error in (0, -1):
++            response = struct.pack('>iiiQ', operation, version, error, rid)
++            cpu = CPU(response); cpu.reg.update(rdx=0x71B4, r8=STREAM)
++            result = cpu.run(0x3BB73C0)
++            actual = struct.unpack('<iiiQ', cpu.bytes(OUTPUT, 20))
++            if result != (0, len(response)) or actual != (operation, version, error, rid):
++                raise ValueError(('原缩放回执字段', result, actual))
++            packet_probes.append(dict(mid='0x71b4', body=response.hex(), result=result,
++                                      native_fields=list(actual)))
++    source = catalog.SOURCE.with_name('villa_furniture_original_20261128.json')
++    output = Path(__file__).with_name('villa_scale_contract_20261201.json')
++    report = dict(schema='villa-scale-contract-v1', as_of='2026-12-01',
++        producer_sha256=sha256(Path(__file__).read_bytes()).hexdigest(),
++        identity=dict(exe=str(native.EXE_PATH), exe_sha256=sha256(native.EXE_PATH.read_bytes()).hexdigest(),
++            historical_dump=str(native.DUMP_PATH), historical_dump_sha256=sha256(native.DUMP).hexdigest(),
++            dump_map_sha256=sha256(native.MAP_PATH.read_bytes()).hexdigest()),
++        functions=functions, windows=windows, instruction_checks=checks,
++        current_pe_as_bindings=dict(address='0x6423c50', bytes=binding_bytes.hex(),
++            sha256=sha256(binding_bytes).hexdigest(), names={hex(a): v for a, v in names.items()}),
++        furniture_catalog=dict(path=str(source), sha256=sha256(source.read_bytes()).hexdigest(),
++            total=len(catalog.furniture()), scalable=len(scalable),
++            groups=[dict(minimum=a, maximum=b, entity_ids=ids) for (a,b),ids in sorted(groups.items())]),
++        offline_clamp_probes=clamp_probes, native_packet_probes=packet_probes,
++        confirmed=[
++            '原AS桥接GetFurnitureScaleConfig读取可缩放、最小值、最大值和当前字节值；SetFurnitureScale发ACCURATE_SCALE事件。',
++            '原客户端36cf9a0先要求BuildingEntity+0xfc可缩放，再将UI目标字节钳制到+0x105最小和+0x104最大，写选中实体的+0x38缩放字段（hash节点+0x48）。',
++            '71B3请求精确为iOpid:i32、iServer_opid:i32、ullEntity_rid:u64、bNew_scale:u8、bScale_negative:u8；18字节。',
++            '71B4回执精确为iOpid:i32、iServer_opid:i32、iRet:i32、ullEntity_rid:u64；20字节。原响应处理器用+8错误及+0操作号结束该次编辑。',
++            '已有MOVE_ROW的+0x30字段原名同为bScale_negative；沿用该字节字段，不与mask或缩放值混淆。'],
++        implementation_choices=[
++            '本地服务器对不可缩放或超出原表范围的输入返回非零通用结果-1，不将越界请求静默钳制成成功。此为服务器边界策略，不声称还原原服的精确错误号。',
++            '目标RID在当前已加载、已测高且仍有权进入的地块间解析；版本、持久化、子节点变换、回执和观察者通知复用既有MOVE事务。',
++            'bScale_negative按既有原协议完整字节保存；未凭名称创造新的位枚举或资产镜像规则。'],
++        limits=['历史代码与当前PE独立留hash，未宣称当前游戏进程字节相同。',
++                '原指令离线解释和完整包消费不是游戏画面验收；本轮没有启动客户端。',
++                '本报告不把独立缩放等同于完成自动融合、池塘或边界业务。'],
++        scope=dict(offline_only=True, game_client_started=False, official_services_contacted=False,
++                   production_role_saves_modified=False))
++    output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+chr(10), encoding='utf-8')
++    reread = json.loads(output.read_bytes())
++    if reread['producer_sha256'] != sha256(Path(__file__).read_bytes()).hexdigest():
++        raise ValueError('缩放报告生产脚本身份不一致')
++    print(json.dumps(dict(report=str(output), instruction_checks=len(checks), scalable=len(scalable),
++        bound_groups=len(groups), clamp_probes=len(clamp_probes), packet_probes=len(packet_probes)), ensure_ascii=False))

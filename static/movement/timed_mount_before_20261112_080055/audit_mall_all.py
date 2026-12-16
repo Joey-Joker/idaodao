@@ -1,0 +1,248 @@
+"""全商城报价、隔离购买事务和道具处理路径清单；不修改角色档。"""
+from collections import Counter
+from dataclasses import asdict
+from pathlib import Path
+from types import SimpleNamespace as NS
+import argparse,copy,hashlib,json,struct,tempfile
+from gift_catalog import load_catalog,reward_grants
+from gift_welfare_rules import SOURCE as welfare_gift_source
+from gift_simple_rules import XIUWEI_LIMIT_SOURCE
+from key_box_catalog import load_catalog as key_box_catalog
+from native_langwen import catalog as langwen_catalog
+from native_bag_expansion import catalog as bag_catalog
+from native_items import NormalItem
+from native_mall import Mall
+from native_market import Market,QINGMEI_ITEM_POLICIES
+from native_mall_catalog import MallCatalog,CatalogError
+from literal_skill_books import material as book_material
+from xinfa_items import book_rules
+from native_item_effects import RESTORES
+from native_item_lifetime import initial_fields as lifetime_fields,SOURCE as lifetime_source
+from native_equipment_catalog import legacy_appearance_ids,catalog as equipment_catalog,LEGACY_PATH
+from timed_fashion_catalog import aliases as timed_fashion_aliases,SOURCE as timed_fashion_source
+from affix_catalog import resources as affix_resources,RULES as affix_rules,UI as affix_ui,LUA as affix_lua,UPGRADE_RULES as affix_upgrades,UPGRADE_POLICIES as affix_upgrade_policies,REFINE_POLICIES as affix_refine_policies
+from affix_refine_catalog import resources as refine_resources,candidates as refine_candidates,TABLES as refine_tables,POOLS as refine_pools
+
+HERE=Path(__file__).resolve().parent
+DEST=HERE/'static/mall/full_audit_lifetime_runtime_20261112.json'
+ACTOR=281475032260659
+
+def request(cid,count,total,currency):
+    body=struct.pack('>BiiiiB',0,1,cid,count,total,currency)+bytes(5)+struct.pack('>ii',-1,0)
+    return struct.pack('>IIIIQI',28+len(body),0x3a6b,0,1,ACTOR,0x3a6b)+body
+
+def totals(items):
+    result=Counter()
+    for i in items:result[i.template_id,i.flags]+=getattr(i,'count',1)
+    return result
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--usage-only',action='store_true',help='更新使用路径；购买证据保留原完整实测报告，不重复运行购买事务。')
+    args=parser.parse_args()
+    destination=HERE/'static/mall/usage_audit_20261111.json'if args.usage_only else DEST
+    catalog=MallCatalog();gifts=load_catalog();bags=bag_catalog();key_boxes=key_box_catalog();langwen=langwen_catalog()['items']
+    books=book_material()['books'];xinfa=book_rules()
+    fashion=json.loads((HERE/'static/mall/fashion_resources/fashion_catalog.json').read_bytes())
+    rows=json.loads((HERE/'static/gifts/item_gift_rows.json').read_bytes())['items']
+    products=[];transactions=Counter();failures=[]
+    savepaths=[HERE/'offline_inventory.mall.json',*HERE.glob('role_inventory_*.mall.json')]
+    before={str(p):hashlib.sha256(p.read_bytes()).hexdigest()for p in savepaths}
+    purchase_validation=dict(mode='executed_this_run')
+    if args.usage_only:
+        previous_raw=DEST.read_bytes();previous=json.loads(previous_raw)
+        # Reuse only the immutable product rows for the reachability graph.
+        # The retained purchase results keep their original source identities.
+        for name in('native_mall_catalog.py','static/mall/catalog.json','static/mall/item_catalog.json',
+                    'static/mall/item_lifetimes.json','native_equipment_catalog.py','static/equipment/legacy_timed_appearances.json'):
+            key=str(Path(name))
+            if hashlib.sha256((HERE/name).read_bytes()).hexdigest()!=previous['source_hashes'][key]:
+                raise ValueError('购买目录已改变，须先重跑完整审计：'+name)
+        products=previous['product_details'];transactions=Counter(previous['purchase_transactions']);failures=previous['failures']
+        purchase_validation=dict(mode='retained_historical_run',report=str(DEST.relative_to(HERE)),
+            report_sha256=hashlib.sha256(previous_raw).hexdigest(),source_hashes=previous['source_hashes'],
+            note='本次只更新道具使用路径；购买数字沿用原完整实测及当时源哈希，不表示在本次源码版本重新执行。')
+    else:
+        with tempfile.TemporaryDirectory(prefix='tianya_mall_audit_')as temp:
+            owner=NS(actor=ACTOR,save_path=Path(temp)/'audit.json',bag=NS(items={},effect_handler=NS(
+                powers={0:(280,280),1:(500,500)},ready_at={},clock=lambda:100.)),transfers=NS(stack_limits={}))
+            mall=Mall(owner,'audit',lambda *a,**kw:None,catalog=catalog,
+                      wallets=dict(points=1000000000,bound_points=1000000000,score=1000000000))
+            baseline=copy.deepcopy(mall.store.state)
+            for p in catalog.products.values():
+                unit=0 if p['is_free']else p['discount']if p['use_discount']else p['price']
+                row=dict(id=p['id'],name=p['item_name'],visible=bool(p['show_in_store']and p['show_in_store_client']),
+                         items=p['items'],unit_price=unit,currency=p['currency_id'])
+                try:catalog.quote(dict(commodity_id=p['id'],count=1,price=unit,price_type=p['currency_id']))
+                except CatalogError as e:row.update(purchase='rejected_before_charge',reason=str(e))
+                else:
+                    row['purchase']='quote_supported';row['checks']=[]
+                    for count in (1,3):
+                        mall.store.state=copy.deepcopy(baseline);mall._restore();mall.nonce=f'audit-{p["id"]}-{count}'
+                        packet=request(p['id'],count,unit*count,p['currency_id'])
+                        old=mall.store.path.read_bytes()if mall.store.path.exists()else None
+                        try:
+                            replies=mall.handle_request(0x3a6b,packet)
+                            reply=next(r for r in replies if int.from_bytes(r[4:8],'big')==0x3a6c)
+                            error=struct.unpack_from('>i',reply,12)[0]
+                            if error:
+                                assert error in(-68524,-68527,-68530),(p['id'],count,error)
+                                assert mall.store.state==baseline
+                                assert (mall.store.path.read_bytes()if mall.store.path.exists()else None)==old
+                                row['checks'].append(dict(count=count,status='business_rule_rejected',error=error))
+                                transactions['expected_rejection']+=1;continue
+                            currency={0:'points',1:'bound_points',2:'score'}[p['currency_id']]
+                            assert mall.store.state.wallets[currency]==baseline.wallets[currency]-unit*count
+                            expected=Counter()
+                            for i in p['items']:expected[i['template_id'],int(bool(p['bound']))]+=i['count']*count
+                            assert totals(mall.store.state.items)==expected
+                            saved=mall.store.path.read_bytes();decoded=mall.store._decode(json.loads(saved));mall.store._validate(decoded)
+                            assert totals(decoded.items)==expected and decoded.wallets==mall.store.state.wallets
+                            mall.handle_request(0x3a6b,packet)
+                            assert mall.store.path.read_bytes()==saved
+                            row['checks'].append(dict(count=count,status='debit_deliver_reload_retry_pass'))
+                            transactions['passed']+=1
+                        except (AssertionError,ValueError)as e:
+                            failures.append(dict(product=p['id'],count=count,error=type(e).__name__+': '+str(e)))
+                            row['checks'].append(dict(count=count,status='failed'));transactions['failed']+=1
+                products.append(row)
+                if len(products)%500==0:print('audited products',len(products),flush=True)
+    with tempfile.TemporaryDirectory(prefix='tianya_mall_consumer_')as temp:
+        owner=NS(actor=ACTOR,save_path=Path(temp)/'consumer.json',bag=NS(items={},effect_handler=NS(
+            powers={0:(280,280),1:(500,500)},ready_at={},clock=lambda:100.)),transfers=NS(stack_limits={}))
+        consumer_market=Market(Mall(owner,'consumer',lambda *a,**kw:None,catalog=catalog),'consumer',lambda *a,**kw:None)
+        wallet_consumers={'langwen_smelt_points':[dict(shop_id=4226,shelf_id=sid,template_id=offer.template_id,
+            count=offer.pack_count,cost=offer.unit_price,personal_limit=offer.purchase_limit,
+            refresh_mode=consumer_market.catalog['shelves'][str(sid)]['source']['refresh_mode'],
+            refresh_parameter=consumer_market.catalog['shelves'][str(sid)]['source']['refresh_parameter'])for sid,offer in consumer_market.offers.items()
+            if sid in consumer_market.catalog['shops']['4226']['shelf_ids']and offer.currency=='langwen_smelt_points'],
+            'qingmei_tokens':[dict(shop_id=6001,shelf_id=sid,template_id=offer.template_id,
+                count=offer.pack_count,cost=offer.unit_price,personal_limit=offer.purchase_limit,min_level=31,
+                refresh_mode=consumer_market.catalog['shelves'][str(sid)]['source']['refresh_mode'],
+                refresh_parameter=consumer_market.catalog['shelves'][str(sid)]['source']['refresh_parameter'])
+                for sid,offer in consumer_market.offers.items()
+                if sid in consumer_market.catalog['shops']['6001']['shelf_ids']and offer.currency=='qingmei_tokens']}
+    direct={str(i['template_id'])for p in products for i in p['items']};pending=set(direct);seen=set();items=[];refine_targets={}
+    while pending:
+        key=pending.pop()
+        if key in seen:continue
+        seen.add(key);item=catalog.items.get(key,{});r=rows.get(key,{})
+        out=dict(id=int(key),name=item.get('name',r.get('name')),direct=key in direct,kind=item.get('kind'))
+        if key in catalog.timed_items:out['original_lifetime']=catalog.timed_items[key]
+        rule=gifts['items'].get(key)
+        if key in bags:
+            out.update(use='bag_install_supported'if bags[key]['supported']else'pending_expiry_rule',capacity=bags[key]['capacity'])
+        elif key in key_boxes['items']:
+            box=key_boxes['items'][key]
+            out.update(use='key_box_handler',mode=box['mode'],min_level=box['min_level'],count_limit_id=box['count_limit_id'],
+                count_limit=box['count_limit'],policy=box['policy'],keys=box['keys'])
+            out['rewards']=sorted({c['template_id']for k in box['keys']for c in k['choices']})
+            pending.update(str(tid)for tid in out['rewards'])
+        elif rule:
+            out.update(use='gift_rule_supported',mode=rule.get('mode','native_fixed'),min_level=rule['min_level'])
+            if 'binding_token_repair'in rule:out['binding_token_repair']=rule['binding_token_repair']
+            if 'binding_token_normalization'in rule:out['binding_token_normalization']=rule['binding_token_normalization']
+            if 'weighted_draws'in rule:
+                out['policy']=rule['policy']
+                out['pools']=[dict(control_id=d['control_id'],batch_scaled=d['batch_scaled'],total_weight=d['total_weight'],
+                    choices=[dict(drop_id=c['drop_id'],reward_id=c['reward_id'],weight=c['weight'])for c in d['choices']])for d in rule['weighted_draws']]
+            if 'cached_pools'in rule:
+                out['policy']=rule['policy']
+                out['pools']=[dict(pool_id=p['pool_id'],groups=[dict(parcel_index=g['parcel_index'],
+                    group_index=g['group_index'],probability=g['probability'],rounds=g['rounds'],
+                    total_weight=g['total_weight'],choices=len(g['choices']))for g in p['groups']])for p in rule['cached_pools']]
+            if 'wallet_capacity_checks'in rule:out['wallet_capacity_checks']=rule['wallet_capacity_checks']
+            if 'required_free_slots'in rule:out['required_free_slots']=rule['required_free_slots']
+            grants=reward_grants(rule)
+            timed_pending=[]
+            for grant in grants:
+                try:lifetime_fields(grant['template_id'],0)
+                except ValueError:timed_pending.append(grant['template_id'])
+            if timed_pending:out.update(use='gift_rule_pending',reason='reward_lifetime_not_recovered',timed_rewards=sorted(set(timed_pending)))
+            out['rewards']=sorted({g['template_id']for g in grants});out['wallets']=rule.get('wallet_grants',[])
+            pending.update(str(tid)for tid in out['rewards'])
+            consumers=[c for currency in {w['currency']for w in out['wallets']}for c in wallet_consumers.get(currency,[])]
+            if consumers:
+                out['wallet_consumers']=consumers;pending.update(str(c['template_id'])for c in consumers)
+        elif int(key)in books:out['use']='literal_skill_book_handler'
+        elif int(key)in xinfa:out['use']='xinfa_book_handler'
+        elif int(key)in RESTORES:out['use']='restore_handler'
+        elif int(key)in langwen:out['use']='langwen_material_handler'
+        elif int(key)in affix_resources()['material_ids']:
+            out.update(use='affix_quality_material_handler',operations=['card_upgrade_donor'],
+                quality_points=affix_resources()['quality_scores'][int(key)],min_level=affix_resources()['open_level'])
+        elif key in affix_resources()['items']and not affix_resources()['items'][key]['isMaterialAffix']:
+            card=affix_resources()['items'][key]
+            out.update(use='affix_mount_unmount_upgrade_handler'if card['OutputItem']else'affix_mount_unmount_refine_handler'if card['iType']==0 else'affix_mount_unmount_only',operations=['mount','unmount','replace','attribute_apply'],
+                min_level=affix_resources()['open_level'],parts=card['AllowEquipPosArray'],slots=card['AllowPosArray'],
+                attribute_id=card['iAffixAttrId'],pending_operations=['batch_refine']if card['iType']==0 else[])
+            if card['iType']==0:
+                stage=refine_resources()['stages'][card['QualityLv']];key=(tuple(card['AllowEquipPosArray']),card['QualityLv'])
+                if key not in refine_targets:
+                    level=max(s['player_level']for s in refine_resources()['stages'].values());pools=refine_candidates(card,level)
+                    grades={o['level']for o in stage['outcomes']if o['weight']}if stage['level']<=9 else set()
+                    grades.add(stage['level']+1)
+                    refine_targets[key]=sorted({choice['template_id']for grade in grades for prefix in pools.get(grade,[])for choice in prefix['choices']})
+                out['operations']+=['refine','confirm_refine','query_luck'];out['refine_rewards']=refine_targets[key]
+                out['refine_material']=dict(template_id=stage['material_id'],count=stage['material_count'],luck_limit=stage['luck_limit'])
+                out['refine_policy']='原等级/前缀/变体配置权重的分层离线抽取；幸运值按原XI_LIAN_INFO文案。原服务器随机函数未恢复；批量待恢复。'
+                pending.update(map(str,out['refine_rewards']))
+            if card['OutputItem']:
+                out['operations'].append('card_upgrade');out['upgrade']=dict(template_id=card['OutputItem'],silver_cost=card['iCostMoney'],
+                    required_quality=card['iCondQuality'],quality_metric='EquipAdditional.nResetQuality',
+                    max_material_units=min(card['iCondMaxItemNum'],card['upgradeCostItemMaxCnt']),max_material_stacks=card['upgradeCostItemSlotMaxCnt'],
+                    attainable_with_verified_materials=card['iCondQuality']<=max(affix_resources()['quality_scores'].values())*min(card['iCondMaxItemNum'],card['upgradeCostItemMaxCnt']))
+                out['rewards']=[card['OutputItem']];pending.add(str(card['OutputItem']))
+        elif len(fashion['by_item'].get(key,[]))==1 and 0<fashion['by_item'][key][0]<10000:
+            out['use']='fashion_collect_handler'
+        elif key in gifts['unsupported']:
+            out.update(use='gift_rule_pending',reason=gifts['unsupported'][key]['reason'],script=r.get('other_effect'))
+        elif item.get('ext_param_type')in(13,36):out['use']='cultivation_import_restricted'
+        elif int(key)in legacy_appearance_ids():
+            legacy=equipment_catalog().row(int(key))
+            alias=timed_fashion_aliases()[key]
+            out.update(use='timed_fashion_collect_handler',fashion_id=alias['fashion_id'],canonical_template=alias['canonical_template'],
+                positions=legacy['allowed_slots'],legacy_physical_compatibility=True,
+                lifetime='首次成功收藏后持续原时长；旧已启动物品保留原截止秒；重登不重置，到期移除有效穿戴视图',
+                verification='原资源功能字段等价的离线兼容映射；临时档收藏/原模型投影/重载/到期已测，游戏画面待真人确认')
+        elif item.get('kind')=='equipment':out['use']='equipment_handler_needs_item_verification'
+        elif any(r.get(f)for f in('other_effect','skill','quest','reward_id','use_rewards','gift_drop_ctrl','preprocess','client_effect','extra_type')):
+            out.update(use='other_effect_needs_verification',script=r.get('other_effect'))
+        else:out['use']='material_or_other_consumer_needs_verification'
+        items.append(out)
+    after={str(p):hashlib.sha256(p.read_bytes()).hexdigest()for p in savepaths}
+    doc=dict(schema='tianya-mall-usage-audit-v1'if args.usage_only else'tianya-full-mall-audit-v1',purchase_validation=purchase_validation,products=len(products),direct_items=len(direct),reachable_items=len(items),
+        product_counts=dict(Counter(r['purchase']for r in products)),purchase_transactions=dict(transactions),
+        item_counts=dict(Counter(r['use']for r in items)),failures=failures,
+        character_saves_opened_read_only=True,character_hashes_stable=before==after,
+        product_details=products,item_details=sorted(items,key=lambda r:r['id']),
+        source_hashes={str(p.relative_to(HERE)):hashlib.sha256(p.read_bytes()).hexdigest()for p in(
+            HERE/'native_mall_catalog.py',HERE/'native_purchase_store.py',HERE/'native_mall.py',
+            HERE/'native_item_lifetime.py',lifetime_source,HERE/'native_equipment_catalog.py',LEGACY_PATH,
+            HERE/'native_equipment.py',HERE/'equipment_attributes.py',HERE/'role_fashion_projection.py',
+            HERE/'native_fashion.py',HERE/'fashion_expiry.py',HERE/'timed_fashion_catalog.py',timed_fashion_source,
+            HERE/'literal_skill_books.py',
+            HERE/'audit_mall_all.py',HERE/'native_market.py',HERE/'static/market/market_catalog.json',
+            HERE/'static/mall/langwen_exchange_item_policies_20261111.json',QINGMEI_ITEM_POLICIES,
+            HERE/'static/mall/langwen_weekly_item_policies_20261111.json',HERE/'fitting_lottery_shop.py',
+            HERE/'fitting_lottery_shop_protocol.py',
+            HERE/'native_gifts.py',HERE/'gift_catalog.py',HERE/'gift_simple_rules.py',
+            HERE/'gift_gender_rules.py',HERE/'gift_equipment_rules.py',HERE/'gift_weighted_rules.py',HERE/'gift_cached_random_rules.py',HERE/'gift_fitting_rules.py',
+            HERE/'gift_welfare_rules.py',welfare_gift_source,XIUWEI_LIMIT_SOURCE,
+            HERE/'native_key_boxes.py',HERE/'key_box_catalog.py',HERE/'key_box_protocol.py',HERE/'career_session.py',
+            HERE/'native_identity_cook_boxes.py',HERE/'native_langwen.py',
+            HERE/'native_affix.py',HERE/'affix_catalog.py',HERE/'affix_protocol.py',
+            HERE/'native_affix_refine.py',HERE/'affix_refine_catalog.py',HERE/'native_cultivation.py',
+            HERE/'affix_card_item.py',HERE/'native_items.py',HERE/'native_inventory_transfer.py',
+            HERE/'native_inventory_store.py',HERE/'native_inventory_discard.py',HERE/'native_bag_sort.py',
+            HERE/'cultivation_state.py',HERE/'cultivation_adapters.py',HERE/'native_growth_profile.py',
+            affix_rules,affix_ui,affix_lua,affix_upgrades,affix_upgrade_policies,*affix_refine_policies,refine_tables,refine_pools,
+            HERE/'static/affix/refine_original_rule_text_proof_20261112.json',HERE/'static/affix/assemble_lua_source_proof_20261112.json',
+            HERE/'static/attributes/field_metadata.json',HERE/'static/xinfa/additional_attribute_rows.json',
+            HERE/'static/mall/original_resource_audit_20261111.json',HERE/'static/mall/catalog.json',
+            HERE/'static/mall/item_catalog.json',HERE/'static/mall/item_lifetimes.json',HERE/'static/gifts/item_gift_rows.json')},
+        scope='历史和下架行也列入；购买检查使用临时角色档。加入已核实的琅纹碎片兑换奖励路径，其他货币消费者仍待逐项核实。处理路径存在不等于该道具已完成游戏画面验收；待核实材料不能直接算作不可用。')
+    destination.write_text(json.dumps(doc,ensure_ascii=False,indent=2),encoding='utf8')
+    print(json.dumps({k:v for k,v in doc.items()if k not in('product_details','item_details','source_hashes')},ensure_ascii=False,indent=2))
+
+if __name__=='__main__':main()

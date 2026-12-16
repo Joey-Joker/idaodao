@@ -1,0 +1,544 @@
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\villa_native_door_commit_20261203.js
+@@ -0,0 +1,99 @@
++// 隔离QA：当前原dispatcher生成连续墙门动作；协议桥提交后再执行下一步。
++(() => {
++'use strict';
++const module=Process.getModuleByName('WuXia_Client_dx12.exe'),at=va=>module.base.add(va-0x400000);
++const hex=(p,n)=>Array.from(new Uint8Array(p.readByteArray(n)),b=>b.toString(16).padStart(2,'0')).join('');
++const config=VILLA_NATIVE_DOOR_COMMIT_CONFIG,slots=Memory.alloc(24);
++const specs=[['fuse_walls',1],['add_door',0],['move_door_out',1],['move_door_back',1],['delete_door',2],['recycle_walls',2]];
++let armed=false,started=false,ready=false,waiting=false,index=0,current=null,door=null,manager,lookup,rootCache,allocate,destroy,controller;
++let walls=[],knownIds=[],lastResult=null,dispatch;
++function snapshot(){
++ const p=Memory.alloc(0x70);
++ return knownIds.map(rid=>{const found=lookup(manager.add(0x18).readPointer(),uint64(rid),p)!==0;
++  return found?{rid,found,template:p.add(8).readS32(),parent:p.add(0x20).readU64().toString(),
++   position:[0x2c,0x30,0x34].map(o=>p.add(o).readFloat()),merged:p.add(0x4c).readS32(),
++   relative_quaternion:[0x50,0x54,0x58,0x5c].map(o=>p.add(o).readFloat())}:{rid,found};});
++}
++function fail(stage,error){
++ ready=false;waiting=false;index=specs.length+1;
++ if(current!==null){destroy(current.vector);current=null;}
++ send({kind:'villa_native_door_commit_failure',stage,reason:String(error)});
++}
++function prepareCase(){
++ if(!ready||waiting||index>=specs.length)return 0;
++ try{
++  if(rootCache.add(0x20).readU32()!==0)throw Error('native root cache not empty');
++  const [name,kind]=specs[index],ids=index===0||index===5?walls:[index===1?walls[0]:door];
++  const vector=Memory.alloc(24),data=allocate(slots.add(16).readPointer(),32*0xa8,8);
++  if(data.isNull())throw Error('native action allocation failed');
++  data.writeByteArray(new Uint8Array(32*0xa8));vector.writePointer(data);vector.add(8).writePointer(data);vector.add(16).writePointer(data.add(32*0xa8));
++  current={vector,result:{kind:'villa_native_door_commit_actions',step:index,name,action_kind:kind,
++   thread:Process.getCurrentThreadId(),before:snapshot(),inputs:[],actions:[]}};
++  ids.forEach((rid,i)=>{const row=data.add(i*0xa8),info=row.add(8);vector.add(8).writePointer(row.add(0xa8));
++   if(!lookup(manager.add(0x18).readPointer(),uint64(rid),info))throw Error('native source missing: '+rid);
++   row.writeU64(uint64(rid));row.add(0x78).writeS32(kind);
++   if(index===1){const synthetic='8430738502437568608';row.writeU64(uint64(synthetic));info.writeU64(uint64(synthetic));
++    info.add(8).writeS32(815);info.add(0x2c).writeFloat(info.add(0x2c).readFloat()-1150);
++    info.add(0x4c).writeS32(0);[0,0,0,1].forEach((v,j)=>info.add(0x50+4*j).writeFloat(v));}
++   if(index===2||index===3)info.add(0x2c).writeFloat(info.add(0x2c).readFloat()+(index===2?3000:-3000));
++   current.result.inputs.push(hex(row,0xa8));});
++  slots.writePointer(controller);slots.add(8).writePointer(vector);return 1;
++ }catch(error){fail('prepare',error);return 0;}
++}
++function finishCase(){
++ try{
++  const {vector,result}=current,begin=vector.readPointer(),bytes=vector.add(8).readPointer().sub(begin).toInt32();
++  if(bytes<0xa8||bytes%0xa8||bytes>32*0xa8)throw Error('native output vector size invalid');
++  for(let i=0;i<bytes/0xa8;i++){const row=begin.add(i*0xa8),info=row.add(8);
++   result.actions.push({rid:row.readU64().toString(),kind:row.add(0x78).readS32(),template:info.add(8).readS32(),
++    parent:info.add(0x20).readU64().toString(),position:[0x2c,0x30,0x34].map(o=>info.add(o).readFloat()),
++    merged:info.add(0x4c).readS32(),relative_quaternion:[0x50,0x54,0x58,0x5c].map(o=>info.add(o).readFloat()),
++    changed:row.add(0xa0).readU8()!==0,bytes:hex(row,0xa8)});}
++  result.controller_empty=[0x30,0x58].every(o=>{const h=controller.add(o);return h.readPointer().equals(h)&&h.add(8).readPointer().equals(h)&&h.add(0x10).readPointer().isNull()&&h.add(0x20).readU32()===0;});
++  result.root_cache_empty=rootCache.add(0x20).readU32()===0;
++  result.live_sources_unchanged=JSON.stringify(snapshot())===JSON.stringify(result.before);
++  if(!result.controller_empty||!result.root_cache_empty||!result.live_sources_unchanged)throw Error('scratch dispatcher changed scene or retained native cache');
++  destroy(vector);result.vector_destroyed=true;current=null;waiting=true;lastResult=result;send(result);
++ }catch(error){fail('finish',error);}
++}
++function advance(){
++ if(prepareCase()){dispatch(slots.readPointer(),slots.add(8).readPointer());finishCase();}
++}
++globalThis.observeVillaMergedEntities=(mid,known)=>{
++ if(!armed)return;
++ try{
++  knownIds=Array.from(new Set([...knownIds,...known]));
++  if(!started){if(mid===0x7213){started=true;ready=true;advance();}return;}
++  if(!waiting)return;
++  const expected={0:0x7211,1:0x7213,2:0x7212}[specs[index][1]];
++  if(mid!==expected)throw Error('unexpected handler while waiting for commit');
++  const rows=snapshot();
++  if(index===1){const doors=rows.filter(r=>r.found&&r.template===815);if(doors.length!==1)throw Error('created door identity not unique');door=doors[0].rid;}
++  send({kind:'villa_native_door_commit_consumed',step:index,name:specs[index][0],mid,rows,
++   source_action_step:lastResult.step,thread:Process.getCurrentThreadId()});
++  waiting=false;index++;
++  if(index===specs.length){ready=false;send({kind:'villa_native_door_commit_complete',completed:true,steps:index,rows:snapshot()});}
++  else advance();
++ }catch(error){fail('consume',error);}
++};
++globalThis.runVillaNativeMergeBatch=known=>{
++ if(armed||known.length!==3)return;
++ try{
++  for(const row of config.guards)if(hex(at(row.address),row.hex.length/2)!==row.hex)throw Error('native code guard differs: '+row.address.toString(16));
++  globalThis.runVillaNativeEditorLifecycle(known);
++  if(at(0x71e3240).readS32()!==1)throw Error('original editor cache not initialized');
++  manager=new NativeFunction(at(0x1ab6a10),'pointer',[])();lookup=new NativeFunction(at(0x36d5290),'uchar',['pointer','uint64','pointer']);
++  rootCache=new NativeFunction(at(0x2e21bf0),'pointer',[])();
++  const allocator=at(0x67ed1b0).readPointer();slots.add(16).writePointer(allocator);
++  allocate=new NativeFunction(allocator.readPointer().add(8).readPointer(),'pointer',['pointer','uint64','uint32']);
++  destroy=new NativeFunction(at(0x2e4caf0),'void',['pointer']);walls=known.slice();knownIds=known.slice();
++  controller=Memory.alloc(0x80);controller.writeByteArray(new Uint8Array(0x80));
++  for(const [offset,table] of [[0,0x56b8b70],[8,0x56b8900],[0x10,0x56b8c38],[0x20,0x56b8b30]])controller.add(offset).writePointer(at(table));
++  controller.add(0x18).writePointer(controller);controller.add(0x28).writePointer(controller.add(8));
++  for(const o of [0x30,0x58]){const h=controller.add(o);h.writePointer(h);h.add(8).writePointer(h);}
++  dispatch=new NativeFunction(at(0x2e26110),'void',['pointer','pointer'],{traps:'all'});
++  globalThis.VILLA_DOOR_COMMIT_KEEPALIVE={dispatch,slots,controller};armed=true;
++  send({kind:'villa_native_door_commit_armed',walls,execution_mode:'current_native_dispatch_in_handler_onleave',root_branch:hex(at(0x2e21d63),2)});
++ }catch(error){fail('arm',error);}
++};
++})();
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\run_villa_native_door_commit_20261203.py
+@@ -0,0 +1,133 @@
++"""独立QA存档验收当前原融合dispatcher输出提交及回包消费。"""
++import argparse
++from copy import deepcopy
++from hashlib import sha256
++import json
++import os
++from pathlib import Path
++import shutil
++import sys
++import time
++
++HERE = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(HERE))
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import run_villa_ui_lifecycle_20261203 as lifecycle
++
++
++def main(supervisor_pid, visual=False):
++    import npc_terrain
++    import offline_prototype as offline
++    import native_travel
++    from static.mall.inspect_villa_entity_create_transform_20261130 import function_evidence, native
++    observer = Path(__file__).with_name('villa_native_door_commit_20261203.js')
++    guards = []
++    for address in (0x2e26110, 0x2e223c0, 0x2e220c0, 0x2e22560, 0x2e24b90,
++                    0x2e24390, 0x2e23c00, 0x2e4caf0, 0x36e6220, 0x36d5290):
++        evidence = function_evidence(address)
++        start, end = (int(x, 16) for x in evidence['range'])
++        guards.append(dict(address=start, hex=native.rd(start, end-start).hex()))
++    config = dict(guards=guards)
++    frozen = HERE/'backups/villa_native_door_commit_20261203'/str(time.time_ns())
++    frozen.mkdir(parents=True)
++    manifest = []
++    for source in (Path(__file__), observer, Path(lifecycle.__file__), Path(lifecycle.verify.__file__),
++                   observer.with_name('villa_native_sequence_protocol_20261203.py'),
++                   observer.with_name('villa_native_observer_20261128.js'),
++                   HERE/'npc_terrain.py', HERE/'static/npc/villa_root_cache_repair.js',
++                   HERE/'housing_villa_placement.py', HERE/'housing_placement_protocol.py'):
++        destination = frozen/source.name
++        shutil.copyfile(source, destination)
++        manifest.append(dict(path=str(source), frozen=str(destination), sha256=sha256(destination.read_bytes()).hexdigest()))
++    (frozen/'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2)+chr(10), encoding='utf-8')
++    original_hook, original_probe = npc_terrain.build_hook, lifecycle.verify.native_probe
++    original_prepare, original_qa = lifecycle.verify.prepare, lifecycle.verify.QA
++    qa = HERE/'villa_native_door_commit_verify_20261203'/str(time.time_ns())
++    qa.mkdir(parents=True)
++    visual_control = qa/'visual'
++    if visual:
++        visual_control.mkdir()
++    lifecycle.verify.QA = qa
++    script = ('globalThis.VILLA_NATIVE_OBSERVER_TEMPLATES=[801,815];'+chr(10)
++        +'globalThis.VILLA_NATIVE_DOOR_COMMIT_CONFIG='+json.dumps(config)+';'+chr(10)+observer.read_text(encoding='utf-8'))
++    inventory = {}
++    def prepare_stock(**kwargs):
++        from native_purchase_store import PurchaseStore
++        from role_appearance_store import store_path, item_policies
++        original_prepare(**kwargs)
++        actor = json.loads((qa/'offline_roles.json').read_bytes())['roles'][0]['actor_id']
++        path = store_path(qa, actor)
++        store = PurchaseStore(path, actor, item_policies())
++        if store.state.villa_furniture.get('entities'):
++            raise ValueError('原墙门QA存档非空')
++        draft = deepcopy(store.state)
++        draft.furniture[815] = 3
++        store._commit(draft)
++        inventory.update(path=str(path), actor=actor, stocks={801: 3, 815: 3}, restored=False)
++    def sequence_probe(*args, **kwargs):
++        kwargs.update(edit_count=3, static_scene=True, native_sequence=True)
++        if visual:
++            kwargs.update(seconds=900, native_sequence_control=visual_control)
++        return original_probe(*args, **kwargs)
++    original_change_instance = native_travel.Travel.change_instance
++    def qa_arrival(travel, target, context, token, *args, **kwargs):
++        if context is not None and target['map_id'] == 260007:
++            target = dict(target, x=86500, y=317400)
++        return original_change_instance(travel, target, context, token, *args, **kwargs)
++    lifecycle.verify.prepare, lifecycle.verify.native_probe = prepare_stock, sequence_probe
++    npc_terrain.build_hook = lambda: original_hook()+chr(10)+script
++    if visual:
++        native_travel.Travel.change_instance = qa_arrival
++    started, error = time.time(), None
++    try:
++        lifecycle.main(supervisor_pid)
++    except BaseException as caught:
++        error = repr(caught)
++    finally:
++        npc_terrain.build_hook, lifecycle.verify.native_probe = original_hook, original_probe
++        lifecycle.verify.prepare, lifecycle.verify.QA = original_prepare, original_qa
++        native_travel.Travel.change_instance = original_change_instance
++        owned = [record for path in offline.session_paths() if
++                 (record := offline.load_record(path))['owner']['pid'] == os.getpid() and record['started'] >= started]
++        report = dict(schema='villa-native-door-commit-v1', as_of='2026-12-03', goal_status='active',
++            owner_pid=os.getpid(), supervisor_pid=supervisor_pid, error=error, owned_sessions=[r['token'] for r in owned],
++            qa=str(qa), inventory=inventory, config=config, manifest=manifest, frozen=str(frozen),
++            visual=visual, visual_control=str(visual_control) if visual else None,
++            qa_arrival_xy=[86500, 317400] if visual else None,
++            execution_mode='current_native_dispatch_in_handler_onleave',
++            boundaries=['墙体种子和协议提交由QA驱动；融合动作由当前原完整dispatcher逐步生成。',
++                '每步等待原7211/7213/7212消费后，再用当前真实实体生成下一步；非保留fixture重放。',
++                '本轮不代表鼠标动作生成、Flash选择链或GPU画面验收。'])
++        output = frozen/'native_door_commit_failure.json'
++        if len(owned) == 1:
++            from native_purchase_store import PurchaseStore
++            from role_appearance_store import item_policies
++            token = owned[0]['token']
++            hook = HERE/'offline_sessions'/(token+'.hook.jsonl')
++            rows = [json.loads(line) for line in hook.read_text(encoding='utf-8').splitlines()]
++            payloads = [r['payload'] for r in rows if r.get('type') == 'send']
++            report.update(session_record=owned[0], hook_sha256=sha256(hook.read_bytes()).hexdigest(),
++                results=[r for r in payloads if r.get('kind', '').startswith('villa_native_door_commit')])
++            store = PurchaseStore(inventory['path'], inventory['actor'], item_policies())
++            inventory.update(restored=not store.state.villa_furniture['entities'] and all(
++                store.state.furniture[tid] == count for tid, count in inventory['stocks'].items()),
++                final_layout_version=store.state.villa_furniture['version'],
++                final_sha256=sha256(Path(inventory['path']).read_bytes()).hexdigest())
++            output = HERE/'offline_sessions'/(token+'.native_door_commit.json')
++        output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+chr(10), encoding='utf-8')
++        if json.loads(output.read_bytes()) != json.loads(json.dumps(report)):
++            raise ValueError('原墙门报告读回不一致')
++        print(json.dumps(dict(report=str(output), owned_sessions=report['owned_sessions'], error=error), ensure_ascii=False), flush=True)
++    if error is not None or len(owned) != 1 or not inventory['restored']:
++        raise SystemExit('原墙门连续提交验收未通过')
++    complete = [r for r in report['results'] if r['kind'] == 'villa_native_door_commit_complete']
++    if len(complete) != 1 or not complete[0]['completed']:
++        raise SystemExit('原墙门dispatcher流程未完成')
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--supervisor-pid', type=int, required=True)
++    parser.add_argument('--visual', action='store_true')
++    args = parser.parse_args()
++    main(args.supervisor_pid, args.visual)
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\run_villa_native_door_commit_admin_20261203.ps1
+@@ -0,0 +1,12 @@
++param([switch]$Visual)
++$ErrorActionPreference = 'Stop'
++$verifyRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
++Set-Location -LiteralPath $verifyRoot
++if (@(Get-Process -Name 'WuXia_Client_dx12' -ErrorAction SilentlyContinue).Count -ne 0) {
++    throw 'Existing game process: do not start concurrent isolated verification.'
++}
++$probeLog = Join-Path $verifyRoot ('villa_client_verify_20261128/native_door_commit.' + $PID + '.log')
++$probeArgs = @('-B', 'static/mall/run_villa_native_door_commit_20261203.py', '--supervisor-pid', "$PID")
++if ($Visual) { $probeArgs += '--visual' }
++& 'E:/Python315/python.exe' @probeArgs *> $probeLog
++exit $LASTEXITCODE
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\villa_native_sequence_protocol_20261203.py
+@@ -0,0 +1,40 @@
++"""隔离QA：将当前原dispatcher的实测动作转换为既有别业请求。"""
++import struct
++
++from housing_placement_protocol import (
++    VILLA_CREATE, VILLA_MOVE, VILLA_RECYCLE, EntityCreate, MOVE_ROW, MERGE_ROW, pack_create_entity,
++)
++
++
++def request_body(proof, land, version):
++    kind = proof['action_kind']
++    primary = [row for row in proof['actions'] if row['kind'] == kind]
++    if not primary or any(row['kind'] not in (kind, 4) for row in proof['actions']):
++        raise ValueError('原动作含非预期类型或没有主动作')
++    body = struct.pack('>ii', 100+proof['step'], len(primary))
++    for row in primary:
++        raw = bytes.fromhex(row['bytes'])
++        rid, = struct.unpack_from('<Q', raw)
++        if rid != int(row['rid']) or struct.unpack_from('<i', raw, 0x78)[0] != kind:
++            raise ValueError('原动作原始字节与摘要不一致')
++        if kind == 2:
++            body += struct.pack('>Q', rid)
++            continue
++        entity = EntityCreate(rid, struct.unpack_from('<i', raw, 0x10)[0],
++            struct.unpack_from('<Q', raw, 0x28)[0], struct.unpack_from('<3f', raw, 0x34),
++            struct.unpack_from('<4f', raw, 0x44), raw[0x68] | raw[0x69] << 1, 10, 0, 0, 0, bytes(4))
++        if kind == 0:
++            body += pack_create_entity(entity)
++        else:
++            body += MOVE_ROW.pack(rid, *entity.position, *entity.rotation, entity.parent,
++                entity.mask, entity.scale, entity.attach_index, entity.mirror, entity.color)
++    if kind == 0:
++        body += b''.join(struct.pack('>BHBH', 2, row['template'], 0, 1) for row in primary)
++    changed = [row for row in proof['actions'] if row['changed'] and row['kind'] != 2]
++    body += struct.pack('>i', len(changed))
++    for row in changed:
++        body += MERGE_ROW.pack(int(row['rid']), row['merged'], *row['relative_quaternion'])
++    if kind == 0:
++        body += bytes(2)
++    body += struct.pack('>BQi', 1, land, version)
++    return {0: VILLA_CREATE, 1: VILLA_MOVE, 2: VILLA_RECYCLE}[kind], body
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\verify_villa_native_door_commit_20261203.py
+@@ -0,0 +1,148 @@
++"""核对当前原墙门融合输出、QA提交、持久状态和原回包消费的逐步一致性。"""
++import argparse
++from hashlib import sha256
++import json
++from pathlib import Path
++import struct
++import sys
++
++HERE = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(HERE))
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from housing_placement_protocol import decode_edit
++from housing_villa_placement import entities, wire_entities
++from villa_native_sequence_protocol_20261203 import request_body
++from static.mall.test_housing_placement_protocol import native_decode
++
++
++def main(token, decoder_evidence=None):
++    root = HERE/'offline_sessions'
++    path = root/(token+'.native_door_commit.json')
++    report = json.loads(path.read_bytes())
++    session = json.loads((root/(token+'.json')).read_bytes())
++    if (report['owned_sessions'] != [token] or report['error'] is not None
++            or session['state'] != 'complete' or session['replay_cleanup'] != 'restored'
++            or session['firewall_cleanup'] != 'complete' or session['cleanup_errors']):
++        raise ValueError('原墙门验收会话或清理不完整')
++    hook = root/(token+'.hook.jsonl')
++    if sha256(hook.read_bytes()).hexdigest() != report['hook_sha256']:
++        raise ValueError('原墙门hook报告绑定变化')
++    hook_rows = [json.loads(line) for line in hook.read_text(encoding='utf-8').splitlines()]
++    if any(row.get('type') == 'error' for row in hook_rows):
++        raise ValueError('原墙门会话有Frida错误')
++    payloads = [r['payload'] for r in hook_rows if r.get('type') == 'send']
++    patch, = [r for r in payloads if r.get('kind') == 'villa_root_cache_repair']
++    if patch['status'] != 'applied' or patch['full_function_guards'] != 6:
++        raise ValueError('正常启动根缓存修复未生效')
++    armed, = [r for r in report['results'] if r['kind'] == 'villa_native_door_commit_armed']
++    if armed['root_branch'] != 'eb12' or armed['execution_mode'] != 'current_native_dispatch_in_handler_onleave':
++        raise ValueError('不是当前原dispatcher更新线程执行')
++    actions = [r for r in report['results'] if r['kind'] == 'villa_native_door_commit_actions']
++    consumed = [r for r in report['results'] if r['kind'] == 'villa_native_door_commit_consumed']
++    complete, = [r for r in report['results'] if r['kind'] == 'villa_native_door_commit_complete']
++    names = ['fuse_walls', 'add_door', 'move_door_out', 'move_door_back', 'delete_door', 'recycle_walls']
++    if ([r['name'] for r in actions] != names or [r['name'] for r in consumed] != names
++            or not complete['completed'] or complete['steps'] != 6):
++        raise ValueError('当前原墙门六步序列不完整')
++    lifecycle_path = root/(token+'.villa_verification.json')
++    lifecycle = json.loads(lifecycle_path.read_bytes())
++    if not all(lifecycle[k] for k in ('native_scene_synced', 'native_player_grounded', 'native_return_loaded')):
++        raise ValueError('原进场、落地或返回未通过')
++    submissions = [r for r in lifecycle['observations'] if r['kind'] == 'villa_verify_native_door_commit']
++    if len(submissions) != 6:
++        raise ValueError('墙门提交数不匹配')
++    decoder_parent = None
++    if decoder_evidence is not None:
++        parent_path = root/(decoder_evidence+'.native_door_commit.audit.json')
++        parent = json.loads(parent_path.read_bytes())
++        parent_lifecycle = root/(decoder_evidence+'.villa_verification.json')
++        if (not parent['passed'] or parent['original_request_decoder_checks'] != 6
++                or parent['lifecycle_sha256'] != sha256(parent_lifecycle.read_bytes()).hexdigest()):
++            raise ValueError('保留的原请求解码证据未通过或绑定变化')
++        prior = [r for r in json.loads(parent_lifecycle.read_bytes())['observations']
++                 if r['kind'] == 'villa_verify_native_door_commit']
++        if [r['request_hex'] for r in prior] != [r['request_hex'] for r in submissions]:
++            raise ValueError('当前六份实际请求与保留原解码证据不完全相同')
++        decoder_parent = dict(session=decoder_evidence, audit_sha256=sha256(parent_path.read_bytes()).hexdigest(),
++            exact_request_packets_equal=True)
++    versions = [r['version'] for r in submissions]
++    if versions != list(range(versions[0], versions[0]+6)):
++        raise ValueError('墙门事务版本不连续')
++    caps, handler_counts = [], []
++    handler = None
++    for row in payloads:
++        if row.get('kind') == 'villa_native_observed' and row.get('event') == 'handler_returned':
++            handler = row
++        elif row.get('kind') == 'villa_native_door_commit_consumed':
++            if handler is None or handler['mid'] != row['mid']:
++                raise ValueError('原消费记录缺少对应handler返回')
++            handler_counts.append(handler['count'])
++    for step, (proof, submit, observed) in enumerate(zip(actions, submissions, consumed)):
++        if any(row['step'] != step for row in (proof, submit, observed)):
++            raise ValueError('动作、提交与消费步数不一致')
++        if not all(proof[k] for k in ('controller_empty', 'root_cache_empty', 'live_sources_unchanged', 'vector_destroyed')):
++            raise ValueError('原scratch动作清理或无副作用检查失败')
++        packet = bytes.fromhex(submit['request_hex'])
++        if decoder_parent is None and native_decode(submit['mid'], packet[28:]) != (0, len(packet)-28):
++            raise ValueError('当前提交字节未被原请求解码器完整消费')
++        edit = decode_edit(submit['mid'], report['inventory']['actor'], packet)
++        land, before_version = edit.lands[0]
++        mid, body = request_body(proof, land, before_version)
++        if packet[28:] != body or submit['mid'] != mid or submit['operation'] != 100+step:
++            raise ValueError('原输出与实际提交字节不一致')
++        reply = bytes.fromhex(submit['reply_hex'])
++        if struct.unpack_from('>ii', reply, 12) != (100+step, 0):
++            raise ValueError('真实提交未成功')
++        saved = entities(submit['saved'])
++        wire_saved = {row.rid: row for row in wire_entities(land, saved.values())}
++        merged = {row[0]: row for row in submit['saved'].get('merged', ())}
++        seen = {int(row['rid']): row for row in observed['rows'] if row['found']}
++        if set(saved) != set(seen):
++            raise ValueError('原客户端实体集合与持久布局不同')
++        for rid, entity in saved.items():
++            actual = seen[rid]
++            if (actual['template'] != entity.template or int(actual['parent']) != wire_saved[rid].parent
++                    or max(abs(a-b) for a, b in zip(actual['position'], entity.position)) > .01
++                    or actual['merged'] != merged.get(rid, (rid, 0))[1]):
++                raise ValueError(('原客户端实体或融合值与落盘不同', step, rid))
++            if rid in merged and actual['merged'] and min(
++                    max(abs(a-b) for a, b in zip(actual['relative_quaternion'], merged[rid][2:])),
++                    max(abs(a+b) for a, b in zip(actual['relative_quaternion'], merged[rid][2:]))) > .000006:
++                raise ValueError('原客户端相对融合姿态与落盘不同')
++        caps.append(sum(row['found'] and row.get('template') == 801 and row.get('merged') == 802
++                        for row in observed['rows']))
++    if caps != [2, 1, 2, 1, 2, 0]:
++        raise ValueError(('墙端原融合、门阻挡与恢复序列不符', caps))
++    if handler_counts != [3, 1, 1, 1, 1, 3]:
++        raise ValueError(('原处理器主实体数不符', handler_counts))
++    if any(r['found'] for r in complete['rows']) or not report['inventory']['restored']:
++        raise ValueError('墙门回收与库存恢复未完成')
++    sources = []
++    for item in report['manifest']:
++        if sha256(Path(item['frozen']).read_bytes()).hexdigest() != item['sha256']:
++            raise ValueError('冻结的原墙门验收源发生变化')
++        sources.append(dict(path=item['path'], sha256=item['sha256']))
++    audit = dict(schema='villa-native-door-commit-audit-v1', passed=True, goal_status='active', session=token,
++        source_report_sha256=sha256(path.read_bytes()).hexdigest(), hook_sha256=report['hook_sha256'],
++        server_log_sha256=sha256((root/(token+'.server.jsonl')).read_bytes()).hexdigest(),
++        lifecycle_sha256=sha256(lifecycle_path.read_bytes()).hexdigest(), names=names, versions=versions,
++        cap_counts=caps, original_handler_counts=handler_counts, sources=sources,
++        current_native_actions_committed=True, original_client_consumption_matches_persistent_state=True,
++        original_request_decoder_checks=6,
++        retained_exact_decoder_evidence=decoder_parent,
++        inventory_restored=True, cleanup_verified=True, boundaries=report['boundaries'],
++        producer_sha256=sha256(Path(__file__).read_bytes()).hexdigest())
++    output = root/(token+'.native_door_commit.audit.json')
++    output.write_text(json.dumps(audit, ensure_ascii=False, indent=2)+chr(10), encoding='utf-8')
++    if json.loads(output.read_bytes()) != audit:
++        raise ValueError('原墙门审计读回不一致')
++    print(json.dumps(dict(path=str(output), passed=True, versions=versions, cap_counts=caps,
++        original_handler_counts=handler_counts), ensure_ascii=False))
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--session', required=True)
++    parser.add_argument('--decoder-evidence')
++    args = parser.parse_args()
++    main(args.session, args.decoder_evidence)
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_support_surface_probe_20261203\1796306941720706800\run_villa_client_verify_20261128.py
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\run_villa_client_verify_20261128.py
+@@ -68,7 +68,7 @@
+ 
+ def native_probe(offline, *, auto_enter, exercise, seconds, supervisor_pid, template=3021, mask=0, edit_count=1,
+                  merge_fixture=None, native_input=False, input_finish=None, static_scene=False, entity_spacing=100.,
+-                 support_attachment=False):
++                 support_attachment=False, native_sequence=False, native_sequence_control=None):
+     import os
+     import native_gameplay as gameplay
+     import housing_villa_catalog as catalog
+@@ -123,6 +123,8 @@
+         slots = []
+         input_started = None
+         support_child, support_points, child_baseline = None, None, None
++        native_sequence_step = 0
++        native_sequence_waiting = set()
+ 
+         def frame(mid, body):
+             return struct.pack('>IIQQI', 28+len(body), mid, 1, session.role['actor_id'], mid)+body
+@@ -169,6 +171,7 @@
+         def replies():
+             nonlocal stage, next_action, item, items, baseline, slots, input_started
+             nonlocal support_child, support_points, child_baseline
++            nonlocal native_sequence_step
+             yield from poll()
+             if not exercise or not synced_at or stage > return_stage:
+                 return
+@@ -179,6 +182,59 @@
+             layout = store.state.villa_furniture
+             version = layout['version'] if layout else 0
+             land = next(iter(catalog.local_lands()))
++            if native_sequence and stage == 2:
++                from static.mall.villa_native_sequence_protocol_20261203 import request_body
++                owned = [record for path in offline.session_paths()
++                         if (record := offline.load_record(path))['owner']['pid'] == os.getpid()
++                         and record['state'] == 'running']
++                assert len(owned) == 1, '原墙门提交QA会话身份不唯一'
++                hook = HERE/'offline_sessions'/(owned[0]['token']+'.hook.jsonl')
++                payloads = [row['payload'] for line in hook.read_text(encoding='utf-8').splitlines()
++                            if (row := json.loads(line)).get('type') == 'send']
++                failures = [row for row in payloads if row.get('kind') == 'villa_native_door_commit_failure']
++                assert not failures, failures
++                complete = [row for row in payloads if row.get('kind') == 'villa_native_door_commit_complete']
++                if complete:
++                    assert native_sequence_step == 6 and not layout['entities']
++                    assert store.state.furniture[801] == baseline and store.state.furniture[815] == 3
++                    stage = return_stage
++                    return
++                proofs = [row for row in payloads if row.get('kind') == 'villa_native_door_commit_actions'
++                          and row['step'] == native_sequence_step]
++                if not proofs:
++                    return
++                proof, = proofs
++                if native_sequence_control is not None and native_sequence_step in (1, 2):
++                    marker = native_sequence_control/(str(native_sequence_step)+'.continue')
++                    if not marker.exists():
++                        if native_sequence_step not in native_sequence_waiting:
++                            observed('villa_verify_native_door_visual_wait', next_step=native_sequence_step,
++                                version=version, marker=str(marker), at=time.time())
++                            native_sequence_waiting.add(native_sequence_step)
++                        return
++                assert all(proof[key] for key in ('controller_empty', 'root_cache_empty',
++                    'live_sources_unchanged', 'vector_destroyed'))
++                mid, body = request_body(proof, land, version)
++                packet = frame(mid, body)
++                packets = handle(mid, packet)
++                reply = next(p for p in packets if int.from_bytes(p[4:8], 'big') == mid+1)
++                operation, error = struct.unpack_from('>ii', reply, 12)
++                assert error == 0, reply.hex()
++                mapping = {}
++                if mid == VILLA_CREATE:
++                    count, = struct.unpack_from('>i', reply, 20)
++                    mapping = dict(struct.unpack_from('>QQ', reply, 24+16*i) for i in range(count))
++                observed('villa_verify_native_door_commit', injected=True,
++                    action_generation='current_original_dispatcher', protocol_submission='QA_bridge',
++                    step=native_sequence_step, name=proof['name'], mid=mid, operation=operation,
++                    request_hex=packet.hex(), reply_hex=reply.hex(), mapping={str(k): str(v) for k, v in mapping.items()},
++                    version=store.state.villa_furniture['version'],
++                    stocks={str(tid): store.state.furniture[tid] for tid in (801, 815)},
++                    saved=deepcopy(store.state.villa_furniture))
++                native_sequence_step += 1
++                next_action = now+4
++                yield from packets
++                return
+             if support_attachment and stage in (2, 3, 4, 5):
+                 from housing_villa_placement import entities
+                 if stage == 2:
+@@ -444,6 +500,8 @@
+                       native_input=native_input, native_inputs=native_inputs, static_scene=static_scene,
+                       entity_spacing=entity_spacing,
+                       support_attachment=support_attachment,
++                      native_sequence=native_sequence,
++                      native_sequence_control=str(native_sequence_control) if native_sequence_control is not None else None,
+                       retained_merge_consumption=merge_fixture is not None,
+                       native_scene_synced=bool(synced_at),
+                       native_player_grounded=grounded,

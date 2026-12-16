@@ -1,0 +1,1528 @@
+--- before/housing_villa_auction.py
++++ housing_villa_auction.py
+@@ -27,7 +27,7 @@
+ 
+     required = {'epoch', 'lots', 'refunds'}
+     if (type(state) is not dict or not required <= state.keys()
+-            or state.keys() - required - {'rebates', 'transfers', 'sales', 'pre_unions', 'formal_unions', 'union_mail', 'attentions', 'withdrawals'}):
++            or state.keys() - required - {'rebates', 'transfers', 'sales', 'pre_unions', 'formal_unions', 'union_mail', 'attentions', 'withdrawals', 'shared_water'}):
+         raise PurchaseError('别业竞拍存档结构无效')
+     epoch = integer(state['epoch'], 1, MAX_TIME, '别业开盘时间')
+     from housing_villa_union_state import validate as validate_unions
+@@ -39,6 +39,11 @@
+         raise PurchaseError('角色不能同时加入预共建和正式共建')
+     from housing_villa_union_mail import validate as validate_union_mail
+     validate_union_mail(state.get('union_mail', {}), epoch)
++    from housing_villa_shared_water import validate as validate_shared_water
++    try:
++        validate_shared_water(state.get('shared_water', {}))
++    except ValueError as error:
++        raise PurchaseError(str(error)) from error
+     if type(state['lots']) is not dict or type(state['refunds']) is not dict:
+         raise PurchaseError('别业竞拍账本无效')
+     duration = catalog.bid_terms()['iFreeBidTime'] * 60
+--- before/housing_villa_catalog.py
++++ housing_villa_catalog.py
+@@ -75,3 +75,25 @@
+     # 土地 RID 由本地服务分配，四坊各一条线；不冒用旧宅的 RID 位域。
+     return {0x7300000000000000 | grand << 32 | tid: (grand, 1, tid)
+             for grand in range(4) for tid in private_lands()}
++
++
++@cache
++def local_areas():
++    return {0x7300000000000000 | grand << 32 | tid: (grand, 1, tid)
++            for grand in range(4) for tid in lands()}
++
++
++@cache
++def shared_slots():
++    source = SOURCE.with_name('villa_shared_slots_original_20261202.json').read_bytes()
++    if sha256(source).hexdigest() != '2cfe48eb235591db1df9d40d5a323ff6210e15d553e00b872ee7b442f1be3a88':
++        raise ValueError('别业原始公摊关联表不符')
++    return {row['shared_slot']: tuple(row['required_slots']) for row in json.loads(source)['rows']}
++
++
++@cache
++def shared_private_slots():
++    required = shared_slots()
++    def expand(slot):
++        return (slot,) if slot not in required else tuple(private for near in required[slot] for private in expand(near))
++    return {slot: tuple(sorted(set(expand(slot)))) for slot in required}
+--- before/housing_villa_dig.py
++++ housing_villa_dig.py
+@@ -1,22 +1,18 @@
+-"""别业水体编辑：池边生成、原预览差量及跨所有者原子保存。"""
+-from collections import Counter
+-from copy import deepcopy
++"""别业水体编辑：最终邻格与私地/公摊共用同一原子保存事务。"""
+ from hashlib import sha256
+ 
++import housing_villa_auction as auction
+ import housing_villa_catalog as catalog
+ import housing_villa_dig_protocol as wire
+ import housing_villa_water as water
++import housing_villa_water_state as state
+ 
+ 
+ def handle(housing, packet):
+-    from housing_villa_placement import EDIT_HISTORY, allocate_entity_guid, entities, warehouse_snapshot
+-    from housing_villa_protocol import building_dig_sync, version_sync
+-    from housing_villa_scene import edit_observers, sent_updates, visitable
+-    from native_purchase_store import (FamilySavePending, PurchaseError, PurchaseStore,
+-        commit_family_saves, purchase_save_guard, transaction_lock)
+-    from native_raid_team import MAX_OUTBOX
++    from housing_villa_placement import warehouse_snapshot
++    from housing_villa_scene import area_access, sent_updates
++    from native_purchase_store import PurchaseError, purchase_save_guard, transaction_lock
+     from native_system_chat import build_system_chat
+-    from role_appearance_store import store_path
+ 
+     store, view = housing.store, housing.villa
+     try:
+@@ -40,25 +36,18 @@
+             return reject()
+         try:
+             store.assert_current_save()
+-            owners = visitable(store)
++            world = auction.world_state(store)
++            owners = area_access(store)
++            address = catalog.local_lands()[context['id']][:2]
++            access = {land: owner for land, owner in owners.items() if catalog.local_areas()[land][:2] == address}
+             if (context['id'] not in owners or store.actor not in owners.values()
++                    or access != view.access
+                     or any(row.land not in view.surfaces or row.land not in owners
+                            or view.owners.get(row.land) != owners[row.land] for row in commands)):
+                 return reject()
+-            sources, layouts = {}, {}
+-            for command in commands:
+-                actor = owners[command.land]
+-                source = store if actor == store.actor else PurchaseStore(
+-                    store_path(store.path.parent, actor), actor, store.policies,
+-                    wall_clock=store.wall_clock, mono_clock=store.mono_clock)
+-                if source.persisted_sha256 is None:
+-                    raise PurchaseError('别业水体所有者存档缺失')
+-                current = source.state.villa_furniture
+-                if current and current['land'] != command.land:
+-                    raise PurchaseError('别业水体布局与土地权属不一致')
+-                sources[command.land], layouts[command.land] = source, current
+-                versions[command.land] = current.get('version', 0)
+-            receipts = [layout.get('receipts', {}).get(token) for layout in layouts.values()]
++            sources, layouts = state.load(store, world, owners)
++            versions.update((row.land, layouts[row.land].get('version', 0)) for row in commands)
++            receipts = [layouts[row.land].get('receipts', {}).get(token) for row in commands]
+             if all(receipt is not None for receipt in receipts):
+                 if len(set(receipts)) != 1:
+                     raise PurchaseError('别业水体跨地块回执不一致')
+@@ -67,71 +56,16 @@
+                 raise PurchaseError('别业水体跨地块回执不完整')
+             if any(row.version != versions[row.land] or row.version == 2**31-1 for row in commands):
+                 return reject()
+-            # 两种原水底均为bUncountable；1随本地一级别业开放，2要求请求者已解锁。
+             if any(row.cube_type == 1 and any(style not in water.WATER_TEMPLATES
+                     or style == 2 and 1063 not in store.state.furniture for _, _, _, style in row.cubes)
+                     for row in commands):
+                 return reject()
+-            changes, results, notifications, updates = [], [], [], []
+-            queued_counts = Counter()
+-            for command in commands:
+-                land = command.land
+-                source, previous = sources[land], layouts[land]
+-                draft = deepcopy(source.state)
+-                draft.villa_furniture = deepcopy(previous) if previous else dict(
+-                    land=land, version=0, entities=[], receipts={})
+-                used = (source.inventory_guids(draft) | entities(draft.villa_furniture).keys()
+-                    | {row[1] for row in previous.get('water', {}).get('borders', ())})
+-                def allocate():
+-                    rid = allocate_entity_guid(source, draft, land, used)
+-                    used.add(rid)
+-                    return rid
+-                try:
+-                    desired, mappings = water.edited(previous.get('water', {}), command,
+-                        view.surfaces[land], allocate, land)
+-                    water.validate(desired, land, entities(draft.villa_furniture))
+-                except ValueError:
+-                    return reject()
+-                layout = draft.villa_furniture
+-                layout['version'] = versions[land]+1
+-                if desired['cells'] or desired['borders']:
+-                    layout['water'] = desired
+-                else:
+-                    layout.pop('water', None)
+-                packets = [building_dig_sync(land, water=layout.get('water')),
+-                           version_sync(land, layout['version'])]
+-                result = wire.LandResult(command.operation, layout['version'], land,
+-                                         water.pool_rows(desired['cells']), mappings)
+-                results.append(result)
+-                changes.append((source, draft))
+-                observers = [observer for observer in edit_observers(housing, land, set(owners.values()))
+-                             if observer.housing is not housing]
+-                for observer in observers:
+-                    queued_counts[id(observer)] += len(packets)
+-                    if len(observer.edits)+queued_counts[id(observer)] > MAX_OUTBOX:
+-                        raise PurchaseError('共建成员的别业同步队列已满，请稍后再编辑水体')
+-                notifications.append((packets, observers))
+-                updates.extend(packets)
+-            reply = wire.reply(tuple(results))
+-            for source, draft in changes:
+-                receipts = draft.villa_furniture['receipts']
+-                receipts[token] = reply.hex()
+-                while len(receipts) > EDIT_HISTORY:
+-                    del receipts[next(iter(receipts))]
+-            notice = []
+             try:
+-                if len(changes) == 1 and changes[0][0] is store:
+-                    store._commit(changes[0][1])
+-                else:
+-                    commit_family_saves(store.path.parent, changes)
+-            except FamilySavePending:
+-                notice = [build_system_chat('别业水体编辑已登记，存档恢复后将自动刷新。',
+-                                           server_time=int(store.wall_clock()))]
++                packets, notice = state.update(housing, world, owners, sources, layouts, commands, token=token)
++            except ValueError:
++                return reject()
+         except (PurchaseError, OSError) as error:
+             return [*reject(), build_system_chat(str(error), server_time=int(store.wall_clock()))]
+         pending, view.edits = view.edits, []
+-        for packets, observers in notifications:
+-            for observer in observers:
+-                observer.edits.extend(packets)
+         warehouse_packets = [warehouse_snapshot(store.state)] if pending else []
+-        return sent_updates(housing, [reply, *pending, *updates, *warehouse_packets, *notice])
++        return sent_updates(housing, [packets[0], *pending, *packets[1:], *warehouse_packets, *notice])
+--- before/housing_villa_placement.py
++++ housing_villa_placement.py
+@@ -178,7 +178,7 @@
+             versions = {row.land: row.version for row in saved}
+             if (error or len(versions) != len(saved) or land not in versions
+                     or not 1 <= versions[land] <= version
+-                    or any(rid not in catalog.local_lands() or not 1 <= value < 2**31
++                    or any(rid not in catalog.local_areas() or not 1 <= value < 2**31
+                            for rid, value in versions.items())):
+                 raise ValueError('别业格子编辑回执土地版本无效')
+             continue
+--- before/housing_villa_scene.py
++++ housing_villa_scene.py
+@@ -32,7 +32,7 @@
+ def edit_observers(housing, land, actors):
+     # 调用方持有purchase_save_guard；发送仍由各场景所属连接的poll完成。
+     result = []
+-    owner = visitable(housing.store).get(land)
++    owner = area_access(housing.store).get(land)
+     for view in _views:
+         store = view.housing.store
+         context = store.state.travel['instance']
+@@ -62,6 +62,14 @@
+ 
+     group = membership(auction.world_state(store), store.actor, formal=True)
+     return group is not None and len(group['members']) > 1
++
++
++def area_access(store):
++    from housing_villa_shared_water import eligible
++
++    owners = visitable(store)
++    owners.update((land, 0) for land in eligible(auction.world_state(store), store.actor))
++    return owners
+ 
+ 
+ def repair_scene_entity_ids(housing, sources, *, shared_surface):
+@@ -141,6 +149,7 @@
+         self.edit_access_sent = False
+         self.entities = {}
+         self.water = {}
++        self.water_topology_pending = False
+         self.grass = set()
+         self.ground = set()
+         self.edits = []
+@@ -174,6 +183,7 @@
+                     self.grass.discard(land)
+                 continue
+             if mid == wire.BUILDING_SYNC:
++                self.water_topology_pending = True
+                 land, owner, version, map_id, slot, dig_size = struct.unpack_from('>QQiiii', packet, 12)
+                 bitmap_size, = struct.unpack_from('>i', packet, 44+dig_size)
+                 if any(packet[48+dig_size:48+dig_size+bitmap_size]):
+@@ -182,10 +192,11 @@
+                     self.water.pop(land, None)
+                 continue
+             if mid == wire.BUILDING_DIG_SYNC:
++                self.water_topology_pending = True
+                 land, dirty, dig_size = struct.unpack_from('>Qii', packet, 12)
+                 bitmap_size, = struct.unpack_from('>i', packet, 28+dig_size)
+                 if any(packet[32+dig_size:32+dig_size+bitmap_size]):
+-                    slot = int(catalog.lands()[catalog.local_lands()[land][2]]['iSlotID'])
++                    slot = int(catalog.lands()[catalog.local_areas()[land][2]]['iSlotID'])
+                     self.water[land] = self.owners[land], versions[land], slot, self.surfaces[land]
+                 else:
+                     self.water.pop(land, None)
+@@ -269,6 +280,7 @@
+             self.access.clear()
+             self.entities.clear()
+             self.water.clear()
++            self.water_topology_pending = False
+             self.grass.clear()
+             self.ground.clear()
+             self.edits.clear()
+@@ -293,25 +305,33 @@
+                 from role_appearance_store import store_path
+ 
+                 store.assert_current_save()
+-                owners = visitable(store)
++                owners = area_access(store)
+                 address = catalog.local_lands()[context['id']][:2]
+                 access = {land: owner for land, owner in owners.items()
+-                          if catalog.local_lands()[land][:2] == address}
++                           if catalog.local_areas()[land][:2] == address}
+                 if (context['id'] not in access or access != self.access
+                         or any(owners.get(land) != self.owners[land] for land in self.surfaces)):
+                     return []
+                 packets = []
++                world = auction.world_state(store)
++                from housing_villa_water_state import refresh
++                notices = refresh(self.housing, world, owners, {})
++                from housing_villa_shared_water import eligible, layout as shared_layout
++                holders = eligible(world, store.actor)
+                 for land in sorted(self.surfaces, key=lambda rid: (rid != context['id'], rid)):
+                     owner = owners[land]
+-                    source = store if owner == store.actor else PurchaseStore(
+-                        store_path(store.path.parent, owner), owner, store.policies,
+-                        wall_clock=store.wall_clock, mono_clock=store.mono_clock)
+-                    if source.persisted_sha256 is None:
+-                        raise PurchaseError('共建地皮所有者存档缺失')
+-                    layout = source.state.villa_furniture
+-                    if layout and layout['land'] != land:
+-                        raise PurchaseError('别业家具布局与土地权属不一致')
+-                    attributes = catalog.lands()[catalog.local_lands()[land][2]]
++                    if owner == 0:
++                        layout = shared_layout(world, land, holders[land])
++                    else:
++                        source = store if owner == store.actor else PurchaseStore(
++                            store_path(store.path.parent, owner), owner, store.policies,
++                            wall_clock=store.wall_clock, mono_clock=store.mono_clock)
++                        if source.persisted_sha256 is None:
++                            raise PurchaseError('共建地皮所有者存档缺失')
++                        layout = source.state.villa_furniture
++                        if layout and layout['land'] != land:
++                            raise PurchaseError('别业家具布局与土地权属不一致')
++                    attributes = catalog.lands()[catalog.local_areas()[land][2]]
+                     packets.append(wire.building(land, owner, layout.get('version', 0),
+                         int(attributes['iSlotID']), self.surfaces[land], water=layout.get('water')))
+                     if layout.get('grass') or land in self.grass:
+@@ -326,7 +346,9 @@
+                 from housing_villa_placement import warehouse_snapshot
+ 
+                 packets.append(warehouse_snapshot(store.state))
++            packets.extend(notices)
+             self.remember(packets)
++            self.water_topology_pending = False
+             return [*pending, *packets]
+ 
+     def poll(self, travel):
+@@ -342,15 +364,25 @@
+                 return packets
+         if self.ready == scope:
+             with transaction_lock(store), purchase_save_guard:
+-                owners = visitable(store)
++                owners = area_access(store)
+                 address = catalog.local_lands()[scope[0]][:2]
+                 access = {land: owner for land, owner in owners.items()
+-                          if catalog.local_lands()[land][:2] == address}
++                           if catalog.local_areas()[land][:2] == address}
+                 if (scope[0] not in owners
+                         or access != self.access):
+                     packets = self.clear_visible()
+                     self.loaded(None)
+                     return packets
++                if self.water_topology_pending:
++                    try:
++                        from housing_villa_water_state import refresh
++                        packets = refresh(self.housing, auction.world_state(store), owners, {}, deliver=True)
++                    except (PurchaseError, OSError) as error:
++                        return [build_system_chat(str(error), server_time=int(store.wall_clock()))]
++                    self.remember(packets)
++                    self.water_topology_pending = False
++                    if packets:
++                        return packets
+                 if not self.edits:
+                     return []
+                 packets, self.edits = self.edits, []
+@@ -378,7 +410,7 @@
+             grand, sub, _ = catalog.local_lands()[context['id']]
+             try:
+                 with transaction_lock(store), purchase_save_guard:
+-                    owners = visitable(store)
++                    owners = area_access(store)
+                     owner = owners.get(context['id'])
+                     if owner is None:
+                         return []
+@@ -389,6 +421,8 @@
+                         return []
+                     sources = {}
+                     for rid, (_, land_owner) in lands.items():
++                        if land_owner == 0:
++                            continue
+                         if land_owner == store.actor:
+                             owner_store = store
+                         else:
+@@ -404,8 +438,15 @@
+                             raise PurchaseError('别业家具布局与土地权属不一致')
+                         sources[rid] = owner_store
+                     shared_surface = union_surface(store)
++                    world = auction.world_state(store)
+                     notices = repair_scene_entity_ids(self.housing, sources, shared_surface=shared_surface)
++                    from housing_villa_water_state import refresh
++                    notices.extend(refresh(self.housing, world, owners, sources))
+                     layouts = {rid: source.state.villa_furniture for rid, source in sources.items()}
++                    from housing_villa_shared_water import eligible, layout as shared_layout
++                    holders = eligible(world, store.actor)
++                    layouts.update((rid, shared_layout(world, rid, holders[rid]))
++                                   for rid in lands if owners[rid] == 0)
+                     self.edits.clear()
+                     self.surface_z = heights[context['id']]
+                     self.surfaces = {rid: height for rid, height in heights.items()
+@@ -431,14 +472,15 @@
+                     packets.append(grass_wire.snapshot(rid, land_layout['grass']))
+                 if land_layout.get('ground'):
+                     packets.append(ground_wire.snapshot(rid, land_layout['ground']))
+-                packets.extend(scene_snapshot(land_layout, height, land=rid,
+-                                              union_surface=shared_surface))
++                if land_owner:
++                    packets.extend(scene_snapshot(land_layout, height, land=rid,
++                                                  union_surface=shared_surface))
+             packets.append(warehouse_snapshot(store.state))
+             permissions = []
+             for rid, slot, land_owner, height in scene_rows:
+                 attributes = lands[rid][0]
+                 permissions.append((rid, land_owner, grand, sub, 0, int(attributes['iDistrictID']),
+-                                    int(attributes['szLandName']), catalog.local_lands()[rid][2]))
++                                    int(attributes['szLandName']) if land_owner else 0, catalog.local_areas()[rid][2]))
+             packets.append(wire.edit_access(permissions))
+             packets.extend(notices)
+             current_layout = layouts[context['id']]
+@@ -452,9 +494,9 @@
+         if sample is None:
+             return []
+         grand, sub, _ = catalog.local_lands()[context['id']]
+-        lands = {rid: (catalog.lands()[catalog.local_lands()[rid][2]], owner)
+-                 for rid, owner in visitable(store).items()
+-                 if catalog.local_lands()[rid][:2] == (grand, sub)}
++        lands = {rid: (catalog.lands()[catalog.local_areas()[rid][2]], owner)
++                 for rid, owner in area_access(store).items()
++                 if catalog.local_areas()[rid][:2] == (grand, sub)}
+         self.access = {rid: owner for rid, (_, owner) in lands.items()}
+         points = [dict(key=str(rid), x=int(attributes['iPosX'])+int(attributes['iLengthX'])//2,
+                        y=int(attributes['iPosY'])+int(attributes['iLengthY'])//2, layer=0)
+--- before/housing_villa_water.py
++++ housing_villa_water.py
+@@ -1,4 +1,4 @@
+-"""别业原47格水体及四邻格包边；池号采用本地连通区域编号。"""
++"""别业水体及四邻格包边；窄公摊使用真实宽高，位图槽距仍为47。"""
+ from math import cos, isfinite, radians, sin
+ import struct
+ 
+@@ -17,6 +17,34 @@
+     17: (3, 0), 68: (3, 90), 69: (4, 90), 84: (4, 270),
+     21: (4, 180), 81: (4, 0), 85: (5, 0)}
+ FULL_BORDER = struct.Struct('>Qi7f')
++
++
++def dimensions(land):
++    attributes = catalog.lands()[catalog.local_areas()[land][2]]
++    return int(attributes['iLengthX'])//STEP, int(attributes['iLengthY'])//STEP
++
++
++def neighbor_style(land, x, y, areas):
++    width, height = dimensions(land)
++    if 0 <= x < width and 0 <= y < height:
++        return areas[land].get((x, y))
++    dx, dy = (1 if x >= width else -1 if x < 0 else 0), (1 if y >= height else -1 if y < 0 else 0)
++    grand, sub, tid = catalog.local_areas()[land]
++    row = catalog.lands()[tid]
++    sx, sy, sw, sh = (int(row[k]) for k in ('iPosX', 'iPosY', 'iLengthX', 'iLengthY'))
++    for near in areas:
++        ng, ns, nt = catalog.local_areas()[near]
++        if near == land or (grand, sub) != (ng, ns):
++            continue
++        row = catalog.lands()[nt]
++        tx, ty, tw, th = (int(row[k]) for k in ('iPosX', 'iPosY', 'iLengthX', 'iLengthY'))
++        if (2*tx+tw-(2*sx+sw) == dx*(sw+tw)
++                and 2*ty+th-(2*sy+sh) == dy*(sh+th)):
++            nw, nh = dimensions(near)
++            nx = 0 if x >= width else nw-1 if x < 0 else x
++            ny = 0 if y >= height else nh-1 if y < 0 else y
++            return areas[near].get((nx, ny))
++    return None
+ 
+ 
+ def pool_rows(cells):
+@@ -57,12 +85,13 @@
+             or abs(water['height']) > 3.4028234663852886e38):
+         raise ValueError('别业水体地表高度无效')
+     rows = water['cells']
+-    if type(rows) is not list or len(rows) > SIDE*SIDE:
++    width, height = dimensions(land)
++    if type(rows) is not list or len(rows) > width*height:
+         raise ValueError('别业水体格子无效')
+     cells = {}
+     for row in rows:
+         if (type(row) is not list or len(row) != 3 or any(type(v) is not int for v in row)
+-                or not 0 <= row[0] < SIDE or not 0 <= row[1] < SIDE
++                or not 0 <= row[0] < width or not 0 <= row[1] < height
+                 or row[2] not in WATER_TEMPLATES or tuple(row[:2]) in cells):
+             raise ValueError('别业水体坐标或样式无效')
+         cells[tuple(row[:2])] = row[2]
+@@ -70,7 +99,7 @@
+     borders = water['borders']
+     if type(borders) is not list or len(borders) > SIDE*SIDE:
+         raise ValueError('别业水体包边数量无效')
+-    attributes = catalog.lands()[catalog.local_lands()[land][2]]
++    attributes = catalog.lands()[catalog.local_areas()[land][2]]
+     left, bottom = int(attributes['iPosX']), int(attributes['iPosY'])
+     indices, identities = set(), set(furniture_ids) | {land, 0, 0x7F00000000000000 | (land & 0x00FFFFFFFFFFFFFF)}
+     for row in borders:
+@@ -92,14 +121,13 @@
+         identities.add(row[1])
+ 
+ 
+-def boundary_shapes(cells, land, height):
+-    attributes = catalog.lands()[catalog.local_lands()[land][2]]
++def boundary_shapes(cells, land, height, *, neighbors=None):
++    attributes = catalog.lands()[catalog.local_areas()[land][2]]
+     left, bottom = int(attributes['iPosX']), int(attributes['iPosY'])
+     shapes = {}
+     for (x, y), style in cells.items():
+-        # 本地只保存私地水格；住宅间公摊尚无水格，不能跨过公摊直连私地。
+         mask = sum(bit for dx, dy, bit in ((1, 0, 1), (0, 1, 4), (-1, 0, 16), (0, -1, 64))
+-                   if cells.get((x+dx, y+dy)) != style)
++                   if (cells.get((x+dx, y+dy)) if neighbors is None else neighbors(x+dx, y+dy)) != style)
+         if mask:
+             group, degree = EDGE_SHAPES[mask]
+             angle = radians(degree)/2
+@@ -114,16 +142,16 @@
+                 for sign in (1, -1)) <= 4e-10)
+ 
+ 
+-def edited(previous, command, height, allocate, land):
++def cells_after(previous, command, land):
+     if command.fix_dirty or command.pools or command.cube_type not in (0, 1):
+         raise ValueError('该别业体素或修复业务尚未接通')
+     if not command.cubes and not command.borders:
+         raise ValueError('别业水体编辑没有变化记录')
+     cells = {(x, y): style for x, y, style in previous.get('cells', ())}
+-    borders = {row[0]: list(row) for row in previous.get('borders', ())}
++    width, height = dimensions(land)
+     seen = set()
+     for x, y, z, style in command.cubes:
+-        if not 0 <= x < SIDE or not 0 <= y < SIDE or z != 0 or (x, y) in seen:
++        if not 0 <= x < width or not 0 <= y < height or z != 0 or (x, y) in seen:
+             raise ValueError('别业水体格子坐标无效或重复')
+         seen.add((x, y))
+         if command.cube_type == 1:
+@@ -132,7 +160,13 @@
+             cells[x, y] = style
+         else:
+             cells.pop((x, y), None)
+-    shapes = boundary_shapes(cells, land, height)
++    return cells
++
++
++def edited(previous, command, height, allocate, land, *, neighbors=None):
++    cells = cells_after(previous, command, land)
++    borders = {row[0]: list(row) for row in previous.get('borders', ())}
++    shapes = boundary_shapes(cells, land, height, neighbors=neighbors)
+     previews = {}
+     for index, rid, template, *tail in command.borders:
+         *transform, operation = tail
+@@ -149,6 +183,13 @@
+             previews[index] = candidate
+         else:
+             raise ValueError('别业水体包边操作无效')
++    generated = _generate(shapes, borders, previews, allocate)
++    # 只有客户端新建过预览的索引需要映射；其余真实RID随完整71BF交付。
++    mappings = tuple((index, generated[index][1]) for index in previews)
++    return _state(cells, generated, height), mappings
++
++
++def _generate(shapes, borders, previews, allocate):
+     generated = {}
+     for index in sorted(shapes):
+         shape = shapes[index]
+@@ -157,9 +198,17 @@
+             generated[index] = current
+         else:
+             generated[index] = [index, *FULL_BORDER.unpack(FULL_BORDER.pack(allocate(), *shape))]
+-    # 只有客户端新建过预览的索引需要映射；其余真实RID随完整71B6交付。
+-    mappings = tuple((index, generated[index][1]) for index in previews)
+-    water = dict(height=struct.unpack('>f', struct.pack('>f', height))[0],
++    return generated
++
++
++def _state(cells, generated, height):
++    return dict(height=struct.unpack('>f', struct.pack('>f', height))[0],
+         cells=[[x, y, cells[x, y]] for x, y in sorted(cells, key=lambda xy: xy[1]*SIDE+xy[0])],
+         borders=list(generated.values()))
+-    return water, mappings
++
++
++def rebuild(previous, land, allocate, *, neighbors):
++    cells = {(x, y): style for x, y, style in previous['cells']}
++    shapes = boundary_shapes(cells, land, previous['height'], neighbors=neighbors)
++    borders = {row[0]: list(row) for row in previous['borders']}
++    return _state(cells, _generate(shapes, borders, {}, allocate), previous['height'])
+--- before/static\mall\inspect_villa_public_neighbors_20261201.py
++++ static\mall\inspect_villa_public_neighbors_20261201.py
+@@ -1,4 +1,4 @@
+-"""原公摊矩形、独立窄网格与跨地块邻格映射；不分配正式公摊RID。"""
++"""原公摊矩形、窄网格、关联依赖与当前跨地块邻格实现的离线核对。"""
+ from compression import zstd
+ from hashlib import sha256
+ import json
+@@ -132,8 +132,20 @@
+         members=[int(value) for key,value in relation.items() if re.fullmatch('iSlotId[1-4]',key) and int(value)>0]
+         linked={int(t['iSlotID']) for s,t,d in links if int(s['iSlotID'])==slot}
+         if not set(members)<=linked:raise ValueError(('original shared slots not geometrically adjacent',slot,members,linked))
+-        union_checks.append(dict(shared_slot=slot,required_private_slots=members,native_geometry_neighbor_slots=sorted(linked)))
++        union_checks.append(dict(shared_slot=slot,required_slots=members,native_geometry_neighbor_slots=sorted(linked)))
+     if {r['shared_slot'] for r in union_checks}!=shared:raise ValueError('original public area relation coverage incomplete')
++    required={row['shared_slot']:row['required_slots'] for row in union_checks}
++    def expand(slot):
++        return [slot] if slot not in required else [private for near in required[slot] for private in expand(near)]
++    for row in union_checks:
++        private=sorted(set(expand(row['shared_slot'])))
++        if set(private)&shared or not set(private)<=set(row['native_geometry_neighbor_slots']):
++            raise ValueError(('shared slot dependency does not expand to adjacent private areas',row,private))
++        row['resolved_private_slots']=private
++    if catalog.shared_slots()!=dict((slot,tuple(slots)) for slot,slots in required.items()):
++        raise ValueError('production public slot dependencies differ from original table')
++    if catalog.shared_private_slots()!={r['shared_slot']:tuple(r['resolved_private_slots']) for r in union_checks}:
++        raise ValueError('production expanded public slot dependencies differ from original table')
+     windows=[window(a,b) for a,b in ((0x2E31140,0x2E3134A),(0x36D74C0,0x36D7716),
+         (0x2962CF0,0x2962D64),(0x2E30CC7,0x2E30D78))]
+     asm={i['address']:i['asm'] for w in windows for i in w['instructions']}
+@@ -142,8 +154,8 @@
+         '0x2e30d2e':'imul edx, ebx, 0x2f','0x36d754a':'movd xmm8, dword ptr [rbp + 8]'}
+     for address,expected in checks.items():
+         if asm[address]!=expected:raise ValueError((address,expected,asm[address]))
+-    report=dict(schema='villa-public-neighbor-contract-v1',as_of='2026-12-01',
+-        scope=dict(offline_only=True,game_started=False,production_saves_modified=False,production_code_changed=False),
++    report=dict(schema='villa-public-neighbor-contract-v2',as_of='2026-12-02',
++        scope=dict(offline_only=True,game_started=False,production_saves_modified=False,production_code_changed_by_inspector=False),
+         identity=dict(exe=str(native.EXE_PATH),exe_sha256=sha256(native.EXE_PATH.read_bytes()).hexdigest(),
+             historical_dump=str(native.DUMP_PATH),historical_dump_sha256=sha256(native.DUMP).hexdigest(),map_sha256=sha256(native.MAP_PATH.read_bytes()).hexdigest()),
+         original_resources=original,windows=windows,instruction_checks=checks,union_geometry_checks=union_checks,
+@@ -151,9 +163,10 @@
+         confirmed=['32个住宅之外另有26块公摊：10块47x1、14块1x47和2块1x1水格。',
+             '原36d74c0按矩形中心和双方半尺寸查找相邻已登记区域；住宅之间400单位公摊不能跳过。',
+             '原2e31140跨区后按目标真实宽高映射负边到末格、正边到0；不是所有邻区都按47x47循环。',
+-            '原池bitmap的wire和内存槽距仍固定47；窄网格实际宽高与277字节容量是两个概念。'],
+-        remaining=['生产目录只为128块私地分配RID，visitable/场景只登记正式成员私地；尚无公摊RID、持久权属及生命周期。',
+-            '需继续核实原公摊登记/owner字段语义及默认底板变换后，再接入公摊保存与事务；不得把私地隔空直连或伪造零RID别名。'],
++            '原池bitmap的wire和内存槽距仍固定47；窄网格实际宽高与277字节容量是两个概念。',
++            '57/58两处单格公摊的原表依赖36+39和49+52两对条带，展开后分别需要四块私地。'],
++        remaining=['原服退出/转让后的公摊水体持久清理规则仍未证实；本地共同权属保留策略另见public-water修复报告。',
++            '本脚本不执行游戏、界面或完整渲染器；原客户端可视验收仍由用户最后执行。'],
+         limitations=['邻格探针只显式提供singleton、已登记邻地描述及其voxel对象，原2e31140坐标/方向/映射继续解释历史字节。',
+             '36d74c0的矩形选择按原静态算式与原表做一致性核对，未执行整个浮点哈希遍历或证明真实服务端公摊归属。',
+             '0x7400前缀RID仅是探针fixture身份，不是生产公摊RID分配方案；探针不计应用单元测试。'],
+--- before/static\mall\test_housing_villa_multi_transform.py
++++ static\mall\test_housing_villa_multi_transform.py
+@@ -46,7 +46,9 @@
+         before = self.store.path.read_bytes(), self.owner.path.read_bytes()
+         self.measure(self.heights)
+         points = self.fixture.terrain.request.call_args.args[3]
+-        self.assertEqual({point['key'] for point in points}, {str(self.home), str(self.other)})
++        from housing_villa_shared_water import eligible
++        public = eligible(auction.world_state(self.store), self.store.actor)
++        self.assertEqual({point['key'] for point in points}, {str(land) for land in (self.home, self.other, *public)})
+         self.assertEqual((self.store.path.read_bytes(), self.owner.path.read_bytes()), before)
+         record = self.base.save()
+         self.assertEqual(record['surfaces'], {str(land): value for land, value in self.heights.items()})
+--- before/static\test_mall_villa_template_application_20261126.py
++++ static\test_mall_villa_template_application_20261126.py
+@@ -965,6 +965,43 @@
+                 observer_notified_once=True,replay_ack_only=True,
+                 reload_restores_both_ground_snapshots_without_writes=True,real_career_session_dispatch=True)
+ 
++            import housing_villa_shared_water as public_water
++            public_land, = public_water.eligible(auction.world_state(reloaded_store), actor)
++            group_heights[public_land] = 50117.75
++            for loaded_villa, loaded_travel in ((villa, target_travel), (partner_villa, partner_travel)):
++                loaded_villa.loaded(None)
++                self.assertEqual(loaded_villa.poll(loaded_travel), [])
++                self.assertTrue(loaded_villa.poll(loaded_travel))
++                self.assertEqual(loaded_villa.owners[public_land], 0)
++                self.assertIn(public_land, loaded_villa.surfaces)
++            public_before = [s.path.read_bytes() for s in (reloaded_store, partner)]
++            public_body = struct.pack('>i', 1)+land_payload(public_land, operation=91,
++                version=0, cubes=((3, 0, 0, 1),), borders=())
++            self.assertEqual(native_decode(0x71B9, public_body), (0, len(public_body)))
++            public_command = frame(0x71B9, public_body)
++            public_replies = reloaded.handle_request(0x71B9, public_command)
++            self.assertEqual([roles.op(p) for p in public_replies], [0x71BA, 0x71BF, 0x7303])
++            for packet in public_replies:
++                self.assertEqual(native_decode(roles.op(packet), packet[12:]), (0, len(packet)-12))
++            shared_saved = deepcopy(auction.world_state(reloaded_store)['shared_water'][str(public_land)])
++            self.assertEqual(shared_saved['water']['cells'], [[3, 0, 1]])
++            self.assertEqual([s.path.read_bytes() for s in (reloaded_store, partner)], public_before)
++            self.assertEqual(partner_villa.poll(partner_travel),
++                             [*public_replies[1:], placement.warehouse_snapshot(partner.state)])
++            self.assertEqual(partner_villa.poll(partner_travel), [])
++            world_bytes = (reloaded_store.path.parent/auction.WORLD_FILE).read_bytes()
++            self.assertEqual(reloaded.handle_request(0x71B9, public_command), [public_replies[0]])
++            self.assertEqual((reloaded_store.path.parent/auction.WORLD_FILE).read_bytes(), world_bytes)
++            villa.loaded(None);self.assertEqual(villa.poll(target_travel), [])
++            public_snapshot = villa.poll(target_travel)
++            self.assertTrue(any(roles.op(p) == 0x71B6 and struct.unpack_from('>Q',p,12)[0] == public_land
++                                for p in public_snapshot))
++            OBSERVED['public_water'] = dict(request='0x71B9', reply='0x71BA', sync='0x71BF',
++                land=str(public_land), owner=0, private_holders=shared_saved['holders'],
++                original_decoder_full_consumption=True, world_ledger_persisted=True,
++                both_role_saves_unchanged=True, observer_notified_once=True, replay_ack_only=True,
++                reload_restores_world_snapshot=True, real_career_session_dispatch=True)
++
+             visible_before = set(villa.entities)
+             unchanged = reloaded_store.path.read_bytes(), partner.path.read_bytes()
+             world = auction.world_state(reloaded_store)
+@@ -972,14 +1009,14 @@
+             _replace_purchase_bytes(reloaded_store.path.parent / auction.WORLD_FILE, auction.encode_world(world))
+             self.assertEqual(reloaded.handle_request(0x71B5, frame(0x71B5, bytes(4))), [])
+             cleared = villa.poll(target_travel)
+-            self.assertEqual([roles.op(p) for p in cleared], [0x71B6,0x71B6,0x71BE,0x71BE,0x71C2,0x71C2,0x7212,0x72F6,0x7304])
++            self.assertEqual([roles.op(p) for p in cleared], [0x71B6,0x71B6,0x71B6,0x71BE,0x71BE,0x71C2,0x71C2,0x7212,0x72F6,0x7304])
+             self.assertEqual(decode_rows(cleared[-1][12:]), (0, 4, []))
+             self.assertFalse(permission_probe(land, partner_actor, actor, ())['permitted'])
+-            self.assertTrue(all(not any(p[48:325]) for p in cleared[:2]))
+-            self.assertTrue(all(not grass.visible(p)[1] for p in cleared[2:4]))
+-            self.assertTrue(all(not ground.visible(p)[1] for p in cleared[4:6]))
+-            count, = struct.unpack_from('>i', cleared[6], 12)
+-            self.assertEqual(set(struct.unpack_from(f'>{count}Q', cleared[6], 16)), visible_before)
++            self.assertTrue(all(not any(p[48:325]) for p in cleared[:3]))
++            self.assertTrue(all(not grass.visible(p)[1] for p in cleared[3:5]))
++            self.assertTrue(all(not ground.visible(p)[1] for p in cleared[5:7]))
++            count, = struct.unpack_from('>i', cleared[7], 12)
++            self.assertEqual(set(struct.unpack_from(f'>{count}Q', cleared[7], 16)), visible_before)
+             for packet in cleared:
+                 mid = roles.op(packet)
+                 self.assertEqual(native_decode(mid, packet[12:]), (0, len(packet)-12))
+@@ -991,6 +1028,10 @@
+             status, consumed, own_rows = decode_rows(own_access[12:])
+             self.assertEqual((status, consumed), (0, len(own_access)-12))
+             self.assertEqual([(row[0],row[1]) for row in own_rows], [(new_land,actor)])
++            self.assertEqual(auction.world_state(reloaded_store)['shared_water'][str(public_land)], shared_saved)
++            self.assertNotIn(public_land, villa.surfaces)
++            OBSERVED['public_water'].update(revocation_clears_visible_water_and_access=True,
++                inactive_world_record_retained=True, role_custodian_not_used=True)
+             OBSERVED['edit_access'].update(revocation_clears_cache=True,
+                 original_native_revoked_partner_gate_rejects=True, reload_grants_only_own_land=True,
+                 role_saves_unchanged=True, scope='offline CareerSession/VillaScene and bounded native interpreter')
+--- /dev/null
++++ housing_villa_shared_water.py
+@@ -0,0 +1,105 @@
++"""公摊水体由世界账本保存；正式共建共同编辑，不借用角色存档。"""
++from copy import deepcopy
++import re
++
++import housing_villa_catalog as catalog
++
++
++def eligible(world, actor):
++    from housing_villa_union_state import membership
++
++    if world is None:
++        return {}
++    group = membership(world, actor, formal=True)
++    if group is None:
++        return {}
++    held = {catalog.local_lands()[int(key)]: (int(key), row[0])
++            for key, row in world['lots'].items() if row[4] and row[0] in group['members']}
++    result = {}
++    for land, (grand, sub, tid) in catalog.local_areas().items():
++        row = catalog.lands()[tid]
++        required = catalog.shared_private_slots().get(int(row['iSlotID']))
++        if required is None:
++            continue
++        keys = [(grand, sub, slot) for slot in required]
++        if all(key in held for key in keys):
++            result[land] = [list(held[key]) for key in keys]
++    return result
++
++
++def layout(world, land, holders):
++    saved = world.get('shared_water', {}).get(str(land))
++    if saved is not None and saved['holders'] == holders:
++        return deepcopy(saved)
++    # 换所有者时从空白开始；版本与编号不倒退，旧请求不能命中新一代公摊。
++    version = 0 if saved is None else min(saved['version']+1, 2**31-1)
++    return dict(holders=deepcopy(holders), version=version,
++                next_guid=1 if saved is None else saved['next_guid'], receipts={})
++
++
++def allocate(record, land, used):
++    public = [rid for rid in catalog.local_areas() if rid not in catalog.local_lands()]
++    namespace = 0x7D00000000000000 | (public.index(land) << 48)
++    while record['next_guid'] < 2**48:
++        rid = namespace | record['next_guid']
++        record['next_guid'] += 1
++        if rid not in used:
++            return rid
++    raise ValueError('公摊水体实体编号已用完')
++
++
++def validate(records):
++    from housing_villa_dig_protocol import decode_reply
++    from housing_villa_water import validate as validate_water
++
++    public = [rid for rid in catalog.local_areas() if rid not in catalog.local_lands()]
++    if type(records) is not dict or len(records) > len(public):
++        raise ValueError('公摊水体账本结构无效')
++    identities = set()
++    for key, saved in records.items():
++        if (type(key) is not str or not key.isascii() or not key.isdecimal()
++                or str(int(key)) != key or int(key) not in public
++                or type(saved) is not dict or not {'holders', 'version', 'next_guid', 'receipts'} <= saved.keys()
++                or saved.keys()-{'holders', 'version', 'next_guid', 'receipts', 'water'}):
++            raise ValueError('公摊水体记录无效')
++        land = int(key)
++        grand, sub, tid = catalog.local_areas()[land]
++        required = catalog.shared_private_slots()[int(catalog.lands()[tid]['iSlotID'])]
++        expected_lands = [0x7300000000000000 | grand << 32 | slot for slot in required]
++        holders = saved['holders']
++        if (type(holders) is not list or len(holders) != len(required)
++                or any(type(row) is not list or len(row) != 2 or any(type(v) is not int for v in row)
++                       or row[0] != private or not 1 <= row[1] < 2**64
++                       for row, private in zip(holders, expected_lands))
++                or len({row[1] for row in holders}) != len(holders)):
++            raise ValueError('公摊水体共同权属无效')
++        if (type(saved['version']) is not int or not 1 <= saved['version'] < 2**31
++                or type(saved['next_guid']) is not int or not 1 <= saved['next_guid'] <= 2**48):
++            raise ValueError('公摊水体版本或编号无效')
++        receipts = saved['receipts']
++        if type(receipts) is not dict or len(receipts) > 128:
++            raise ValueError('公摊水体回执记录无效')
++        for token, encoded in receipts.items():
++            if (type(token) is not str or re.fullmatch('[0-9a-f]{64}', token) is None
++                    or type(encoded) is not str or len(encoded) > 220000
++                    or re.fullmatch('(?:[0-9a-f]{2})+', encoded) is None):
++                raise ValueError('公摊水体回执编码无效')
++            packet = bytes.fromhex(encoded)
++            if (len(packet) < 12 or int.from_bytes(packet[:4], 'big') != len(packet)
++                    or packet[4:8] != packet[8:12] or int.from_bytes(packet[4:8], 'big') != 0x71BA):
++                raise ValueError('公摊水体回执协议无效')
++            error, rows = decode_reply(packet[12:])
++            versions = {row.land: row.version for row in rows}
++            if (error or len(versions) != len(rows) or not 1 <= versions.get(land, 0) <= saved['version']
++                    or any(rid not in catalog.local_areas() or not 1 <= version < 2**31
++                           for rid, version in versions.items())):
++                raise ValueError('公摊水体回执与土地版本不符')
++        if 'water' in saved:
++            validate_water(saved['water'], land, ())
++            namespace = 0x7D00000000000000 | (public.index(land) << 48)
++            for border in saved['water']['borders']:
++                rid = border[1]
++                if (rid in identities or rid >> 48 != namespace >> 48
++                        or not 1 <= (rid & (2**48-1)) < saved['next_guid']):
++                    raise ValueError('公摊水体实体编号与账本不符')
++                identities.add(rid)
+--- /dev/null
++++ housing_villa_water_state.py
+@@ -0,0 +1,158 @@
++"""私地与公摊的同一水体事务：最终邻格、世界账本和角色档共同提交。"""
++from collections import Counter
++from copy import deepcopy
++
++import housing_villa_catalog as catalog
++import housing_villa_dig_protocol as wire
++import housing_villa_shared_water as shared
++import housing_villa_water as water
++
++
++def load(store, world, owners, *, sources=None):
++    from native_purchase_store import PurchaseError, PurchaseStore
++    from role_appearance_store import store_path
++
++    sources = {} if sources is None else dict(sources)
++    holders = shared.eligible(world, store.actor)
++    layouts = {}
++    for land, actor in owners.items():
++        if actor == 0:
++            layouts[land] = shared.layout(world, land, holders[land])
++            continue
++        source = sources.get(land)
++        if source is None:
++            source = store if actor == store.actor else PurchaseStore(
++                store_path(store.path.parent, actor), actor, store.policies,
++                wall_clock=store.wall_clock, mono_clock=store.mono_clock)
++        if source.persisted_sha256 is None:
++            raise PurchaseError('别业水体所有者存档缺失')
++        current = source.state.villa_furniture
++        if current and current['land'] != land:
++            raise PurchaseError('别业水体布局与土地权属不一致')
++        sources[land], layouts[land] = source, current
++    return sources, layouts
++
++
++def update(housing, world, owners, sources, layouts, commands=(), *, token=None):
++    from housing_villa_placement import EDIT_HISTORY, allocate_entity_guid, entities
++    from housing_villa_protocol import building_dig_sync, version_sync
++    from housing_villa_scene import edit_observers
++    from native_purchase_store import FamilySavePending, PurchaseError, commit_family_saves
++    from native_raid_team import MAX_OUTBOX
++    from native_system_chat import build_system_chat
++
++    store = housing.store
++    by_land = {row.land: row for row in commands}
++    cells = {land: {(x, y): style for x, y, style in layout.get('water', {}).get('cells', ())}
++             for land, layout in layouts.items()}
++    for command in commands:
++        cells[command.land] = water.cells_after(layouts[command.land].get('water', {}), command, command.land)
++    used = set(layouts)
++    for land, layout in layouts.items():
++        used.update(row[1] for row in layout.get('water', {}).get('borders', ()))
++        if owners[land]:
++            source = sources[land]
++            used.update(source.inventory_guids(source.state))
++            used.update(entities(layout))
++            used.add(0x7F00000000000000 | (land & 0x00FFFFFFFFFFFFFF))
++    proposed_world = deepcopy(world)
++    drafts, changed_layouts, results, notifications, updates = {}, {}, {}, [], []
++    queued_counts = Counter()
++    world_changed = False
++    ordered = [*by_land, *(land for land in sorted(layouts) if land not in by_land)]
++    for land in ordered:
++        previous = layouts[land]
++        command = by_land.get(land)
++        if command is None and not previous.get('water'):
++            continue
++        candidate = deepcopy(previous) if previous else dict(land=land, version=0, entities=[], receipts={})
++        source = sources.get(land)
++        draft = deepcopy(source.state) if source is not None else None
++        def allocate():
++            rid = (allocate_entity_guid(source, draft, land, used) if source is not None
++                   else shared.allocate(candidate, land, used))
++            used.add(rid)
++            return rid
++        def neighbor(x, y):
++            return water.neighbor_style(land, x, y, cells)
++        if command is not None:
++            desired, mappings = water.edited(previous.get('water', {}), command,
++                housing.villa.surfaces[land], allocate, land, neighbors=neighbor)
++        else:
++            desired = water.rebuild(previous['water'], land, allocate, neighbors=neighbor)
++            mappings = ()
++            if desired == previous['water']:
++                continue
++        if previous.get('version', 0) == 2**31-1:
++            raise PurchaseError('别业水体土地版本已达上限')
++        water.validate(desired, land, () if source is None else entities(candidate))
++        candidate['version'] = previous.get('version', 0)+1
++        if desired['cells'] or desired['borders']:
++            candidate['water'] = desired
++        else:
++            candidate.pop('water', None)
++        changed_layouts[land] = candidate
++        if source is None:
++            proposed_world.setdefault('shared_water', {})[str(land)] = candidate
++            world_changed = True
++        else:
++            draft.villa_furniture = candidate
++            drafts[land] = draft
++        if command is not None:
++            results[land] = wire.LandResult(command.operation, candidate['version'], land,
++                                           water.pool_rows(desired['cells']), mappings)
++        packets = [building_dig_sync(land, water=candidate.get('water')),
++                   version_sync(land, candidate['version'])]
++        observers = [observer for observer in edit_observers(housing, land, set(owners.values()))
++                     if observer.housing is not housing]
++        for observer in observers:
++            queued_counts[id(observer)] += len(packets)
++            if len(observer.edits)+queued_counts[id(observer)] > MAX_OUTBOX:
++                raise PurchaseError('共建成员的别业同步队列已满，请稍后再编辑水体')
++        notifications.append((packets, observers))
++        updates.extend(packets)
++    if not changed_layouts:
++        return [], []
++    reply = wire.reply(tuple(results[row.land] for row in commands)) if commands else None
++    if token is not None:
++        for command in commands:
++            receipts = changed_layouts[command.land]['receipts']
++            receipts[token] = reply.hex()
++            while len(receipts) > EDIT_HISTORY:
++                del receipts[next(iter(receipts))]
++    changes = [(sources[land], draft) for land, draft in drafts.items()]
++    notice = []
++    try:
++        if not world_changed and len(changes) == 1 and changes[0][0] is store:
++            store._commit(changes[0][1])
++        else:
++            commit_family_saves(store.path.parent, changes,
++                                villa_state=proposed_world if world_changed else None)
++    except FamilySavePending:
++        notice = [build_system_chat('别业水体编辑已登记，存档恢复后将自动刷新。',
++                                   server_time=int(store.wall_clock()))]
++    if world_changed:
++        world.clear()
++        world.update(proposed_world)
++    for packets, observers in notifications:
++        for observer in observers:
++            observer.edits.extend(packets)
++    return ([reply, *updates] if reply is not None else updates), notice
++
++
++def refresh(housing, world, owners, sources, *, deliver=False):
++    # 关系变化后只重建现有水格的派生包边，不清除失活公摊的持久数据。
++    holders = shared.eligible(world, housing.store.actor)
++    active_public = any(int(key) in holders and saved['holders'] == holders[int(key)] and saved.get('water')
++                        for key, saved in world.get('shared_water', {}).items())
++    if not world.get('shared_water') or not (active_public or any(
++            source.state.villa_furniture.get('water') for source in sources.values())):
++        return []
++    from native_purchase_store import PurchaseError
++
++    try:
++        sources, layouts = load(housing.store, world, owners, sources=sources)
++        updates, notice = update(housing, world, owners, sources, layouts)
++    except ValueError as error:
++        raise PurchaseError(str(error)) from error
++    return [*updates, *notice] if deliver else notice
+--- /dev/null
++++ static/mall/test_housing_villa_public_water.py
+@@ -0,0 +1,483 @@
++"""公摊共同权属、窄网格、三地接水及世界/角色事务；全部临时存档。"""
++from concurrent.futures import ThreadPoolExecutor
++from copy import deepcopy
++import json
++from pathlib import Path
++import struct
++import unittest
++from unittest.mock import patch
++
++from housing_furniture import HousingFurniture
++import housing_villa_auction as auction
++import housing_villa_catalog as catalog
++import housing_villa_dig_protocol as wire
++import housing_villa_scene as scene
++import housing_villa_shared_water as shared
++import housing_villa_water as water
++import native_purchase_store as saves
++from static.mall import test_housing_villa_water as fixtures
++from static.mall.inspect_villa_edit_access_20261202 import decode_rows, permission_probe
++from static.mall.test_housing_villa_dig_protocol import land_payload
++from static.mall.test_housing_placement_protocol import native_decode, request
++
++
++class VillaPublicWaterTests(unittest.TestCase):
++    def setUp(self):
++        self.base = fixtures.VillaWaterTests()
++        self.base.setUp()
++        self.addCleanup(self.base.doCleanups)
++        self.store, self.owner = self.base.store, self.base.owner
++        self.housing, self.villa, self.travel = self.base.housing, self.base.villa, self.base.base.travel
++        self.home, self.land = self.base.home, self.base.land
++        self.public = 0x7300000000000021
++        self.points = [dict(key=str(land), ok=True, physical_z=height) for land, height in
++                       ((self.home, 50118.25), (self.land, 50117.375), (self.public, 50117.75))]
++        self.travel.terrain.take.return_value = {'points': deepcopy(self.points)}
++        self.villa.loaded(None)
++        self.assertEqual(self.villa.poll(self.travel), [])
++        self.initial = self.villa.poll(self.travel)
++        self.assertIn(self.public, self.villa.surfaces)
++
++    def world(self):
++        return auction.world_state(self.store)
++
++    def saved(self):
++        return self.world()['shared_water'][str(self.public)]
++
++    def snapshot(self):
++        return (self.store.path.read_bytes(), self.owner.path.read_bytes(),
++                (self.store.path.parent/auction.WORLD_FILE).read_bytes(),
++                deepcopy(self.store.state), deepcopy(self.owner.state))
++
++    def version(self, land):
++        if land == self.public:
++            return self.world().get('shared_water', {}).get(str(land), {}).get('version', 0)
++        return (self.store if land == self.home else self.owner).state.villa_furniture.get('version', 0)
++
++    def frame(self, rows=None, *, housing=None):
++        housing = self.housing if housing is None else housing
++        if rows is None:
++            rows = [(self.public, ((3, 0, 0, 1),), 1, self.version(self.public))]
++        body = struct.pack('>i', len(rows))+b''.join(land_payload(land, operation=20+i,
++            version=version, mode=mode, cubes=cubes, borders=())
++            for i, (land, cubes, mode, version) in enumerate(rows))
++        return request(wire.REQUEST, body, actor=housing.store.actor)
++
++    def submit(self, packet=None, *, error=0, housing=None):
++        housing = self.housing if housing is None else housing
++        packet = self.frame(housing=housing) if packet is None else packet
++        packets = HousingFurniture.handle_request(housing, wire.REQUEST, packet)
++        got, rows = wire.decode_reply(packets[0][12:])
++        self.assertEqual(got, error)
++        for p in packets:
++            mid = int.from_bytes(p[4:8], 'big')
++            if mid in (wire.REPLY, 0x71B6, 0x71BF, 0x7303):
++                self.assertEqual(native_decode(mid, p[12:]), (0, len(p)-12))
++        return packets, rows
++
++    def seam(self):
++        return [(self.home, ((3, 0, 0, 1),), 1, self.version(self.home)),
++                (self.public, ((3, 0, 0, 1),), 1, self.version(self.public)),
++                (self.land, ((3, 46, 0, 1),), 1, self.version(self.land))]
++
++    def borders(self, land):
++        if land == self.public:
++            layout = self.saved()
++        else:
++            layout = (self.store if land == self.home else self.owner).state.villa_furniture
++        return {row[0]: row for row in layout.get('water', {}).get('borders', ())}
++
++    def partner(self):
++        housing, villa, travel = self.base.base.owner_view()
++        housing.villa = villa
++        travel.terrain.take.return_value = {'points': deepcopy(self.points)}
++        villa.loaded(None)
++        self.assertEqual(villa.poll(travel), [])
++        self.assertTrue(villa.poll(travel))
++        return housing, villa, travel
++
++    def union(self, enabled):
++        world = self.world()
++        world['formal_unions'] = ([dict(members=[self.store.actor, self.owner.actor],
++                                        created=self.base.base.now)] if enabled else [])
++        saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE, auction.encode_world(world))
++
++    def configure_public(self, slot):
++        from role_appearance_store import store_path
++        required = catalog.shared_private_slots()[slot]
++        self.public = 0x7300000000000000 | slot
++        self.home, self.land = (0x7300000000000000 | private for private in required[:2])
++        actors = [self.store.actor+i for i in range(len(required))]
++        sources = [self.store, self.owner]
++        sources.extend(saves.PurchaseStore(store_path(self.store.path.parent, actor), actor, {},
++                                          wall_clock=self.store.wall_clock) for actor in actors[2:])
++        world = self.world();world['lots'] = {};world['shared_water'] = {}
++        begin = self.base.base.now+catalog.bid_terms()['iShowTime']*60
++        end = begin+catalog.bid_terms()['iFreeBidTime']*60
++        self.points = []
++        for private, actor, source in zip(required, actors, sources):
++            rid = 0x7300000000000000 | private
++            world['lots'][str(rid)] = [actor, 500000, begin, end, True]
++            draft = deepcopy(source.state);draft.villa_furniture = {}
++            if source is self.store:
++                draft.travel['instance']['id'] = self.home
++            source._commit(draft)
++            self.points.append(dict(key=str(rid), ok=True, physical_z=50117.375))
++        world['formal_unions'] = [dict(members=actors, created=self.base.base.now)]
++        saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE, auction.encode_world(world))
++        self.points.append(dict(key=str(self.public), ok=True, physical_z=50117.75))
++        self.travel.terrain.take.return_value = {'points': deepcopy(self.points)}
++        self.villa.loaded(None);self.assertEqual(self.villa.poll(self.travel), [])
++        self.assertTrue(self.villa.poll(self.travel))
++        return sources
++
++    def test_scene_registers_measured_public_rectangle_owner_zero_and_native_permission(self):
++        scenes = [p for p in self.initial if int.from_bytes(p[4:8], 'big') == 0x72F6]
++        self.assertEqual(struct.unpack_from('>i', scenes[0], 24)[0], 3)
++        access, = [p for p in self.initial if int.from_bytes(p[4:8], 'big') == 0x7304]
++        status, consumed, rows = decode_rows(access[12:])
++        self.assertEqual((status, consumed), (0, len(access)-12))
++        public, = [row for row in rows if row[0] == self.public]
++        self.assertEqual(public, (self.public, 0, 0, 1, 0, 1, 0, 33))
++        self.assertTrue(permission_probe(self.public, 0, self.store.actor, tuple(r[0] for r in rows))['permitted'])
++        self.assertEqual(self.villa.owners[self.public], 0)
++        self.assertNotIn('shared_water', self.world())
++
++    def test_public_only_paint_uses_world_ledger_without_role_custodian(self):
++        before = self.snapshot()
++        packets, rows = self.submit()
++        self.assertEqual((rows[0].land, rows[0].version, rows[0].pools), (self.public, 1, ((4, 1, 3, 0),)))
++        current = self.saved()
++        self.assertEqual(current['holders'], [[self.home, self.store.actor], [self.land, self.owner.actor]])
++        self.assertEqual(current['water']['cells'], [[3, 0, 1]])
++        self.assertEqual(self.snapshot()[:2], before[:2])
++        self.assertEqual((self.store.state, self.owner.state), before[3:])
++        self.assertEqual(current['next_guid'], 2)
++        self.assertEqual(current['water']['borders'][0][1] >> 48, 0x7D00)
++        self.assertEqual(self.villa.water[self.public], (0, 1, 33, 50117.75))
++        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in packets], [0x71BA, 0x71BF, 0x7303])
++
++    def test_native_bitmap_keeps_47_stride_on_horizontal_public_strip(self):
++        self.submit(self.frame([(self.public, ((46, 0, 0, 1),), 1, 0)]))
++        bitmap, pools, _ = water.snapshot(self.saved()['water'])
++        self.assertEqual(len(bitmap), 277)
++        self.assertEqual(bitmap[2162//8], 1 << (2162%8))
++        self.assertEqual(sum(b.bit_count() for b in bitmap), 1)
++        self.assertEqual(pools, ((47, 1, 46, 0),))
++
++    def test_vertical_public_strip_uses_one_column_and_native_bitmap_stride(self):
++        self.configure_public(34)
++        self.submit(self.frame([(self.public, ((0, 46, 0, 1),), 1, 0)]))
++        bitmap, pools, _ = water.snapshot(self.saved()['water'])
++        self.assertEqual(bitmap[46//8], 1 << (46%8))
++        self.assertEqual(sum(b.bit_count() for b in bitmap), 1)
++        self.assertEqual(pools, ((2163, 1, 0, 46),))
++        self.assertEqual(set(self.borders(self.public)), {2162})
++        before = self.snapshot()
++        self.submit(self.frame([(self.public, ((1, 0, 0, 1),), 1, 1)]), error=-1)
++        self.assertEqual(self.snapshot(), before)
++
++    def test_single_cell_intersection_requires_four_private_owners_and_saves_world_only(self):
++        sources = self.configure_public(57)
++        self.assertEqual(catalog.shared_slots()[57], (36, 39))
++        self.assertEqual(catalog.shared_private_slots()[57], (6, 7, 8, 9))
++        before = [s.path.read_bytes() for s in sources]
++        self.submit(self.frame([(self.public, ((0, 0, 0, 1),), 1, 0)]))
++        self.assertEqual(len(self.saved()['holders']), 4)
++        self.assertEqual(self.saved()['water']['cells'], [[0, 0, 1]])
++        self.assertEqual([s.path.read_bytes() for s in sources], before)
++        world = self.world();group = world['formal_unions'][0];group['members'].pop()
++        self.assertNotIn(self.public, shared.eligible(world, self.store.actor))
++
++    def test_public_full_query_reload_and_world_restart_preserve_ownerless_state_without_writes(self):
++        self.submit();before = self.snapshot()
++        packets = self.villa.building_query(request(0x71B5, bytes(4), actor=self.store.actor))
++        public, = [p for p in packets if int.from_bytes(p[4:8], 'big') == 0x71B6
++                   and struct.unpack_from('>Q', p, 12)[0] == self.public]
++        self.assertEqual(struct.unpack_from('>QQi', public, 12), (self.public, 0, 1))
++        self.assertEqual(native_decode(0x71B6, public[12:]), (0, len(public)-12))
++        self.villa.loaded(None);self.assertEqual(self.villa.poll(self.travel), [])
++        self.assertIn(public, self.villa.poll(self.travel))
++        fresh = saves.PurchaseStore(self.store.path, self.store.actor, self.store.policies,
++                                    wall_clock=self.store.wall_clock)
++        world = auction.world_state(fresh)
++        self.assertEqual(shared.layout(world, self.public, shared.eligible(world, fresh.actor)[self.public]), self.saved())
++        self.assertEqual(self.snapshot(), before)
++
++    def test_inactive_shared_water_is_not_deleted_by_unrelated_world_maintenance(self):
++        self.submit();saved = deepcopy(self.saved());self.union(False)
++        world = self.world();self.assertEqual(world['shared_water'][str(self.public)], saved)
++        encoded = auction.encode_world(world)
++        self.assertEqual(json.loads(encoded)['shared_water'][str(self.public)], saved)
++
++    def test_private_layout_replacement_reconciles_public_edge_on_next_poll(self):
++        from housing_villa_scheme_apply import layout_notifications
++        self.submit(self.frame(self.seam()))
++        previous = deepcopy(self.store.state.villa_furniture)
++        draft = deepcopy(self.store.state);draft.villa_furniture.pop('water')
++        draft.villa_furniture['version'] += 1;self.store._commit(draft)
++        notifications = layout_notifications(previous, self.store.state.villa_furniture,
++                                               union_surface=True, owner=self.store.actor)
++        scene.sent_updates(self.housing, notifications)
++        self.assertTrue(self.villa.water_topology_pending)
++        packets = self.villa.poll(self.travel)
++        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in packets], [0x71BF, 0x7303])
++        self.assertEqual(struct.unpack_from('>Q', packets[0], 12)[0], self.public)
++        self.assertEqual(self.version(self.public), 2)
++        self.assertEqual(self.borders(self.public)[3][2], 1057)
++        self.assertFalse(self.villa.water_topology_pending)
++        self.assertEqual(self.villa.poll(self.travel), [])
++
++    def test_empty_private_layouts_still_rebuild_old_public_edge_on_entry(self):
++        self.submit(self.frame(self.seam()))
++        for source in (self.store, self.owner):
++            draft = deepcopy(source.state);draft.villa_furniture.pop('water')
++            draft.villa_furniture['version'] += 1;source._commit(draft)
++        self.villa.loaded(None);self.assertEqual(self.villa.poll(self.travel), [])
++        self.assertTrue(self.villa.poll(self.travel))
++        self.assertEqual(self.borders(self.public)[3][2], 1058)
++        self.assertEqual(self.version(self.public), 2)
++
++    def test_public_exact_replay_returns_ack_without_writes_or_allocations(self):
++        packet = self.frame()
++        packets, _ = self.submit(packet)
++        before = self.snapshot()
++        self.assertEqual(self.submit(packet)[0], [packets[0]])
++        self.assertEqual(self.snapshot(), before)
++
++    def test_private_public_private_same_batch_uses_final_topology_and_atomic_versions(self):
++        before = [(deepcopy(s.state.items), deepcopy(s.state.furniture), deepcopy(s.state.wallets))
++                  for s in (self.store, self.owner)]
++        packets, rows = self.submit(self.frame(self.seam()))
++        self.assertEqual([(r.land, r.version) for r in rows], [(self.home, 1), (self.public, 1), (self.land, 8)])
++        self.assertEqual(self.borders(self.home)[3][2], 1057)
++        self.assertEqual(self.borders(self.public)[3][2], 1062)
++        self.assertEqual(self.borders(self.land)[2165][2], 1057)
++        self.assertEqual(len(packets), 7)
++        self.assertEqual([(s.state.items, s.state.furniture, s.state.wallets) for s in (self.store, self.owner)], before)
++        self.assertEqual(len({next(iter(self.borders(land).values()))[1] for land in (self.home, self.public, self.land)}), 3)
++
++    def test_public_paint_rebuilds_both_private_edges_not_explicitly_in_request(self):
++        rows = [row for row in self.seam() if row[0] != self.public]
++        self.submit(self.frame(rows))
++        previous = self.borders(self.home)[3][1], self.borders(self.land)[2165][1]
++        self.assertEqual(self.borders(self.home)[3][2], 1058)
++        _, results = self.submit()
++        self.assertEqual(len(results), 1)
++        self.assertEqual((self.version(self.home), self.version(self.land)), (2, 9))
++        self.assertEqual(self.borders(self.public)[3][2], 1062)
++        self.assertEqual(self.borders(self.home)[3][2], 1057)
++        self.assertNotEqual(previous, (self.borders(self.home)[3][1], self.borders(self.land)[2165][1]))
++
++    def test_public_erase_rebuilds_private_caps_and_retains_monotonic_world_record(self):
++        self.submit(self.frame(self.seam()))
++        old_next = self.saved()['next_guid']
++        self.submit(self.frame([(self.public, ((3, 0, 0, 0),), 0, 1)]))
++        self.assertNotIn('water', self.saved())
++        self.assertEqual((self.saved()['version'], self.saved()['next_guid']), (2, old_next))
++        self.assertEqual(self.borders(self.home)[3][2], 1058)
++        self.assertEqual(self.borders(self.land)[2165][2], 1058)
++        self.assertEqual((self.version(self.home), self.version(self.land)), (2, 9))
++        self.assertNotIn(self.public, self.villa.water)
++
++    def test_private_erase_rebuilds_public_edge_in_same_transaction(self):
++        self.submit(self.frame(self.seam()))
++        old = self.borders(self.public)[3][1]
++        self.submit(self.frame([(self.home, ((3, 0, 0, 0),), 0, 1)]))
++        self.assertEqual(self.version(self.public), 2)
++        self.assertEqual(self.borders(self.public)[3][2], 1057)
++        self.assertNotEqual(self.borders(self.public)[3][1], old)
++
++    def test_invalid_narrow_coordinates_and_z_roll_back_all_stores(self):
++        before = self.snapshot()
++        for cubes in (((0, 1, 0, 1),), ((47, 0, 0, 1),), ((0, 0, 1, 1),), ((3, 0, 0, 1),)*2):
++            self.submit(self.frame([(self.public, cubes, 1, 0)]), error=-1)
++            self.assertEqual(self.snapshot(), before)
++
++    def test_unmeasured_public_area_cannot_be_edited(self):
++        before = self.snapshot()
++        self.villa.surfaces.pop(self.public)
++        self.submit(error=-1)
++        self.assertEqual(self.snapshot(), before)
++
++    def test_two_private_plots_do_not_connect_over_empty_public_strip(self):
++        self.submit(self.frame([row for row in self.seam() if row[0] != self.public]))
++        self.assertEqual(self.borders(self.home)[3][2], 1058)
++        self.assertEqual(self.borders(self.land)[2165][2], 1058)
++
++    def test_second_style_unlock_applies_to_public_and_preserves_separate_styles(self):
++        packet = self.frame([(self.public, ((3, 0, 0, 2),), 1, 0)])
++        before = self.snapshot()
++        self.submit(packet, error=-1)
++        self.assertEqual(self.snapshot(), before)
++        draft = deepcopy(self.store.state);draft.furniture[1063] = 0;self.store._commit(draft)
++        self.submit(packet)
++        self.assertEqual(self.borders(self.public)[3][2], 1067)
++
++    def test_public_observers_receive_updates_once_and_queue_capacity_is_cumulative(self):
++        _, observer, travel = self.partner()
++        before = self.snapshot()
++        with patch('native_raid_team.MAX_OUTBOX', 5):
++            self.submit(self.frame(self.seam()), error=-1)
++        self.assertEqual(self.snapshot(), before)
++        self.assertEqual(observer.edits, [])
++        packet = self.frame(self.seam())
++        replies, _ = self.submit(packet)
++        expected = replies[1:]
++        received = observer.poll(travel)
++        self.assertEqual(received[:6], expected)
++        self.assertEqual(observer.poll(travel), [])
++        self.submit(packet)
++        self.assertEqual(observer.edits, [])
++
++    def test_world_journal_failure_before_commit_rolls_back_role_versions_and_ids(self):
++        before = self.snapshot()
++        replace_bytes = saves._replace_purchase_bytes
++        def fail(path, data):
++            if path.name == saves._FAMILY_JOURNAL:
++                raise OSError('isolated public-water precommit')
++            return replace_bytes(path, data)
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=fail):
++            self.submit(self.frame(self.seam()), error=-1)
++        self.assertEqual(self.snapshot(), before)
++        self.assertFalse((self.store.path.parent/saves._FAMILY_JOURNAL).exists())
++
++    def test_durable_world_failure_recovers_mixed_world_and_two_role_saves_once(self):
++        packet = self.frame(self.seam())
++        replace_bytes = saves._replace_purchase_bytes
++        def fail(path, data):
++            if path.name == auction.WORLD_FILE:
++                raise OSError('isolated public-water durable world failure')
++            return replace_bytes(path, data)
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=fail):
++            packets, _ = self.submit(packet)
++        self.assertTrue((self.store.path.parent/saves._FAMILY_JOURNAL).exists())
++        self.assertEqual(self.saved()['version'], 1)
++        self.assertFalse((self.store.path.parent/saves._FAMILY_JOURNAL).exists())
++        self.assertEqual((self.version(self.home), self.version(self.land)), (1, 8))
++        before = self.snapshot()
++        self.assertEqual(self.submit(packet)[0], [packets[0]])
++        self.assertEqual(self.snapshot(), before)
++
++    def test_concurrent_public_edits_have_one_winner_across_two_actors(self):
++        partner, _, _ = self.partner()
++        first, second = self.frame(), self.frame([(self.public, ((5, 0, 0, 1),), 1, 0)], housing=partner)
++        with ThreadPoolExecutor(max_workers=2) as pool:
++            futures = [pool.submit(HousingFurniture.handle_request, h, wire.REQUEST, p)
++                       for h, p in ((self.housing, first), (partner, second))]
++            packets = [f.result(timeout=10) for f in futures]
++        self.assertEqual(sorted(wire.decode_reply(p[0][12:])[0] for p in packets), [-1, 0])
++        self.assertEqual(self.saved()['version'], 1)
++        self.assertEqual(self.saved()['next_guid'], 2)
++
++    def test_implicit_private_version_limit_rejects_entire_public_edit(self):
++        self.submit(self.frame([row for row in self.seam() if row[0] != self.public]))
++        draft = deepcopy(self.owner.state);draft.villa_furniture['version'] = 2**31-1;self.owner._commit(draft)
++        before = self.snapshot()
++        self.submit(error=-1)
++        self.assertEqual(self.snapshot(), before)
++
++    def test_revocation_hides_public_and_rejoin_restores_same_holders_data(self):
++        self.submit()
++        saved = deepcopy(self.saved())
++        self.union(False)
++        clear = self.villa.poll(self.travel)
++        self.assertTrue(any(int.from_bytes(p[4:8], 'big') == 0x7304 for p in clear))
++        self.assertNotIn(self.public, scene.area_access(self.store))
++        self.submit(error=-1)
++        self.assertEqual(self.saved(), saved)
++        self.union(True)
++        self.assertEqual(self.villa.poll(self.travel), [])
++        packets = self.villa.poll(self.travel)
++        public = [p for p in packets if int.from_bytes(p[4:8], 'big') == 0x71B6
++                  and struct.unpack_from('>Q', p, 12)[0] == self.public]
++        self.assertEqual(len(public), 1)
++        self.assertEqual(self.saved(), saved)
++
++    def test_revocation_rebuilds_own_private_border_and_rejoin_reconnects_it(self):
++        self.submit(self.frame(self.seam()))
++        saved = deepcopy(self.saved())
++        draft = deepcopy(self.store.state);draft.travel['instance']['id'] = self.home;self.store._commit(draft)
++        self.villa.loaded(None);self.assertEqual(self.villa.poll(self.travel), []);self.assertTrue(self.villa.poll(self.travel))
++        self.union(False);self.villa.poll(self.travel)
++        self.assertEqual(self.villa.poll(self.travel), []);self.assertTrue(self.villa.poll(self.travel))
++        self.assertEqual(self.borders(self.home)[3][2], 1058)
++        self.assertEqual(self.saved(), saved)
++        self.union(True);self.villa.poll(self.travel)
++        self.assertEqual(self.villa.poll(self.travel), []);self.assertTrue(self.villa.poll(self.travel))
++        self.assertEqual(self.borders(self.home)[3][2], 1057)
++
++    def test_changing_holder_does_not_restore_previous_holders_water_or_replay(self):
++        self.submit()
++        world = self.world();holders = shared.eligible(world, self.store.actor)[self.public]
++        other = deepcopy(holders);other[1][1] += 100
++        layout = shared.layout(world, self.public, other)
++        self.assertNotIn('water', layout)
++        self.assertEqual(layout['receipts'], {})
++        self.assertEqual((layout['version'], layout['next_guid']), (2, 2))
++        self.assertEqual(shared.layout(world, self.public, holders), self.saved())
++
++    def test_changed_public_holder_rejects_old_loaded_scope_and_stale_generation(self):
++        from role_appearance_store import store_path
++        self.submit();old_saved = deepcopy(self.saved())
++        actor = self.owner.actor+1
++        buyer = saves.PurchaseStore(store_path(self.store.path.parent, actor), actor, {}, wall_clock=self.store.wall_clock)
++        buyer._commit(deepcopy(buyer.state))
++        world = self.world();world['lots'][str(self.land)][0] = actor
++        world['formal_unions'] = [dict(members=[self.store.actor, actor], created=self.base.base.now)]
++        saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE, auction.encode_world(world))
++        before = self.snapshot()
++        stale = self.frame([(self.public, ((4, 0, 0, 1),), 1, 1)])
++        self.submit(stale, error=-1)
++        self.assertEqual(self.snapshot(), before)
++        self.assertEqual(self.saved(), old_saved)
++        self.villa.poll(self.travel);self.assertEqual(self.villa.poll(self.travel), [])
++        packets = self.villa.poll(self.travel)
++        public, = [p for p in packets if int.from_bytes(p[4:8], 'big') == 0x71B6
++                   and struct.unpack_from('>Q', p, 12)[0] == self.public]
++        self.assertEqual(struct.unpack_from('>i', public, 28)[0], 2)
++        self.assertFalse(any(public[48:325]))
++        self.submit(stale, error=-1)
++        self.submit(self.frame([(self.public, ((4, 0, 0, 1),), 1, 2)]))
++        self.assertEqual(self.saved()['version'], 3)
++        self.assertEqual(self.saved()['water']['cells'], [[4, 0, 1]])
++        self.assertNotEqual(self.saved()['holders'], old_saved['holders'])
++        self.assertGreater(self.saved()['water']['borders'][0][1], old_saved['water']['borders'][0][1])
++
++    def test_world_validation_rejects_bad_shared_ownership_cells_guids_and_receipts(self):
++        self.submit();original = self.world();before = self.snapshot()
++        for mutate in (lambda r:r['holders'][0].__setitem__(0, self.land),
++                       lambda r:r.__setitem__('version', 0),
++                       lambda r:r['water']['cells'][0].__setitem__(1, 1),
++                       lambda r:r['water']['borders'][0].__setitem__(1, self.base.base.entity.rid),
++                       lambda r:r.__setitem__('next_guid', 1),
++                       lambda r:r.__setitem__('receipts', {'a'*64:'00'})):
++            world = deepcopy(original);mutate(world['shared_water'][str(self.public)])
++            with self.assertRaises(saves.PurchaseError):auction.encode_world(world)
++        self.assertEqual(self.snapshot(), before)
++
++    def test_neighbor_coordinates_match_all_retained_original_native_probes(self):
++        contract = json.loads(Path(__file__).with_name('villa_public_neighbors_contract_20261201.json').read_bytes())
++        for probe in contract['native_neighbor_probes']:
++            source = 0x7300000000000000 | probe['source_slot']
++            target = 0x7300000000000000 | probe['target_slot']
++            direction = probe['direction'];dx, dy = {1:(1,0),2:(1,1),4:(0,1),8:(-1,1),16:(-1,0),32:(-1,-1),64:(0,-1),128:(1,-1)}[direction]
++            x, y = probe['point'];nx, ny = probe['remapped']
++            areas = {source:{}, target:{(nx, ny):2}}
++            self.assertEqual(water.neighbor_style(source, x+dx, y+dy, areas), 2, probe)
++            self.assertIsNone(water.neighbor_style(source, x+dx, y+dy, {source:{}}))
++
++    def test_all_original_public_relations_require_every_private_holder_in_same_formal_group(self):
++        for slot, required in catalog.shared_private_slots().items():
++            world = self.world();world['lots'] = {};members = []
++            for i, private in enumerate(required):
++                actor = self.store.actor+i;members.append(actor)
++                world['lots'][str(0x7300000000000000 | private)] = [actor, 1, 1, 2, True]
++            world['formal_unions'] = [dict(members=members, created=1)]
++            self.assertIn(0x7300000000000000 | slot, shared.eligible(world, members[0]))
++            world['formal_unions'] = []
++            self.assertEqual(shared.eligible(world, members[0]), {})
++
++
++if __name__ == '__main__':
++    unittest.main()
+--- /dev/null
++++ static/mall/reproduce_villa_public_water_20261202.py
+@@ -0,0 +1,52 @@
++"""同一公摊水体请求对照旧私地处理器与当前世界/角色共同事务。"""
++from hashlib import sha256
++import importlib.util
++import json
++from pathlib import Path
++import sys
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
++import housing_villa_dig as current
++from static.mall.test_housing_villa_public_water import VillaPublicWaterTests
++import housing_villa_dig_protocol as wire
++
++
++def observe(handler):
++    f = VillaPublicWaterTests();f.setUp();root = f.store.path.parent
++    try:
++        packet = f.frame();before = f.snapshot()
++        packets = handler(f.housing, packet)
++        error, rows = wire.decode_reply(packets[0][12:])
++        saved = f.world().get('shared_water', {}).get(str(f.public))
++        result = dict(request_sha256=sha256(packet).hexdigest(), error=error,
++            mids=[hex(int.from_bytes(p[4:8], 'big')) for p in packets],
++            reply_versions=[[r.land, r.version] for r in rows], world_saved=saved is not None,
++            cells=None if saved is None else saved['water']['cells'],
++            both_role_saves_unchanged=before[:2] == f.snapshot()[:2],
++            world_changed=before[2] != f.snapshot()[2])
++    finally:
++        f.doCleanups()
++    result['temporary_directory_removed'] = not root.exists()
++    return result
++
++
++if __name__ == '__main__':
++    backup = Path(__file__).resolve().parents[2]/'backups/villa_public_water_20261202/housing_villa_dig.py'
++    spec = importlib.util.spec_from_file_location('villa_public_water_before', backup)
++    old = importlib.util.module_from_spec(spec);spec.loader.exec_module(old)
++    before, after = observe(old.handle), observe(current.handle)
++    if (before['error'], before['world_saved'], before['world_changed']) != (-1, False, False):
++        raise ValueError(('unexpected old public-water behavior', before))
++    if (after['error'], after['world_saved'], after['world_changed'], after['cells']) != (0, True, True, [[3, 0, 1]]):
++        raise ValueError(('unexpected current public-water behavior', after))
++    if before['request_sha256'] != after['request_sha256']:
++        raise ValueError('before/current requests differ')
++    if any(not r['temporary_directory_removed'] or not r['both_role_saves_unchanged'] for r in (before, after)):
++        raise ValueError('temporary-only public-water isolation failed')
++    report = dict(schema='villa-public-water-reproduction-v1', as_of='2026-12-02', before=before, current=after,
++        scope='same original-format request in isolated stores; current scene fixture used for both handlers, not a historical UI reproduction',
++        backup=str(backup), backup_sha256=sha256(backup.read_bytes()).hexdigest(),
++        producer=dict(path=str(Path(__file__).resolve()), sha256=sha256(Path(__file__).read_bytes()).hexdigest()))
++    output = Path(__file__).with_name('villa_public_water_reproduction_20261202.json')
++    output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+chr(10), encoding='utf8')
++    print(json.dumps(dict(output=str(output), before=before, current=after), ensure_ascii=False))

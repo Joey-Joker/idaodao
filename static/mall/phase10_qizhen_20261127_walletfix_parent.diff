@@ -1,0 +1,123 @@
+--- phase10_qizhen_20261127_walletfix_native_fitting_lottery.before.py
++++ native_fitting_lottery.py
+@@ -383,7 +383,9 @@
+             with transaction_lock(store):
+                 try:
+                     store.assert_current_save()
+-                    return [*self.mall.snapshot_packets(),previous,*self.shop.condition_updates(),self.initial()]
++                    packets=self.mall.snapshot_packets()
++                    if mid==REWARD_REQ:packets.extend((self.mall.account(),self.mall.money()))
++                    return [*packets,previous,*self.shop.condition_updates(),self.initial()]
+                 except (PurchaseError,OSError)as error:
+                     self.emit('fitting_lottery_rejected',actor=self.mall.actor,request=request,reason=str(error))
+                     return [build_draw(*request,error=ERROR)if mid==DRAW_REQ else build_reward(request[0],0,error=ERROR)]
+--- phase10_qizhen_20261127_walletfix_test.before.py
++++ static/mall/phase10_qizhen_20261127_test.py
+@@ -35,6 +35,13 @@
+         self.assertEqual([int.from_bytes(p[4:8], 'big') for p in replies], [REWARD_RSP])
+         self.assertEqual(struct.unpack_from('>iii', replies[0], 12), (ERROR, 15, 0))
+ 
++    def replay_packets(self):
++        flow = self.flow
++        service = flow.session.fitting_lottery
++        receipt = next(p for p in self.original if int.from_bytes(p[4:8], 'big') == REWARD_RSP)
++        return [*flow.mall.snapshot_packets(), flow.mall.account(), flow.mall.money(), receipt,
++                *service.shop.condition_updates(), service.initial()]
++
+     def test_external_commit_rejects_cached_success_and_cold_login_retains_actual_state(self):
+         flow = self.flow
+         external = persistence.PurchaseStore(flow.store.path, flow.store.actor, flow.store.policies)
+@@ -70,7 +77,7 @@
+         self.assertEqual(flow.unchanged(), before)
+         with patch.object(flow.session.fitting_lottery, 'claim', wraps=flow.session.fitting_lottery.claim) as claim, \
+                 patch.object(flow.store, '_commit', wraps=flow.store._commit) as commit:
+-            self.assertEqual(flow.session.handle_request(REWARD_REQ, self.raw), self.original)
++            self.assertEqual(flow.session.handle_request(REWARD_REQ, self.raw), self.replay_packets())
+         self.assertEqual((claim.call_count, commit.call_count), (0, 0))
+         self.assertEqual(flow.unchanged(), before)
+ 
+@@ -101,13 +108,15 @@
+         with patch('native_fitting_lottery.transaction_lock', side_effect=observed_lock), \
+                 patch.object(flow.store, 'assert_current_save', side_effect=observed('check', flow.store.assert_current_save)), \
+                 patch.object(flow.mall, 'snapshot_packets', side_effect=observed('bag', flow.mall.snapshot_packets)), \
++                patch.object(flow.mall, 'account', side_effect=observed('account', flow.mall.account)), \
++                patch.object(flow.mall, 'money', side_effect=observed('money', flow.mall.money)), \
+                 patch.object(service.shop, 'condition_updates', side_effect=observed('conditions', service.shop.condition_updates)), \
+                 patch.object(service, 'initial', side_effect=observed('info', service.initial)), \
+                 patch.object(service, 'claim', wraps=service.claim) as claim, \
+                 patch.object(flow.store, '_commit', wraps=flow.store._commit) as commit:
+             replies = flow.session.handle_request(REWARD_REQ, self.raw)
+-        self.assertEqual(replies, self.original)
+-        self.assertEqual(events, ['check', 'bag', 'conditions', 'info', 'released'])
++        self.assertEqual(replies, self.replay_packets())
++        self.assertEqual(events, ['check', 'bag', 'account', 'money', 'conditions', 'info', 'released'])
+         self.assertEqual((claim.call_count, commit.call_count), (0, 0))
+         self.assertEqual(flow.unchanged(), before)
+         OBSERVATIONS['current_replay'] = dict(events=events, claim_calls=0, commit_calls=0)
+@@ -116,6 +125,8 @@
+         flow = self.flow
+         draft = deepcopy(flow.store.state)
+         draft.wallets['points'] -= 5
++        draft.wallets['bound_points'] += 7
++        draft.wallets['bound_silver'] += 11
+         with persistence.purchase_save_guard, role_io(flow.store.path, 'write', fail=True) as writes:
+             with self.assertRaises(persistence.FamilySavePending):
+                 persistence.commit_family_saves(flow.case.root, [(flow.store, draft)])
+@@ -144,9 +155,22 @@
+         self.assertEqual(flow.store.path.read_bytes(), expected_bytes)
+         self.assertEqual(flow.store.state.wallets, draft.wallets)
+         self.assertEqual((claim.call_count, commit.call_count), (0, 0))
+-        self.assertEqual(replies, [*flow.mall.snapshot_packets(),
+-            next(p for p in self.original if int.from_bytes(p[4:8], 'big') == REWARD_RSP),
+-            *service.shop.condition_updates(), service.initial()])
++        accounts = [p for p in replies if int.from_bytes(p[4:8], 'big') == 0x3a68]
++        monies = [p for p in replies if int.from_bytes(p[4:8], 'big') == 0x6cd]
++        OBSERVATIONS['pending_recovery_wallet_packets'] = dict(
++            opcodes=[hex(int.from_bytes(p[4:8], 'big')) for p in replies],
++            account_count=len(accounts), money_count=len(monies), expected_wallets=draft.wallets)
++        self.assertEqual(len(accounts), 1, '成功重放必须同步journal恢复后的点券余额')
++        self.assertEqual(len(monies), 1, '成功重放必须同步journal恢复后的其他货币')
++        account_error, points, consume = struct.unpack_from('>iIQ', accounts[0], 12)
++        self.assertEqual((account_error, points, consume), (0, draft.wallets['points'], flow.mall.consume()))
++        self.assertEqual(struct.unpack_from('>Q', monies[0], 12)[0], flow.mall.actor)
++        bound_silver, bound_points = struct.unpack_from('>QQ', monies[0], 28)
++        self.assertEqual((bound_silver, bound_points),
++                         (draft.wallets['bound_silver'], draft.wallets['bound_points']))
++        OBSERVATIONS['pending_recovery_wallet_packets'].update(
++            parsed_points=points, parsed_bound_silver=bound_silver, parsed_bound_points=bound_points)
++        self.assertEqual(replies, self.replay_packets())
+         self.assertEqual([flow.amount(t) for t in milestone.GIFTS], [1, 1, 0, 0, 0, 0])
+         flow.cold()
+         self.assertEqual(flow.store.state.wallets, draft.wallets)
+--- phase10_qizhen_20261127_walletfix_milestone_test.before.py
++++ static/test_qizhen_milestone_consumer_20261126.py
+@@ -113,6 +113,11 @@
+                 dict(self.mall.items.bag.items),
+                 (self.case.root / 'offline_roles.json').read_bytes())
+ 
++    def assert_replay(self, replies, original):
++        self.assertEqual([p for p in replies if roles.op(p) in (0x3a68, 0x6cd)],
++                         [self.mall.account(), self.mall.money()])
++        self.assertEqual([p for p in replies if roles.op(p) not in (0x3a68, 0x6cd)], original)
++
+     def cold(self):
+         self.session.close()
+         self.session = self.case.fresh()
+@@ -131,7 +136,7 @@
+         self.assertEqual([self.amount(template) for template in GIFTS], [1] * 6)
+         self.assertEqual([item.flags for item in self.store.state.items if item.template_id in GIFTS], [0] * 6)
+         saved = self.unchanged()
+-        self.assertEqual(self.call()[0], replies)
++        self.assert_replay(self.call()[0], replies)
+         self.assertEqual(self.unchanged(), saved)
+         now = [100.]
+         self.session.gifts.clock = lambda: now[0]
+@@ -187,7 +192,7 @@
+         replies, result = self.call(82)
+         self.assertEqual(result, (0, 15, 400))
+         saved = self.unchanged()
+-        self.assertEqual(self.call(82)[0], replies)
++        self.assert_replay(self.call(82)[0], replies)
+         self.assertEqual(self.unchanged(), saved)
+         second_nonce = self.session.fitting_lottery.nonce
+         self.cold()

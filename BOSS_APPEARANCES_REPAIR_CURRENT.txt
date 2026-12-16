@@ -1,0 +1,116 @@
+Boss登场修复状态（2026-11-01）
+
+范围：全部65图/235战斗条目；81原镜头、154明确离线聚焦镜头；33首领含44原出生表现步骤。
+原始HP/攻防、PVE/PVP装备、快捷栏、职业资源规则不修改。
+原镜头必须精确Designer target→本次NPC RID绑定，且prepared后才发原138D；真实started才排出生动作。
+NPC58D本身会注册镜头目标，未直接改写原生目标表。
+Born父技能行为0不直接发，按独立helper的有界子表现；不运行原serverLogic、Buff或伤害。
+原Born延迟（含10.3秒）保留，内部Animation时序保留；子选择/排序/等待明确离线重建。
+没有证实专用登场模型动画的首领使用离线镜头，不将其称原版完整剪辑。
+具体235项清单：BOSS_APPEARANCES_OFFLINE_RULES_CURRENT.txt。
+
+核心：native_dungeon_intros.py/native_dungeon_intro_bridge.py；纯计划native_dungeon_presentations.py；
+原生帧桥static/dungeons/intro/boss_intro_camera_bridge.js；生命周期/原协议/出生表现独立helper。
+准备/开始握手、角色/场景/副本/目标/回报校验，心跳每0.4秒，原生3秒失联清理、15秒镜头watchdog。
+原ESC跳过和原13A1(-1)收尾，切图之前清理；取消后续child，不伪造技能中断或新剧情逻辑号。
+播放阶段仅门控本Boss的AI/受伤，不修改玩家或NPC数值；结束后0.6秒缓冲恢复。
+
+回归：19目录1180测试全部通过；另最后启用intro的真实Coordinator3项重跑通过（与主回归统计分开）。
+235项真实临时Store+Runtime+IntroBridge：81original/154fallback/44Born，presentation额外commit0、HP变化0。
+角色切换/重复D47/失败/无回报/死亡/退出/转图/ESC清理均有隔离测试，NativeJS20 fake-frame测试过。
+测试是静态/隔离自动验证，不能写成235Boss已人工观看。
+
+部署：41cd1456a3b94c9d80ce3770feb8dea6已正常退出、回放/防火墙已恢复、cleanup_errors=[]。
+备份deployment_backups/boss_appearances_20261101_032028_8fe4b8d3（含PVP验证后的schema13存档）。
+生产offline_dungeon_rules.json.boss_appearances已启用offline-born-and-scoped-camera-v1。
+普通入口新a45b9cc1a19c4abcb881eeae4737bc1d / game95552，native桥ready，15秒watchdog已加载。
+用户已选择yuan1并回复已进入；导航只读验证active/level130/江南10011正常。
+随后通过正常本机导航API实际进入10298单人血衣楼，D47与原场景逻辑完成，原生服务器无错误。
+
+首轮a45实际失败：用户回复“未触发”。展梦魂原HP30000正常出生；native回报failed(original signature lookup)，
+life因owner消息路由漏接回报而在2秒timeout，未进入实际播放，不能写成人工成功。
+原因：ExitUI自己的331ACE0拦截改变原字节；新增同script lexical authority原入口证明，只此lookup例外，
+其余6原生签名仍原字节。新11+旧20+ExitUI2+ABI3测试通过。owner回调已接类型化intro回报，4条信封链路测试通过。
+后续严格Bridge25与RuntimeIntro5测试通过；尚未prepared/started的租约不发送全局camera stop。
+角色已正常退出返回江南；与世界小怪任务合并重启，唯一执行者为装备/小怪任务。
+新901d5889866e4e82bcf4c179baa03193 / game68496 / owner96824已running，待小怪任务先完成同场景人工验证。
+下一步仍需原镜头、玉蝴蝶75130子表现及一种fallback实机，不得把静态/隔离测试改写成人工观看成功。
+资源采集均只读RPM，无Frida observer运行；当前可保留游戏供人工确认。
+
+后续实机结果与当前自动测试准备：
+901d场次的展梦魂原镜头已实际prepared→138D(645131)→started→completed，用户两次回复“出现了”。
+该场次没有后续私图技能请求，展梦魂HP仍30000，不能据此声称玉蝴蝶已生成或跳跃已经验证。
+901d后由装备/世界任务完成合并启动；当前实际778cdc6bf01b43cfa4217aefc8a45a63，game53152/owner27420。
+用户明确要求由助手击败展梦魂并测试后续，无需手动战斗。本次已通过严格本机导航进入10298，
+角色还在238049,128385入口，0/3、首领未生成。尚未执行本次调试击败或发出53D预览定位。
+
+新增一次性debug defeat：native_dungeon_debug.py，同一Store事务提交原死亡/离线奖励和不可淘汰回执，
+调试结果明确normal_combat_validation=False；不改原最大血量/攻防，不据此证明正常战斗伤害。
+可选preview_next在成功击败后采样下一位原Boss点的原生地形，用原53D请求定位；失败保留已击败结果。
+新增独立current preview：native_dungeon_preview.py/native_dungeon_preview_position.py，允许首Boss尚未生成时，
+使用精确actor/instance/map/scene/boss一次性授权，定位到当前原出生点。无任意坐标/代码/包输入。
+53D会执行原OnAlive和状态重置，不是纯坐标包；Store气血/资源保持，成功必须另查新native物理位置。
+Portal/CLI新增严格preview action，无网页按钮；Runtime/career_session callback已接，待下一次合并启动生效。
+26项debug tests与26项portal/launcher tests通过；原启用intro实际Coordinator3项在修正过期timeout期待后通过。
+原235条目RuntimeIntro5项仍通过。新定位与玉蝴蝶/冶儿出场目前仍待实机，不可标成已观看通过。
+
+自动实机脚本run_blood_cloth_intro_preview.py已就绪，9项纯测试通过，必须显式--execute。
+固定yuan1/10298，首Boss preview→等原镜头完整结束及新物理XYZ→debug defeat1并定位玉蝴蝶→
+确认75130两个原child与镜头结束→debug defeat2并定位冶儿→镜头完成→默认正常退出返回原图。
+每阶段40秒，总150秒；失败停止后续击杀；报告明确模型render与正常伤害未由此验证。
+本次778已正常退出到江南，再将唯一重启权交给背包任务；31c7合并启动后登录请求触发
+ValueError('original shop limit request1B')，连接中断后会话complete/cleanup_errors=[]。
+该场尚未执行自动脚本、写一次性授权或发53D。商城/背包任务正补兼容，保持其唯一重启权。
+root备份deployment_backups/boss_auto_preview_20261101_104211_6cc6471e；
+合并备份deployment_backups/item_use_and_bags_20261101_131755_090d0fc4。
+
+最新：37DE真实5B查询兼容已由身份任务修复并通过实包测试。用户在身份任务明确授权三方同步/统一重启，
+商城/背包最终将唯一启动权交身份任务；其已普通入口启动e576b421ca37464988869c88286d5a57，
+owner105740/game110148，game created134379862471313755，running。只读画面为角色列表，尚未进入。
+由身份任务唯一请求选择yuan1进入；先短采原曲谱/NPC/CityMap，再明确回江南释放root运行自动三Boss。
+root未运行live脚本，未创建真实debug/preview授权，未发53D，未击败本轮展梦魂；不要提前声称实测完成。
+角色进入/身份任务交接后恢复run_blood_cloth_intro_preview.py --execute及真实画面核验；完成回江南交背包验收。
+
+后续：e576首轮自动enter10298在40秒未等到D47安全停止，60秒Travel回滚，无击杀/53D。
+同3FD与901d成功包逐字节比较仅instance u64不同；原spectate active实际RPM=0，socket两过滤器空、
+3FD/1343原回调注册正常。旧hook停止采样是deactivate(None)静默撤scope，不能据此认定Frida.post失败。
+发一次本机1343诊断系统提示后未见UI显示，原因未定；未盲改网络flag或调用未证原恢复函数。
+e576随后因1105013 jump带selectedTarget的变体触发未捕获ValueError而断开并complete。
+已最小修复native_gameplay该处只捕获validate_jump的ValueError、记录并return[]；旧jump未改，5回归通过。
+
+新ff0d18d02ac54363905d850f322985f3/game102448启动，背包实际安装32→50保留；自选批量未到账由Bag任务另修。
+两次只读native queue采样：Main skip_pump=0、正常thread和tick、队列空，证据static/travel/ff0d...socket_receive_runtime.json。
+ff0本轮Portal进入10298和D47实际成功，preview首Boss原点距入口242m，原生地形返回okFalse，
+所以未发53D/未消费授权/未击杀；报告blood_cloth_intro_preview_20261101_150207.json。
+随后已正常退出江南10011，active=true/loading=false/no instance；身份任务完成短RPM后持有唯一下一次启动权。
+
+定位helper已修成可信分段：从最新nativeXY朝原Boss点最多80m，中间点余距至少50m，避免中途触发35m出场；
+原点≤120m才首试。所有缩短步长取高共享2.5秒截止，未获可靠高度不发包，不改原Boss位置/属性。
+root已实跑31项debug/preview+5项jump全部通过。CLI分段循环独立收尾，必须实际新native位置确认后才继续fresh授权。
+可选native_dungeon_transport_probe模块4测试通过，但dungeon_transport_probe.flag未创建，生产不装新观察钩。
+下一次与Bag批量修复统一加载：先Bag8箱QA，再Root自动三Boss，仍不能宣称玉蝴蝶/冶儿已实测。
+
+2026-11-01 16时后实机更新：c75548029c114aa5947ede6d9b41fa11首轮自动预览已完成展梦魂原镜头及单次debug击败，离线原奖池奖励已保存；不代表正常战斗测试。向玉蝴蝶途中原地形高度5690对应native实际水面7065.10009765625，旧脚本严格高度拒绝并正常退回江南。报告static/dungeons/blood_cloth_intro_preview_20261101_155021.json，SHA256 4ea97f1e5f569401c28a7656d870f7e3f42b156b72b7df45fc1224ee8d60cd1f。
+CLI已加入仅10298第2/3阶段中途落点的实测水面投影识别：同scope、请求后3份新native样本、时跨度>=.4s、严格水平/水面/稳定性阈值；最终Boss点仍严格原地面高度。24纯测试含实际报告回放通过，尚待真实水面跨越。
+c755第二轮首镜头完成后发生保存PermissionError并断开，会话complete。实际Windows持有普通rb读句柄可复现os.replace WinError5。legacy.atomic_replace已供两种Store writer共用，仅Windows占用错误有限6次/总.30s；实际释放锁成功、永久锁旧state/file一致、同回执不重复奖等6项通过，server12/Purchase35/CLI24 root复跑通过。尝试FILE_SHARE_DELETE读取在实际替换测试仍失败，故相关实验代码与测试已撤回，不据此宣称修复。
+已写handoff ready=true，唯一普通入口启动由身份任务01a18a19执行；保留VERSION17、50格、8见合及奖励。玉蝴蝶/冶儿的本轮实机原镜头及75130双步骤仍未验证，不得提前声称成功。
+
+2026-11-01 17:52实机：859ce547998b4730a524f71153c81794/game111240。自动报告175257.json status=complete/46.56s/returned_to_origin=true，18个新native落点含2个实测水面投影；展梦魂/玉蝴蝶debug defeat提交，三个原镜头prepared→started→stopped及server completed，75130两child均到。未再次文件占用断开。
+视觉复核不能标为通过：玉蝴蝶camera黑暗、冶儿camera地墙/空屋；--stay第二次175825.json同样流程完成，镜头后SKY已实际见冶儿正常站主角旁。仅证明模型可显示，不证明原出场正确入镜。
+原camera函数645198/650471无绝对XYZ；原58D wireZ×2投影与地面相符，故不改NPC Z。新静态camera取景审计证明原274E200以targetXY-playerXY计算水平距离；175257原镜头前player与预期NPC原点XY完全重合。推论重合导致视角退化，NPC实际同期XYZ未采到，原因尚须下轮实测。
+共同纯geometry已将仅debug预览最终落点沿原玩家→Boss线保留20m(19..21m验收)，原NPC资源点不变，Z仍精确原生terrain；中间≤80m/余≥50m、2.5秒期限、fresh scope等原约束未放宽。CLI用共享final判定，严格新native目标XYZ，禁止越过首领或离线方向；旧first-completed实例拒作新20米验证。geometry5/position11/current6/defeat14/CLI24均过，静态hash审计3过。
+新增pureRPM read_dungeon_npc_render_state.py+5纯测试，本轮实际调用在OpenProcess前因实例已被真实C2S17121901击败第三首领、phase=complete而安全拒绝，未放宽alive条件，也未读进程。该次正常技能击败不计入自动debug结论。
+已正常leave到江南10011/active/noinstance，再写handoff ready=true，将唯一普通入口重启权交身份任务，准备验证20m下真实画面。保护50格/8见合/全部奖励；当前不能声称玉蝴蝶跳跃render或全部235出场已通过。
+
+2026-11-01 飞雀及血衣楼近身镜头最终合并待实机：用户新增“飞雀对话本Boss无伤害，查类似并修复”。已实证原入口17104001/视觉17104101/17104201均零LifeDamage，原落地17104301毒伤type6/flat12/factor.648/param3.24/range600，旧代码零伤DEFAULT提前cast.hit吞flow且缺落地派发；9c88实际两个entry日志确实没有17104301/hit。
+Runtime已修：真实accepted视觉后以原FallDown0.603999972秒显式离线派发落地，原owned171041 marker窗口、fresh同层3D<=600cm才用原child公式结算；MP/CD/50%蜃气仅entry一次；零伤DEFAULT不抢后续hit、已接受script_casts权限保留。取消/切图/Boss替换/死亡/重复/存盘失败约束齐全。120项回归过；14职业217引用审计66已证委派伤害root中65可解析，丐帮13400001>8变体仍需exact已接受child不自动全打；18未知Logic不凭名造伤害。差异static/combat/FEIQUE_DUNGEON_DAMAGE_FIX.txt与PLAYER_DELEGATED_DAMAGE_AUDIT.txt。
+为满足无需手动战斗，新增native_dungeon_debug_cast.py仅fixed飞雀，one-use schema one-use-local-dungeon-feique-cast，授权文件dungeon_feique_cast_authorizations.json；精确actor/map/instance/scene/Boss/grant/expiry<=600，Durable预约回执后经原Coordinator.handle_request(0x172,captured57B)普通Skills流程，不直接改HP/资源/坐标，正常资源/CD拒绝也消耗单次授权。Portal cast_callback/cast严格四字段、owner队列；career_session仅新一行callback。59相关测试过，RootCareer6/Runtime33/cast13实跑过。
+5m脚本9c88报告183238及185759均complete；原镜头仍看树/地，未伪称模型入镜。PureRPM watch 9c88...npc_camera_boss2_watch.json成功12341B/35activeframes+off：原Near4200、distance120、eye移到NPC身后，forward推断dot由+800变-3365。NPC XYZ及targetcache正确，故不改原NPC Z/身份。
+仅血衣楼3Boss新增可选mode adapted，保留原DOF/Target参数、75130两步与5.8s，省NearOn，不执行原138D/Lua，不宣称原body播片。JS固定3原参数allowlist、scope/heartbeat/watchdog/ESC/cleanup不放宽，原camera near490须0只读前置。Python plan默认original，rules boss_appearances.close_spawn_camera已显式设置original_target_without_near_v1。110相关检查通过。文档static/dungeons/intro/BLOOD_CLOTH_CLOSE_SPAWN_CAMERA.txt。
+CLI新增--feique，33纯测试通过：3rdintro+.75sec后只cast一次；需samegrant/flow的scheduled17104301+真实hit+Portal与savedHP下降+新native sample才verified。5秒没成保留诊断、不重试；第三Boss真击杀也能严格3dead/complete正常退出。adapted证明须真实reason，不再冒称original。RootCLI33复跑通过。
+所有Root源已冻结、handoff ready=true，唯一普通重启由身份任务执行；其后Root自动--execute --feique，正常返回后释放身份商店QA。当前9c88已江南10011/noinstance，50格/8见合/既有PVE装备奖励保留；无待审批/reader/CLI运行。飞雀与adapted尚未真正部署按键/正常物理反馈验证，不能提前称live通过。
+
+2026-11-01 19:24实际验收成功：身份唯一启动33d63855db1245b69bf77c5eac85adc9/game84688/created134380055273433794，备份191827_5114d37b/1447files。自动--execute --feique报告blood_cloth_intro_preview_20261101_192455.json，statuscomplete/47.2355s/returned_to_origin=true，feique_cast.status=hit_verified/attempts1。samegrant3f14b9efe1da4627a1e6eb5a6c4fd8ca flow65535的normalSkills接受，17104301落地damage8962，冶儿33333→24371，Portal/savedHP/newnative一致；原最大血量不改，debuginitiated=true/keyboardvalidation=false，不冒充物理按键测试。
+SKY通过Node只读tail当前serverlog，以真实intro_started定时get_window_state：Boss1 .7秒早帧门遮挡；Boss2 .4/1.8/3.9秒分别见玉蝴蝶持伞、起跳时离开垂直画幅、落地举剑；Boss3 .4/1.8秒见冶儿全身正常。modelrender脚本默认仍False，视觉人工观察另记，不回改原报告。adapted三段均started/stopped/servercomplete，原75130两step保留。不能据此称所有235或Boss1整段无挡，也不能称原Luabody已恢复。
+已实际Portal返回江南10011/active/loadingfalse/noinstance，Root所有CLI/RPM/Nodewatch结束，正式handoff window_owner=identity_qa，并明确同步身份可立即商蓉QA、无需再等Root。保留50格/8见合/装备及奖励。
+最新仍需处理的类似实际bug：丐帮13400001龙震百里，真实Skills→Runtime3纯测试已证normalroot返回17D unsupported_career_branch，10child全unsupported_spell，原root无behavior/Logic/PreCast，只有declared10-vector；NeedsStatus未被旧0x80采样覆盖，不能当null。之前手喂exactchild仅证明Runtime不会吞flow，不代表普通丐帮链已修。新证据static/combat/GAIBANG_13400001_CURRENT_BOUNDARY.txt。已继续让catalog静态找完整条件元数据及reader来源，禁止在身份QA期间Rootlive/RPM/输入；未猜选第一子分支。

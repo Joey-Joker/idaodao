@@ -1,0 +1,6 @@
+"""锤炼原起手、三种体型的蓄力动作和空挥。"""
+
+ROOT = 20201774
+CHILDREN = frozenset((20201787, 20201788, 20201789))
+MISS = 20201802
+ROUTES = CHILDREN | {ROOT}

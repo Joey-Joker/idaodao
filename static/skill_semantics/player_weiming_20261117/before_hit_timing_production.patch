@@ -1,0 +1,932 @@
+--- a/native_career_incoming.py
++++ b/native_career_incoming.py
+@@ -177,10 +177,10 @@
+   for source,key in(('is_elite','target_is_elite'),('super_armor','target_super_armor'),('control_immune','target_control_immune')):
+    if type(p.before.get(source))is bool:c[key]=p.before[source]
+   if self.player_source is not None:
+-   from native_player_combat_incoming import augment_player_facts,ATTACK_FACTS,validate_source
++   from native_player_combat_incoming import augment_player_facts,attack_facts,validate_source
+    snapshot=validate_source(self.player_source)
+    if self._facing is not None:c['original_native_facing_radians']=self._facing
+-   c=augment_player_facts(snapshot,c,ATTACK_FACTS,relation=self.player_source.relation)
++   c=augment_player_facts(snapshot,c,attack_facts(self.player_source.relation.root),relation=self.player_source.relation)
+   from native_career_owner_facts import augment as actual_facts
+   c=actual_facts(self.owner,self.entry,c,incoming_source=self.environment_source)
+   if self.attack_quote is not None and self.attack_quote.get('environmental')is True:
+@@ -271,11 +271,11 @@
+  def attach_player_quote(self,plan):
+   """已授权玩家的完整主击；与NPC共用未截断叶/格挡验证。"""
+   if self.player_source is None:raise ValueError('真人报价缺少原Relation来源')
+-  from native_player_combat_incoming import ROOT,ATTACK_FACTS,preflight_snapshot,Unsupported
+-  if plan.get('skill_id')!=ROOT:
+-   raise ValueError('真人首片只接受已授权和光主击')
++  from native_player_combat_incoming import attack_facts,preflight_snapshot,Unsupported
++  if plan.get('skill_id')!=self.player_source.skill:
++   raise ValueError('真人主击只接受已授权原技能子段')
+   relation=self.player_source.relation
+-  result=preflight_snapshot(relation.target_snapshot,self.entry.clock(),dict(ATTACK_FACTS,incoming_quote=plan))
++  result=preflight_snapshot(relation.target_snapshot,self.entry.clock(),dict(attack_facts(relation.root),incoming_quote=plan))
+   if result['blocked']:raise Unsupported(result['blocked'])
+   # 武曲盾的破盾反控须由原盾stage报价后检查；不会在这里猜测或取消护盾。
+   if any(r!='bianfu_wuqu_break_requires_original_shield_quote'for r in result['required_quotes']):
+--- a/native_career_manual_groups.py
++++ b/native_career_manual_groups.py
+@@ -78,6 +78,8 @@
+   receipts=o.store.state.travel['instance']['casts']if c.scope[3]else o.state['receipts']
+   if len(found)!=1:return False
+   if receipt not in receipts:
++   from native_player_combat_weiming import settled as player_settled
++   if c.root==18103001 and player_settled(o,e,found[0]):continue
+    # 镜像主击由受方扣血、源方确认后登记原阶段反馈，不能伪造本地NPC receipt。
+    from native_career_image_transfer import DONE
+    done=(e.state or{}).get('status',{}).get(DONE,())
+--- a/native_career_motion_owner.py
++++ b/native_career_motion_owner.py
+@@ -450,6 +450,13 @@
+                 and self._actual_powers()==j.before_powers and _target_static(j.target)):
+                 return self._replace_job(j,replace(j,before_store=copy.deepcopy(self.owner.store.state),
+                     store_base=copy.deepcopy(self.owner.store.state),signature=''))
++            from native_resource_tick_receipt import matches as resource_ticks_match
++            if(not moving and self.controller.state==j.before_state and self.controller.scope==j.before_scope
++                and resource_ticks_match(self.owner.store,j.before_store,self.owner.store.state,j.before_powers,self._actual_powers())
++                and _target_static(j.target)):
++                # 原恢复器成功写盘后只重取资源基线；原阶段、目标、地形票据和期限保持。
++                return self._replace_job(j,replace(j,before_store=copy.deepcopy(self.owner.store.state),
++                    store_base=copy.deepcopy(self.owner.store.state),before_powers=self._actual_powers(),signature=''))
+             store=j.before_store;state=j.before_state;powers=j.before_powers;target_before=j.target.before if j.target else None;used=[]
+             for change in self.incoming_changes:
+                 c=change.start
+--- a/native_career_release.py
++++ b/native_career_release.py
+@@ -13,7 +13,7 @@
+  'native_xueyi_*.py','native_*_missing_source.py','native_taibai_return*.py',
+  'native_zhenwu_guixuan*.py','native_gaibang_fusion.py','native_tangmen_fusion.py','native_wudu_fusion.py','native_shaolin_fusion.py','native_tianxiang_fusion.py','native_tianxiang_follow_motion.py','native_shendao_fusion.py','native_yihua_fusion.py','native_conglong_fusion.py','native_changsheng_fusion*.py')
+ EXPLICIT=('native_shenwei_fusion','native_taibai_fusion','native_zhenwu_fusion','native_zhenwu_driver_visuals','native_zhenwu_visual_resources','native_zhenwu_array_damage','native_raid_team','native_raid_team_protocol','native_buff_protocol','native_gaibang_jianghu','native_changsheng_primary_balance',
+- 'career_session','native_identity_contracts','native_identity_treasure','native_identity_assassination',
++ 'career_session','native_resource_tick_receipt','native_identity_contracts','native_identity_treasure','native_identity_assassination',
+  'native_skill_target_point','native_roll_ground','identity_ui_compat_hooks','native_wudu_parasite_owner',
+  'native_shaolin_array_owner','native_changsheng_five_source','native_changsheng_shadow_owner','native_changsheng_shadow_chain','native_yihua_dayin_owner',
+  'native_yihua_wuyun_charge','native_yihua_return_owner','native_shenwei_description_source','native_shenwei_team_source',
+--- a/native_mana_restore.py
++++ b/native_mana_restore.py
+@@ -34,7 +34,8 @@
+         if new==old:return[]
+         from native_item_effects import build_power_sync
+         packet=build_power_sync(self.store.actor,{1:new});proposed=copy.deepcopy(self.store.state);proposed.powers[1]=new
+-        try:self.store._commit(proposed)
++        from native_resource_tick_receipt import commit as commit_tick
++        try:commit_tick(self,proposed)
+         except OSError as error:
+             self.reset();self.retry=now+2
+             if now>=self.log_at:
+--- a/native_player_combat_damage.py
++++ b/native_player_combat_damage.py
+@@ -1,4 +1,4 @@
+-"""已获双方切磋授权的和光单主击报价；双方均保留真实player身份。
++"""已获双方切磋授权的普通单主击报价；双方均保留真实player身份。
+ 
+ 源owner已签发phase与付款，受方owner已投影本次pre_quote防护。
+ 这里只密封该次计算器输入，不授予技能、不修改Entry或持久化资源。
+@@ -8,7 +8,7 @@
+ import hashlib,pickle
+ from native_dungeon_damage import Combatant,POLICY,catalog_from_profile,quote_attack,_resolve
+ 
+-ROOT=18108001
++from native_player_combat_skills import HEGUANG as ROOT,WEIMING,check as check_skill
+ _SEAL=object()
+ 
+ 
+@@ -31,8 +31,9 @@
+     if type(relation)is not Relation or type(relation.service)is not Relations:
+         raise ValueError('真人主击需要真实切磋关系凭据')
+     relation.service.validate(relation,lease)
+-    if lease is not relation.target or skill!=ROOT or relation.root!=ROOT:
+-        raise ValueError('真人主击只能由原和光指定受方owner报价')
++    check_skill(relation.root,skill)
++    if lease is not relation.target:
++        raise ValueError('真人主击只能由原普通主击指定受方owner报价')
+     if(type(caster)is not Combatant or type(target)is not Combatant
+        or caster.kind!='player'or target.kind!='player'
+        or caster.actor_id!=relation.source.actor or target.actor_id!=relation.target.actor):
+@@ -45,18 +46,26 @@
+             raise ValueError('真人主击当前HP、定力、位置或等级与关系快照不符')
+     if caster.attack_source_actor not in(None,caster.actor_id):
+         raise ValueError('真人主击首片不允许驱影或其他代理伤害源')
+-    if(ROOT not in caster.learned_skills or caster.branches.get(ROOT)not in(None,ROOT)
+-       or caster.skill_catalog is None):raise ValueError('真人主击缺少原和光单leaf来源')
+-    expected=catalog_from_profile(relation.source_snapshot.profile)['nodes'][str(ROOT)]
+-    if caster.skill_catalog['nodes'].get(str(ROOT))!=expected:
+-        raise ValueError('真人主击原和光系数或技能行改变')
+-    leaves,_=_resolve(ROOT,caster.skill_catalog,ROOT,False)
+-    if tuple(leaf['skill_id']for leaf in leaves)!=(ROOT,):
+-        raise ValueError('真人主击仅允许原和光唯一主击leaf')
++    root=relation.root
++    if(root not in caster.learned_skills or caster.branches.get(root)not in(None,root)
++       or caster.skill_catalog is None):raise ValueError('真人主击缺少原普通主击单leaf来源')
++    expected=catalog_from_profile(relation.source_snapshot.profile)['nodes'][str(skill)]
++    if root==WEIMING:
++        from native_player_combat_weiming import reader
++        from native_dungeon_damage import _raw_node
++        original=reader(relation.source_snapshot.profile,caster.actor_id,relation.service.registry.clock)
++        projected=_raw_node(original.stage_row(root,skill))
++        if projected['has_logic']:projected['functions']=expected['functions']
++        expected=projected
++    if caster.skill_catalog['nodes'].get(str(skill))!=expected:
++        raise ValueError('真人主击原普通主击系数或技能行改变')
++    leaves,_=_resolve(skill,caster.skill_catalog,skill,False)
++    if tuple(leaf['skill_id']for leaf in leaves)!=(skill,):
++        raise ValueError('真人主击仅允许原普通主击唯一主击leaf')
+ 
+ 
+-def _modifiers(relation,event,career,incoming):
+-    identity=dict(actor=relation.source.actor,target=relation.target.actor,root=ROOT,skill=ROOT,
++def _modifiers(relation,skill,event,career,incoming):
++    identity=dict(actor=relation.source.actor,target=relation.target.actor,root=relation.root,skill=skill,
+         scope=tuple(relation.source_snapshot.context['scope']),flow=relation.flow,
+         generation=relation.source_snapshot.generation,phase='default:1')
+     if career is not None:
+@@ -76,24 +85,24 @@
+                    incoming_modifiers,catalog_data,resolved_spell,aggregate_combo,friendly_actor):
+     if type(permit)is not CombatPermit or permit.seal is not _SEAL or permit.signature!=_signature(permit):
+         raise ValueError('真人伤害计算需要未篡改的密封凭据')
+-    if(incoming is not True or aggregate_combo is not False or resolved_spell!=ROOT
++    if(incoming is not True or aggregate_combo is not False or resolved_spell!=skill
+        or catalog_data is not None or friendly_actor is not None
+        or skill!=permit.skill or _sha((caster,target,event_modifiers,career_modifiers,incoming_modifiers))
+        !=_sha((permit.caster,permit.target,permit.event,permit.career,permit.incoming))):
+         raise ValueError('真人伤害计算输入或完整incoming模式改变')
+     _actors(permit.relation,permit.lease,skill,caster,target)
+-    _modifiers(permit.relation,event_modifiers,career_modifiers,incoming_modifiers)
++    _modifiers(permit.relation,skill,event_modifiers,career_modifiers,incoming_modifiers)
+     return True
+ 
+ 
+ def quote(relation,lease,skill,caster,target,*,policy=POLICY,rng=None,now=None,
+           event_modifiers=None,career_modifiers=None,incoming_modifiers=None):
+     _actors(relation,lease,skill,caster,target)
+-    _modifiers(relation,event_modifiers,career_modifiers,incoming_modifiers)
++    _modifiers(relation,skill,event_modifiers,career_modifiers,incoming_modifiers)
+     p=CombatPermit(_SEAL,relation,lease,skill,caster,target,event_modifiers,career_modifiers,incoming_modifiers,'')
+     p=replace(p,signature=_signature(p))
+     plan=quote_attack(skill,caster,target,policy=policy,rng=rng,now=now,
+-        resolved_spell=ROOT,aggregate_combo=False,incoming=True,player_combat=p,
++        resolved_spell=skill,aggregate_combo=False,incoming=True,player_combat=p,
+         event_modifiers=event_modifiers,career_modifiers=career_modifiers,incoming_modifiers=incoming_modifiers)
+-    plan['notes'].append('LOCAL original-duel Heguang single main hit; real player stats and current HP/dingli')
++    plan['notes'].append('LOCAL original-duel ordinary primary hit; real player stats and current HP/dingli')
+     return plan
+--- a/native_player_combat_incoming.py
++++ b/native_player_combat_incoming.py
+@@ -7,8 +7,8 @@
+ import copy,math
+ from fashion_youyu_effects import _check as check_snapshot
+ 
+-ROOT=18108001
+-POLICY='LOCAL first slice non-Chongying Heguang primary damage only'
++from native_player_combat_skills import HEGUANG as ROOT,check as check_skill,attack_facts
++POLICY='LOCAL ordinary Heguang/Weiming primary damage; no Chongying or driver'
+ ATTACK_FACTS=dict(counterable=True,attack_is_ranged=True,pierces_immunity=False,
+     pierces_control_immunity=False,attack_has_control=False,incoming_unblockable=False)
+ _SEAL=object()
+@@ -34,8 +34,9 @@
+     from native_player_combat_relation import Relation
+     if type(relation)is not Relation:raise ValueError('真人来袭须有原Relation授权')
+     relation.service.validate(relation,relation.target,check_snapshots=True)
+-    if relation.root!=ROOT or skill!=ROOT or relation.flow!=flow or relation.source.actor!=actor:
+-        raise ValueError('真人首片仅接受原授权和光主击/流水/攻击者')
++    check_skill(relation.root,skill)
++    if relation.flow!=flow or relation.source.actor!=actor:
++        raise ValueError('真人首片仅接受原授权普通主击/流水/攻击者')
+     return PlayerSource(_SEAL,relation,skill,flow)
+ 
+ 
+@@ -43,7 +44,8 @@
+     if type(source)is not PlayerSource or source.seal is not _SEAL:
+         raise ValueError('真人来袭来源封印无效')
+     r=source.relation
+-    if r.root!=ROOT or source.skill!=ROOT or source.flow!=r.flow:
++    check_skill(r.root,source.skill)
++    if source.flow!=r.flow:
+         raise ValueError('真人来袭技能或流水改变')
+     r.service.validate(r,r.target,check_snapshots=check_snapshots)
+     return r.source_snapshot
+--- a/native_player_combat_phase.py
++++ b/native_player_combat_phase.py
+@@ -1,4 +1,4 @@
+-"""真武和光真人主击的源方纯提案；关系授权、受方结算及安装属于上层owner。"""
++"""真武普通和光/微明真人主击的源方纯提案；关系授权、受方结算及安装属于上层owner。"""
+ from dataclasses import dataclass,replace
+ import copy,hashlib,math,pickle
+ from native_career_mechanic_dispatch import Builder
+@@ -8,8 +8,8 @@
+ from native_dungeon_damage import player_from_profile
+ from native_career_target_registry import point
+ 
+-ROOT=18108001
+-POLICY='LOCAL player Heguang source-only issued single-phase v1'
++from native_player_combat_skills import HEGUANG as ROOT,WEIMING,LEAVES,check as check_skill
++POLICY='LOCAL player ordinary Heguang/Weiming issued primary phase v2'
+ _SEAL=object()
+ _TARGET_FACTS=frozenset(('target_position','target_powers','target_hp','target_hp_before',
+     'target_broken','target_dingli_broken','target_alive','target_state','target_native_status',
+@@ -19,63 +19,78 @@
+ def _sha(value):return hashlib.sha256(pickle.dumps(value,protocol=5)).hexdigest()
+ 
+ 
+-def _live(owner,e,context,*,stage='prepare'):
+-    if stage not in('prepare','settle'):raise ValueError('真人和光源方校验阶段无效')
++def _live(owner,e,context,*,stage='prepare',root=ROOT,skill=ROOT):
++    check_skill(root,skill)
++    if stage not in('prepare','settle'):raise ValueError('真人主击源方校验阶段无效')
+     if (e.profile.get('_description_semantics_enabled')is not True or e.profile['id']!=0
+-        or ROOT not in e.profile['skills']or not e.handles(ROOT)
++        or root not in e.profile['skills']or not e.handles(root)
+         or getattr(e,'_career_cast_owner',None)is not owner
+         or owner.c.active[0].entry_skills is not e or owner.c.profile is not e.profile
+         or owner.mall.actor!=e.actor or not owner.active()):
+-        raise ValueError('真人和光源方必须属于当前已绑定Entry owner')
++        raise ValueError('真人主击源方必须属于当前已绑定Entry owner')
+     scope=(e.actor,owner.map_id,owner.scene,0)
+-    if context['scope']!=scope:raise ValueError('真人和光源方场景改变')
++    if context['scope']!=scope:raise ValueError('真人主击源方场景改变')
+     position=point(context['position'])
+     if stage=='prepare':
+         sample=owner._sample()
+-        if sample is None:raise ValueError('真人和光源方新鲜姿态不可用')
++        if sample is None:raise ValueError('真人主击源方新鲜姿态不可用')
+         current=tuple(sample['physical_position'])+(sample['position'][3],)
+-        if position!=point(current):raise ValueError('真人和光源方姿态改变')
++        if position!=point(current):raise ValueError('真人主击源方姿态改变')
+     powers=dict(owner.c.active[1].bag.effect_handler.powers);powers.update(owner.store.state.powers)
+     powers={i:tuple(v)for i,v in powers.items()}
+     if powers!={i:tuple(v)for i,v in context['powers'].items()}or powers[0][0]<=0:
+-        raise ValueError('真人和光源方资源改变或已死亡')
++        raise ValueError('真人主击源方资源改变或已死亡')
+     target=context['target']
+     if type(target)is not int or target==e.actor or target<=0 or (target>>48)&15!=1:
+-        raise ValueError('真人和光需要另一个真实玩家RID；此检查不授予敌对关系')
++        raise ValueError('真人主击需要另一个真实玩家RID；此检查不授予敌对关系')
+     target_position=point(context['target_position'])
+-    row=e.stage_row(ROOT,ROOT)
+-    if resolution(e,row)[0]!=(ROOT,):raise ValueError('真人和光只支持原单一主击leaf')
++    row=e.stage_row(root,skill)
++    if resolution(e,row)[0]!=(skill,):raise ValueError('真人主击只支持原单一主击leaf')
+     minimum=row['selection']['distanceMin'];maximum=row['selection']['distanceMax']
+     distance=math.dist(position[:3],target_position[:3])
+     if position[3]!=target_position[3]or not minimum<=distance<=maximum:
+-        raise ValueError('真人和光目标超出原范围或物理层')
++        raise ValueError('真人主击目标超出原范围或物理层')
+     return scope,powers,row,distance
+ 
+ 
+-def _plain(e,state,flow,generation,now):
++def _plain(e,state,flow,generation,now,root=ROOT):
+     own=state.get(NAMESPACE,{}).get('0',{}).get('statuses',{})
+-    for key in('chongying_armed',f'empowered:{ROOT}:{generation}:{flow}'):
+-        if own.get(key,{}).get('until',0)>now:raise ValueError('真人首片不支持冲盈和光')
++    for key in('chongying_armed',f'empowered:{root}:{generation}:{flow}'):
++        if own.get(key,{}).get('until',0)>now:raise ValueError('真人首片不支持冲盈强化')
++    if root==WEIMING:
++        buffs=state.get('buffs',{}).get(str(e.actor),{})
++        if any(b['until']>now and b['id']==180201 for b in buffs.values()):
++            raise ValueError('真人微明普通主击不支持原驱影Buff')
++        if any(k.startswith('empowered:18103001:')and v['until']>now for k,v in own.items()):
++            raise ValueError('真人微明普通主击不支持冲盈接续')
+     driver=getattr(e,'_career_driver_parent',None)
+     if driver is not None and driver.active is not None:raise ValueError('真人首片不支持驱影阶段')
+ 
+ 
+-def _facts(e,context,powers,flow,generation,ordinal,distance,now):
++def _facts(e,context,powers,flow,generation,ordinal,distance,now,root=ROOT,skill=ROOT,phase=None):
+     # 仅投影本切片需要的字段，候选context不能覆盖原技能身份或跳过被动效果。
+-    return dict(scope=context['scope'],powers=powers,now=now,root=ROOT,phase=ROOT,
++    facts=dict(scope=context['scope'],powers=powers,now=now,root=root,phase=skill,
+         flow=flow,generation=generation,ordinal=ordinal,accepted=True,
+-        event_id=f'player-heguang:{flow}:{generation}:{ordinal}',position=point(context['position']),
++        event_id=f'player-main:{root}:{flow}:{generation}:{ordinal}',position=point(context['position']),
+         target=context['target'],target_position=point(context['target_position']),
+         target_powers=copy.deepcopy(context['target_powers']),target_is_player=True,
+         target_count=1,target_player_count=1,player_target_count=1,target_is_enemy=True,
+         attack_distance=distance,distance=distance,distance_cm=distance,
+         damage_source='owner',damage_source_actor=e.actor,last_phase=True,private=False)
+-
+-
+-def _allowed(batch,*,cast=False):
+-    if set(batch.power_changes())-{3,9}:raise ValueError('真人和光源方出现HP/MP/XP或其他非首片资源变化')
+-    if any(not(cast and a['kind']=='delegate_mechanic'and a.get('feature')=='base.root:'+str(ROOT))for a in batch.actions):
+-        raise ValueError('真人和光源方出现额外伤害、吸血、反伤或其他未接入动作')
++    if root==WEIMING and phase is not None:
++        from native_career_manual_groups import phase_facts
++        facts=phase_facts(e._career_cast_owner,e,phase,e.stage_row(root,skill),facts)
++    return facts
++
++
++def _allowed(batch,*,cast=False,root=ROOT):
++    if set(batch.power_changes())-{3,9}:raise ValueError('真人主击源方出现HP/MP/XP或其他非首片资源变化')
++    for action in batch.actions:
++        kind=action['kind'];feature=action.get('feature')
++        if kind=='delegate_mechanic'and(cast and feature=='base.root:'+str(root)
++           or root==WEIMING and feature=='weiming.base_combo'):continue
++        if root==WEIMING and kind=='stat_lease'and feature=='longzhu.hit_rate':continue
++        raise ValueError('真人主击源方出现额外伤害、吸血、反伤或其他未接入动作')
+ 
+ 
+ def rebase_target(source_facts,target_snapshot):
+@@ -102,11 +117,12 @@
+ 
+ def quote_source(profile,before_state,facts):
+     """冻结源状态上重算本次目标条件；不读取源Entry、不消费资源或RNG。"""
+-    if profile['id']!=0 or facts['root']!=ROOT or facts['phase']!=ROOT:
+-        raise ValueError('真人源方重新报价只支持原和光主击')
++    root=facts['root'];skill=facts['phase'];check_skill(root,skill)
++    if profile['id']!=0:
++        raise ValueError('真人源方重新报价只支持原普通主击主击')
+     builder=Builder(profile,before_state,facts);builder.add('before_damage')
+-    batch=builder.finish();_allowed(batch)
+-    return bind_math(batch.modifiers,actor=facts['scope'][0],target=facts['target'],root=ROOT,skill=ROOT,
++    batch=builder.finish();_allowed(batch,root=root)
++    return bind_math(batch.modifiers,actor=facts['scope'][0],target=facts['target'],root=root,skill=skill,
+         scope=facts['scope'],flow=facts['flow'],generation=facts['generation'],phase='default:1')
+ 
+ 
+@@ -131,22 +147,23 @@
+ 
+ def preflight_source(owner,entry,context):
+     """扣费前调用；只检查源方组合，不选择或授权真人目标。"""
+-    scope,powers,row,distance=_live(owner,entry,context)
++    root=context.get('root',ROOT);skill=LEAVES[root][0]
++    scope,powers,row,distance=_live(owner,entry,context,root=root,skill=skill)
+     state=entry.fresh_state(scope);now=entry.clock()
+     flow=context['flow'];generation=entry.generation+1
+-    _plain(entry,state,flow,generation,now)
+-    facts=_facts(entry,context,powers,flow,generation,1,distance,now)
+-    preview=Builder(entry.profile,state,facts);preview.add('cast');_allowed(preview.finish(),cast=True)
+-    preview=Builder(entry.profile,state,facts);preview.add('before_damage');_allowed(preview.finish())
++    _plain(entry,state,flow,generation,now,root)
++    facts=_facts(entry,context,powers,flow,generation,1,distance,now,root,skill)
++    preview=Builder(entry.profile,state,facts);preview.add('cast');_allowed(preview.finish(),cast=True,root=root)
++    preview=Builder(entry.profile,state,facts);preview.add('before_damage');_allowed(preview.finish(),root=root)
+     # 纯试算覆盖命中分支，绝不安装once或把它当实际命中。
+     preview.add('hit',hit=True,damage=1,killed=False,actual_hit_count=1,critical=False,blocked=False)
+-    _allowed(preview.finish())
++    _allowed(preview.finish(),root=root)
+     from native_entry_event_bridge import has_events
+-    if has_events(entry,ROOT,ROOT):
++    if has_events(entry,root,skill):
+         from native_skill_event_modifiers import prepare,require_complete
+-        event=prepare(entry,ROOT,ROOT,state,facts,flow=flow,generation=generation,phase='default:1')
++        event=prepare(entry,root,skill,state,facts,flow=flow,generation=generation,phase='default:1')
+         require_complete(event)
+-    return dict(root=ROOT,leaf=ROOT,maximum_range=row['selection']['distanceMax'],policy=POLICY)
++    return dict(root=root,leaf=skill,maximum_range=row['selection']['distanceMax'],policy=POLICY)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -174,41 +191,48 @@
+ 
+ 
+ def _issued(owner,e,phase,context,*,stage='prepare'):
++    root=phase.get('root');skill=phase.get('skill')
+     if (not any(p is phase for p in e.issued.values())or phase.get('valid')is not True
+-        or phase.get('done')or phase.get('kind')!='default'or phase.get('root')!=ROOT
+-        or phase.get('skill')!=ROOT or phase.get('ordinal')!=1 or phase.get('last')is not True
++        or phase.get('done')or phase.get('kind')!='default'or root not in LEAVES
++        or skill not in LEAVES[root] or phase.get('ordinal')!=1 or phase.get('last')is not True
+         or phase.get('generation')!=e.generation or(stage=='prepare'and e.clock()>phase['expires'])
+         or e.scope!=context['scope']):
+-        raise ValueError('真人和光需要当前Entry签发的唯一DEFAULT主击')
+-    cast=owner.casts.get((ROOT,phase['flow']))
++        raise ValueError('真人主击需要当前Entry签发的唯一DEFAULT主击')
++    cast=owner.casts.get((root,phase['flow']))
+     if (cast is None or cast.get('charged')is not True or cast.get('entry_controller')!=id(e)
+         or cast.get('entry_generation')!=e.generation or cast.get('hit')):
+-        raise ValueError('真人和光需要当前已付款且未结算的cast')
++        raise ValueError('真人主击需要当前已付款且未结算的cast')
+     from world_mob_combat import request_target
+     locked=cast['entry_scope']
+     if (request_target(cast['request'])!=context['target']or locked['boss']!=context['target']
+         or (locked['actor'],locked['map_id'],locked['scene'],locked['instance'])!=context['scope']):
+-        raise ValueError('真人和光原选中目标或cast场景改变')
++        raise ValueError('真人主击原选中目标或cast场景改变')
++    if root==WEIMING:
++        from native_career_sequence import resolve_phase_row
++        from native_career_manual_groups import phase_facts
++        row=resolve_phase_row(e,phase,context)
++        phase_facts(owner,e,phase,row,context)
+     return cast
+ 
+ 
+ def prepare_source(owner,entry,phase,context):
+-    scope,powers,row,distance=_live(owner,entry,context);cast=_issued(owner,entry,phase,context)
++    cast=_issued(owner,entry,phase,context);root=phase['root'];skill=phase['skill']
++    scope,powers,row,distance=_live(owner,entry,context,root=root,skill=skill)
+     state=entry.fresh_state(scope);now=entry.clock()
+-    _plain(entry,state,phase['flow'],phase['generation'],now)
+-    facts=_facts(entry,context,powers,phase['flow'],phase['generation'],phase['ordinal'],distance,now)
++    _plain(entry,state,phase['flow'],phase['generation'],now,root)
++    facts=_facts(entry,context,powers,phase['flow'],phase['generation'],phase['ordinal'],distance,now,root,skill,phase)
+     modifiers=quote_source(entry.profile,state,facts)
+     caster=player_from_profile(entry.profile,entry.actor,hp=powers[0],dingli=powers[3],position=facts['position'])
+     caster=entry.modify_combatant(caster,context=facts);caster,leaves,_=source_caster(entry,caster,row)
+-    if leaves!=(ROOT,):raise ValueError('真人和光源方leaf投影改变')
++    if leaves!=(skill,):raise ValueError('真人主击源方leaf投影改变')
+     from native_entry_event_bridge import has_events
+     from native_skill_event_modifiers import prepare,require_complete,validate_binding
+     event=phase.get('event_modifiers')
+-    if event is None and has_events(entry,ROOT,ROOT):
+-        event=prepare(entry,ROOT,ROOT,state,facts,flow=phase['flow'],generation=phase['generation'],phase='default:1')
++    if event is None and has_events(entry,root,skill):
++        event=prepare(entry,root,skill,state,facts,flow=phase['flow'],generation=phase['generation'],phase='default:1')
+     if event is not None:
+         require_complete(event)
+-        validate_binding(event,actor=entry.actor,target=context['target'],root=ROOT,skill=ROOT,scope=scope,
++        validate_binding(event,actor=entry.actor,target=context['target'],root=root,skill=skill,scope=scope,
+             flow=phase['flow'],generation=phase['generation'],phase='default:1')
+     s=Source(_SEAL,owner,entry,phase,cast,owner.store.state,scope,copy.deepcopy(entry.state),powers,
+         _sha(entry.profile),entry.serial,entry.generation,facts,copy.deepcopy(row),caster,modifiers,event,
+@@ -218,15 +242,16 @@
+ 
+ def validate_source(source,*,stage='prepare'):
+     if type(source)is not Source or source.seal is not _SEAL or source.signature!=_signature(source):
+-        raise ValueError('真人和光源方提案签名改变')
++        raise ValueError('真人主击源方提案签名改变')
+     s=source;e=s.entry;owner=s.owner
+-    _live(owner,e,s.facts,stage=stage)
++    root=s.facts['root'];skill=s.facts['phase']
++    _live(owner,e,s.facts,stage=stage,root=root,skill=skill)
+     if (_issued(owner,e,s.phase,s.facts,stage=stage)is not s.cast or owner.store.state is not s.store
+         or e.state!=s.before_state or e.serial!=s.serial or e.generation!=s.generation
+         or _sha(e.profile)!=s.profile or _phase_identity(s.phase)!=s.phase_identity
+-        or _cast_identity(s.cast)!=s.cast_identity or e.stage_row(ROOT,ROOT)!=s.row):
+-        raise ValueError('真人和光源方状态在提交前改变')
+-    _plain(e,e.state,s.phase['flow'],s.generation,e.clock())
++        or _cast_identity(s.cast)!=s.cast_identity or e.stage_row(root,skill)!=s.row):
++        raise ValueError('真人主击源方状态在提交前改变')
++    _plain(e,e.state,s.phase['flow'],s.generation,e.clock(),root)
+     return True
+ 
+ 
+@@ -241,32 +266,35 @@
+ 
+ def finish_source(source,plan,*,stage='settle',target_facts=None):
+     """受方已验证的结算plan进入；返回的changes仍须上层成功ACK后安装。"""
+-    validate_source(source,stage=stage);s=source
++    validate_source(source,stage=stage);s=source;root=s.facts['root'];skill=s.facts['phase']
+     facts=copy.deepcopy(s.facts if target_facts is None else target_facts)
+     _validate_target_facts(s,facts)
+-    if (plan['caster']!=s.entry.actor or plan['target']!=s.facts['target']or plan['skill_id']!=ROOT
+-        or plan.get('resolved_spell')not in(None,ROOT)or len(plan['hits'])!=1
+-        or plan['hits'][0]['skill_id']!=ROOT or type(plan['hits'][0]['hit'])is not bool
++    if (plan['caster']!=s.entry.actor or plan['target']!=s.facts['target']or plan['skill_id']!=skill
++        or plan.get('resolved_spell')not in(None,skill)or len(plan['hits'])!=1
++        or plan['hits'][0]['skill_id']!=skill or type(plan['hits'][0]['hit'])is not bool
+         or tuple(plan['expected_hp'])!=tuple(facts['target_powers'][0])
+         or tuple(plan['expected_dingli'])!=tuple(facts['target_powers'][3])):
+-        raise ValueError('真人和光源方命中结果身份或单leaf不符')
++        raise ValueError('真人主击源方命中结果身份或单leaf不符')
+     hit=plan['hits'][0]['hit']
+     if not hit and(plan['damage']or plan['dingli_damage']):raise ValueError('未命中不能携带伤害')
+     builder=Builder(s.entry.profile,s.before_state,facts);builder.add('before_damage')
++    if root==WEIMING:
++        from native_career_manual_groups import completion
++        completion(s.entry,s.phase,builder.state,facts,plan)
+     if hit:
+         builder.add('hit',hit=True,damage=plan['damage'],killed=plan['killed'],actual_hit_count=1,
+             critical=plan['hits'][0]['critical'],blocked=plan['hits'][0]['blocked'],
+             target_new_hp=tuple(plan['new_hp']),target_new_dingli=tuple(plan['new_dingli']))
+-    batch=builder.finish();_allowed(batch)
+-    result=SourceResult(_SEAL,s,batch,batch.apply_to_state(s.before_state),batch.power_changes(),hit,facts,'')
++    batch=builder.finish();_allowed(batch,root=root)
++    result=SourceResult(_SEAL,s,batch,copy.deepcopy(builder.state),batch.power_changes(),hit,facts,'')
+     return replace(result,signature=_result_signature(result))
+ 
+ 
+ def validate_result(result,*,stage='settle'):
+     if type(result)is not SourceResult or result.seal is not _SEAL or result.signature!=_result_signature(result):
+-        raise ValueError('真人和光源方结果签名改变')
++        raise ValueError('真人主击源方结果签名改变')
+     validate_source(result.source,stage=stage)
+     _validate_target_facts(result.source,result.facts)
+     result.batch.validate(result.source.entry.profile,result.source.before_state,result.facts)
+-    _allowed(result.batch)
++    _allowed(result.batch,root=result.source.facts['root'])
+     return True
+--- a/native_player_combat_receiver.py
++++ b/native_player_combat_receiver.py
+@@ -1,4 +1,4 @@
+-"""原切磋和光受方：完整防护报价、独立Store草稿和唯一提交后安装。
++"""原切磋普通主击受方：完整防护报价、独立Store草稿和唯一提交后安装。
+ 
+ 职业→蝙蝠盾→神兵沿用本角色原owner；LOCAL切磋致命保留1气血在这些
+ 防护之后计算。源方只提供已封印副本和RNG状态，不读取远端Entry/Store。
+@@ -8,7 +8,8 @@
+ from native_dungeon_damage import player_from_profile
+ from native_dungeon_packets import build_unit_powers
+ from native_player_combat_transfer import Prepared,TransferRejected
+-from native_player_combat_incoming import ROOT,ATTACK_FACTS,Unsupported,preflight_snapshot
++from native_player_combat_incoming import ROOT,attack_facts,Unsupported,preflight_snapshot
++from native_player_combat_skills import WEIMING,check as check_skill
+ import native_player_combat_damage as damage
+ import native_combat_effect_pipeline as pipeline
+ import native_career_incoming as career
+@@ -20,15 +21,17 @@
+ POLICY='LOCAL original duel;career then Bianfu then God then lethal HP1'
+ 
+ 
+-def purepreflight(snapshot,at):
++def purepreflight(snapshot,at,root=ROOT):
+     """源owner仅凭已签名副本拒绝首片尚无跨玩家接收方的状态。"""
+-    return preflight_snapshot(snapshot,at,ATTACK_FACTS)
++    return preflight_snapshot(snapshot,at,attack_facts(root))
+ 
+ 
+ def prepare(owner,e,relation,*,caster,event_modifiers,career_modifiers,rng_state,event_id,source_facts=None):
+     relation.service.validate(relation,relation.target)
++    root=relation.root;skill=source_facts['phase']if source_facts is not None else root
++    check_skill(root,skill)
+     from native_entry_world import snapshot
+-    try:context=snapshot(owner,dict(spell=ROOT,flow=relation.flow,target=0,observe_only=True))
++    try:context=snapshot(owner,dict(spell=root,flow=relation.flow,target=0,observe_only=True))
+     except ValueError as error:
+         if str(error)not in('entry_world_owner_inactive','fresh_native_position_unavailable'):raise
+         raise TransferRejected(str(error))from error
+@@ -38,7 +41,7 @@
+        or any(context[k]!=current.context[k]for k in('scope','position','wire_position','powers'))):
+         raise TransferRejected('原切磋受方Entry、属性、状态或实际资源已改变')
+     powers=copy.deepcopy(context['powers']);scope=context['scope']
+-    selection=caster.skill_catalog['nodes'][str(ROOT)]['selection']
++    selection=caster.skill_catalog['nodes'][str(skill)]['selection']
+     distance=math.dist(caster.position[:3],context['position'][:3])
+     if(caster.position[3]!=context['position'][3]
+        or not selection['distanceMin']<=distance<=selection['distanceMax']):
+@@ -48,22 +51,26 @@
+         from native_player_combat_phase import rebase_target,quote_source
+         target_facts=rebase_target(source_facts,current)
+         career_modifiers=quote_source(relation.source_snapshot.profile,relation.source_snapshot.before,target_facts)
+-    eligibility=purepreflight(current,e.clock())
++    eligibility=purepreflight(current,e.clock(),root)
+     if eligibility['blocked']:raise Unsupported(eligibility['blocked'])
+     retained_store=owner.store.state;retained_copy=copy.deepcopy(retained_store)
+     rng=random.Random();rng.setstate(rng_state)
+     defender=player_from_profile(e.profile,e.actor,hp=powers[0],dingli=powers[3],position=context['position'])
+     defender=e.modify_combatant(defender,context=context)
+-    ctl=career.Controller(owner,e,context,attacker=relation.source.actor,skill=ROOT,
++    ctl=career.Controller(owner,e,context,attacker=relation.source.actor,skill=skill,
+                           flow=relation.flow,action_owner=actions,player_source=relation)
++    original_packets=()
++    if root==WEIMING:
++        from native_player_combat_weiming import target_state
++        _,ctl._base_state,original_packets=target_state(e,relation,skill)
+     defender=ctl.pre_quote_stats(defender)
+-    original=damage.quote(relation,relation.target,ROOT,caster,defender,rng=rng,now=e.clock(),
++    original=damage.quote(relation,relation.target,skill,caster,defender,rng=rng,now=e.clock(),
+         event_modifiers=event_modifiers,career_modifiers=career_modifiers,**ctl.quote_arguments())
+     ctl.attach_player_quote(original)
+     shield=getattr(e,'bianfu_controller',None);god=getattr(owner.c,'shenbing_combat',None)
+     incoming=pipeline.quote(scope,event_id,original['incoming_damage'],powers,(ctl,shield,god))
+     shield_stage=next((s for s in incoming.stages if s.controller is shield),None)
+-    facts=dict(ATTACK_FACTS,incoming_quote=original)
++    facts=dict(attack_facts(root),incoming_quote=original)
+     at=e.clock()
+     if shield_stage is not None:
+         facts['bianfu_transition']=shield_stage.transition;at=shield_stage.transition.at
+@@ -94,7 +101,7 @@
+     projected_speed=speed.incoming(owner,e,transition,proposed)
+     if isinstance(projected_speed,speed.Unavailable):raise Unsupported(('self_speed_owner_unavailable:'+projected_speed.reason,))
+     broken=self_break.prepare_incoming(owner,e,incoming,original,plan,proposed,final_dingli=final_dp)
+-    packets=tuple(incoming.packets)+tuple(p for a in auxiliary for p in a.packets)
++    packets=original_packets+tuple(incoming.packets)+tuple(p for a in auxiliary for p in a.packets)
+     if projected_speed is not None:packets+=tuple(projected_speed.packets)
+     packets+=(build_unit_powers(e.actor,powers={**changes,0:incoming.hp_after}),)
+     effect=owner.c.active[1].bag.effect_handler
+--- a/native_player_combat_relation.py
++++ b/native_player_combat_relation.py
+@@ -11,7 +11,7 @@
+ import native_player_combat_protocol as protocol
+ 
+ _SEAL=object()
+-ROOT=18108001
++from native_player_combat_skills import HEGUANG as ROOT,WEIMING
+ PREPARE_SECONDS=5.
+ INVITE_SECONDS=10.
+ 
+@@ -267,7 +267,7 @@
+     def authorize(self,lease,target_actor,*,root,flow):
+         with self.registry.lock:
+             self.registry._peer(lease,owner=True);self._prune()
+-            if root!=ROOT:raise Rejected('真人切磋首片仅接非冲盈、无驱影和光同尘主击')
++            if root not in(ROOT,WEIMING):raise Rejected('真人切磋当前仅接非冲盈、无驱影和光同尘及微明生灭普通主击')
+             if type(flow)is not int or not 0<=flow<65536:raise Rejected('原技能流水号无效')
+             token=self.registry.actors.get(target_actor)
+             if token is None:raise Rejected('所选玩家已离线')
+--- a/native_player_combat_service.py
++++ b/native_player_combat_service.py
+@@ -5,7 +5,8 @@
+ from native_player_combat_transfer import Transfers,Prepared,TransferRejected,UncommittedStoreError,Packet as TransferPacket
+ from fashion_youyu_effects import _profile_hash
+ from native_player_combat_phase import preflight_source,prepare_source,validate_source,finish_source,validate_result
+-from native_player_combat_incoming import preflight_snapshot,ATTACK_FACTS,Unsupported
++from native_player_combat_incoming import preflight_snapshot,attack_facts,Unsupported
++from native_player_combat_skills import WEIMING
+ 
+ PENDING_VISIBILITY_SECONDS=.5 # LOCAL：等待主击回执时真实姿态的最小发布间隔。
+ 
+@@ -120,7 +121,7 @@
+         previous=self.relations.get(target)
+         if previous is not None:self.manager.relations.grants.pop(previous.token,None)
+         self.relations[target]=relation
+-        check=preflight_snapshot(relation.target_snapshot,self.manager.registry.clock(),ATTACK_FACTS)
++        check=preflight_snapshot(relation.target_snapshot,self.manager.registry.clock(),attack_facts(request['spell_id']))
+         if not check['ready']:raise Unsupported((*check['blocked'],*check['required_quotes']))
+         context=self.context(request['spell_id'],request['request_flow'],target)
+         preflight_source(self.host,self.entry,context)
+@@ -146,12 +147,27 @@
+         if key in self.sources or phase.get('done'):return []
+         target=cast['entry_scope']['boss']
+         # 付款已经改变源Entry的generation/state；主击只能绑定当前正式发布的快照。
+-        self.c.fashion_youyu.publish_current()
+-        relation=self.manager.relations.authorize(self.lease,target,root=phase['root'],flow=phase['flow'])
+-        previous=self.relations.get(target)
+-        if previous is not None:self.manager.relations.grants.pop(previous.token,None)
+-        self.relations[target]=relation
++        relation=(self.manager.relations.grants[phase['player_motion_relation']]
++                  if 'player_motion_relation'in phase else None)
++        if relation is None:
++            self.c.fashion_youyu.publish_current()
++            relation=self.manager.relations.authorize(self.lease,target,root=phase['root'],flow=phase['flow'])
++            previous=self.relations.get(target)
++            if previous is not None:self.manager.relations.grants.pop(previous.token,None)
++            self.relations[target]=relation
++            if phase['root']==WEIMING:phase['player_motion_relation']=relation.token
+         context=self.context(phase['root'],phase['flow'],target)
++        if phase['root']==WEIMING:
++            from native_player_combat_weiming import prepare_phase
++            prepared=prepare_phase(self,packet,phase,context)
++            if prepared is None:return []
++            packet,_=prepared
++            self.c.fashion_youyu.publish_current()
++            previous=relation
++            relation=self.manager.relations.authorize(self.lease,target,root=phase['root'],flow=phase['flow'])
++            self.manager.relations.grants.pop(previous.token,None);self.relations[target]=relation
++            phase['player_motion_relation']=relation.token
++            context=self.context(phase['root'],phase['flow'],target)
+         source=prepare_source(self.host,self.entry,phase,context)
+         data=_encode_source(source)
+         payload=dict(relation=relation.token,source_snapshot=relation.source_snapshot.signature,
+@@ -160,7 +176,7 @@
+         try:self.tx.submit(key,relation.target,payload,deadline=phase['expires'])
+         except Exception:
+             self.sources.pop(key);self.raw.pop(key);raise
+-        return []
++        return list(prepared[1])if phase['root']==WEIMING else[]
+ 
+     def _validate_request(self,request):
+         relation=self.manager.relations.grants.get(request.payload['relation'])
+@@ -205,6 +221,7 @@
+         source=self.sources[request.key];e=self.entry;w=self.host
+         self.tx.validate_ack(request,ack)
+         # 受方Store已成功的ACK可跨切磋结束/受方离线；不重新借用已撤销关系授权。
++        extra_effects=None
+         if ack.accepted:
+             receipt=ack.value['quotation']
+             if(receipt['request']!=request.token or receipt['key']!=request.key
+@@ -221,16 +238,31 @@
+                 raw=append_damage_feedback(raw,[(plan['target'],plan['damage'],plan['new_hp'][0],int(hit['critical']))])
+             packets=[raw,build_unit_powers(plan['target'],hp=plan['new_hp'],dingli=plan['new_dingli'])]
+             if changes:packets.append(build_unit_powers(e.actor,powers=changes))
+-            def validate():validate_result(result)
++            if source.facts['root']==WEIMING:
++                from native_player_combat_weiming import source_effects
++                extra_effects=source_effects(result)
++                packets.extend(extra_effects.packets)
++            def validate():
++                validate_result(result)
++                if extra_effects is not None:
++                    from native_career_effects import validate as validate_effects
++                    validate_effects(extra_effects)
+         else:
+             from skill_support import build_cast_failure
+-            result=None;changes={};packets=[build_cast_failure(ROOT,source.phase['flow'])]
++            result=None;changes={};packets=[build_cast_failure(source.phase['root'],source.phase['flow'])]
+             def validate():validate_source(source,stage='settle')
+         def install():
+             if result is not None:
+-                e.state=copy.deepcopy(result.state);w.c.active[1].bag.effect_handler.powers.update(changes)
++                if extra_effects is None:e.state=copy.deepcopy(result.state)
++                else:
++                    from native_career_effects import install as install_effects
++                    install_effects(extra_effects)
++                w.c.active[1].bag.effect_handler.powers.update(changes)
+                 w.rng.setstate(ack.value['after_rng'])
+             source.phase['done']=True;source.cast['hit']=True
++            if source.facts['root']==WEIMING:
++                from native_player_combat_weiming import record
++                record(self,source,request,ack)
+             self.sources.pop(request.key);self.raw.pop(request.key)
+             self.manager.relations.grants.pop(request.payload['relation'],None)
+             if ack.accepted and ack.value['defeat']:self.manager.relations.finish(self.lease,'LOCAL_duel_defeat')
+--- /dev/null
++++ b/native_player_combat_skills.py
+@@ -0,0 +1,15 @@
++"""已接收的原真人主击形状；逐段身份不从客户端隐藏技能编号推断。"""
++HEGUANG=18108001
++WEIMING=18103001
++LEAVES={HEGUANG:(HEGUANG,),WEIMING:(18103101,18103201,18103301,18103401,18103501)}
++
++
++def check(root,skill):
++    if root not in LEAVES or skill not in LEAVES[root]:
++        raise ValueError('真人主击不属于已接入的原根技能及子段')
++
++
++def attack_facts(root):
++    if root not in LEAVES:raise ValueError('真人主击没有已接入的招式事实')
++    return dict(counterable=True,attack_is_ranged=root==HEGUANG,pierces_immunity=False,
++        pierces_control_immunity=False,attack_has_control=False,incoming_unblockable=False)
+--- /dev/null
++++ b/native_player_combat_weiming.py
+@@ -0,0 +1,123 @@
++"""微明真实手动子段：原回调和位移先准备，受方确认后记录命中收益。"""
++import copy,pickle
++from functools import lru_cache
++from native_player_combat_skills import WEIMING,check
++
++
++@lru_cache(maxsize=8)
++def _reader(profile):
++    from native_entry_skills import EntrySkills
++    return EntrySkills(1,pickle.loads(profile))
++
++
++def reader(profile,actor,clock):
++    # 仅缓存完整资料对应的原资源解释器；每次回调使用独立壳和当前时钟。
++    # 没有远端Entry引用、状态、已学习授权或跨请求的命中报价缓存。
++    result=copy.copy(_reader(pickle.dumps(profile,protocol=5)))
++    result.actor=actor;result.clock=clock
++    return result
++
++
++def _rows(row):
++    """第一段两个目标清Buff交给受方，其余原操作由源方执行。"""
++    own=copy.deepcopy(row);remote=copy.deepcopy(row)
++    for name,value in row['functions'].items():
++        for i,frame in enumerate(value['frames']):
++            source_ops=[];target_ops=[]
++            for op in frame['operations']:
++                args=[a['value']for a in op['arguments']]
++                if 'EventTarget'in args:
++                    if(row['id']!=18103101 or name!='LogicFunc' or op['operation_name']!='ClearBuff'
++                       or args not in(['1','All','EventTarget','ID','161140'],['1','All','EventTarget','ID','1057'])):
++                        raise ValueError('微明原子段出现尚无受方消费者的目标操作')
++                    target_ops.append(op)
++                else:source_ops.append(op)
++            own['functions'][name]['frames'][i]['operations']=source_ops
++            remote['functions'][name]['frames'][i]['operations']=target_ops
++    return own,remote
++
++
++def prepare_phase(service,raw,phase,context):
++    from native_career_sequence import phase_context
++    from native_career_phase_bridge import working_controller
++    from native_career_phase_precast import prepare
++    import native_career_motion_bridge as motion
++    e=service.entry;owner=service.host
++    prepared=phase.get('player_weiming_prepared')
++    if prepared is not None:return prepared
++    moving=motion.begin_or_ready(owner,e,raw,phase,context,[])
++    if isinstance(moving,motion.Pending):return None
++    row,context=phase_context(e,phase,context)
++    check(phase['root'],row['id'])
++    worker=working_controller(e,phase);state=e.fresh_state(context['scope'])
++    relation=service.relation_for(context['target'])
++    # 原条件读受方本连接发表的Buff副本；绝不读取/安装远端Entry。
++    actor=str(context['target']);old=copy.deepcopy(state['buffs'].get(actor))
++    state['buffs'][actor]=copy.deepcopy(relation.target_snapshot.state['buffs'].get(actor,{}))
++    worker.check(row,state,context)
++    own,_=_rows(row)
++    visual=moving.visual if moving is not None else raw
++    state,context,visual,packets,changes=prepare(worker,e,phase,row,state,context,visual)
++    for function in('CostExtraFunc','LogicFunc'):
++        _,costs=worker.operations(own,function,state,context,packets);changes.update(costs)
++    if changes:raise ValueError('微明原零子段消耗发生变化，不能写入未接入的源资源')
++    if old is None:state['buffs'].pop(actor)
++    else:state['buffs'][actor]=old
++    if moving is not None:
++        state=motion.merge_state(moving,state)
++        motion.validate_store_draft(moving,owner.store.state)
++        motion.install(moving,committed_store=owner.store.state)
++    e.state=state;e.serial=worker.serial
++    # 公网位移只改变会话账本，原Store保持；在伤害Request之前完成。
++    prepared=(visual,tuple(packets));phase['player_weiming_prepared']=prepared
++    return prepared
++
++
++def target_state(e,relation,skill):
++    """在受方当前副本上执行原NeedsStatus和目标ClearBuff，随受伤Store安装。"""
++    source=relation.source_snapshot
++    worker=reader(source.profile,relation.source.actor,e.clock)
++    row=worker.stage_row(WEIMING,skill);_,remote=_rows(row)
++    target=str(e.actor);state=copy.deepcopy(source.state)
++    before=e.fresh_state(tuple(relation.target_snapshot.context['scope']))
++    state['buffs'][target]=copy.deepcopy(before['buffs'].get(target,{}))
++    context=dict(source.context,root=WEIMING,phase=skill,flow=relation.flow,target=e.actor,
++        target_is_player=True,target_powers=copy.deepcopy(relation.target_snapshot.context['powers']))
++    from native_player_combat_transfer import TransferRejected
++    try:worker.check(row,state,context)
++    except ValueError as error:raise TransferRejected(str(error))from error
++    packets=[]
++    worker.operations(remote,'LogicFunc',state,context,packets)
++    after=copy.deepcopy(before)
++    if target in before['buffs']or state['buffs'][target]:after['buffs'][target]=state['buffs'][target]
++    return before,after,tuple(packets)
++
++
++def source_effects(result):
++    """命中率使用既有两秒属性租约，只在真实受方ACK后安装。"""
++    from native_career_effects import prepare
++    actions=[a for a in result.batch.actions if a['kind']=='stat_lease']
++    return prepare(result.source.entry,actions,result.state,result.facts)
++
++
++def record(service,source,request,ack):
++    # 只有本事务已经验证的提交ACK进入，保留原phase对象及Request绑定。
++    service.tx.validate_ack(request,ack)
++    if not ack.accepted:return
++    rows=getattr(source.entry,'_player_manual_receipts',None)
++    if rows is None:rows={};source.entry._player_manual_receipts=rows
++    rows[request.key]=(service,source,request.token)
++    while len(rows)>128:rows.pop(next(iter(rows)))
++
++
++def settled(owner,e,phase):
++    service=getattr(owner.c,'player_combat',None)
++    if service is None or service.closed:return False
++    for actual,source,token in getattr(e,'_player_manual_receipts',{}).values():
++        if actual is not service or source.owner is not owner or source.entry is not e or source.phase is not phase:continue
++        job=service.manager.transfers.jobs.get(token)
++        if(job is not None and job.status=='settled'and job.target_committed and job.ack.accepted
++           and job.request.source.entry_id==id(e)and service.tx.history.get(job.request.key,(None,None))[1]==token):
++            service.manager.transfers._check(job)
++            return True
++    return False
+--- a/native_power4.py
++++ b/native_power4.py
+@@ -122,7 +122,8 @@
+         from native_item_effects import build_power_sync
+         packet=build_power_sync(self.store.actor,{INDEX:pair})
+         proposed=copy.deepcopy(self.store.state);proposed.powers[INDEX]=pair
+-        try:self.store._commit(proposed)
++        from native_resource_tick_receipt import commit as commit_tick
++        try:commit_tick(self,proposed)
+         except Exception:
+             # Failed seconds are discarded, never banked for recovery after
+             # disconnect/I/O retry. Durable/effect state remains untouched.
+--- /dev/null
++++ b/native_resource_tick_receipt.py
+@@ -0,0 +1,46 @@
++"""原MP/杀意周期恢复的Store提交凭据，供待地形的纯位移保留最新资源。"""
++from collections import deque
++from dataclasses import dataclass
++import copy,hashlib,pickle
++
++_SEAL=object()
++
++
++@dataclass(frozen=True)
++class Receipt:
++    seal:object;store:object;producer:object;index:int;before:object;after:object;signature:str
++
++
++def _signature(store,producer,index,before,after):
++    return hashlib.sha256(pickle.dumps((id(store),id(producer),index,before,after),protocol=5)).hexdigest()
++
++
++def commit(producer,proposed):
++    from native_power4 import Power4Ticker
++    from native_mana_restore import ManaRestore
++    if type(producer)is Power4Ticker:index=4
++    elif type(producer)is ManaRestore:index=1
++    else:raise ValueError('资源周期凭据必须来自原杀意或MP恢复器')
++    store=producer.store;before=store.state
++    old=before.powers[index];new=proposed.powers[index]
++    expected=copy.deepcopy(before);expected.powers[index]=new
++    if proposed!=expected:raise ValueError('资源周期恢复提交了额外Store变化')
++    store._commit(proposed)
++    # 最大值重算不属于周期恢复，不授权位移接受这种资料变更。
++    if new[1]!=old[1]or not old[0]<new[0]<=new[1]:return
++    receipt=Receipt(_SEAL,store,producer,index,before,proposed,_signature(store,producer,index,before,proposed))
++    rows=getattr(store,'_resource_tick_receipts',None)
++    if rows is None:rows=deque(maxlen=16);store._resource_tick_receipts=rows
++    rows.append(receipt)
++
++
++def matches(store,before,after,before_powers,after_powers):
++    """只接受已成功写盘的完整连续链；手改资源或无凭据写盘不会匹配。"""
++    current=before;powers=dict(before_powers);used=False
++    for row in getattr(store,'_resource_tick_receipts',()):
++        if row.before!=current:continue
++        if(row.seal is not _SEAL or row.store is not store or row.producer.store is not store
++           or row.signature!=_signature(store,row.producer,row.index,row.before,row.after)):
++            raise ValueError('原资源周期恢复凭据已改变')
++        powers[row.index]=row.after.powers[row.index];current=row.after;used=True
++    return used and current==after and powers==after_powers

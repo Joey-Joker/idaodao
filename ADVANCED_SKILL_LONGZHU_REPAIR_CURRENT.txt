@@ -1,0 +1,221 @@
+最新飞雀补正（2026-11-01，优先于下方追踪旧记录）
+  20%离线回气已普通入口实机验收：人类回复“回复了”。739bc/game74052，五毒yuan1，
+  普通龙首山首领747378765590130，实例12426400892565189004；狂蜂实际命中后，
+  两次10秒自然到期分别蜃气0→779、779→1558，原上限3898，每次floor(max/5)=779。
+  本轮没有GM资源补发。证据static/advanced_skills/wudu20_live_validation_739bc.json。
+  随后日志还证实第三次到期1558→2337，飞雀真实再次施放2337→388；新蛊到期388→1167。
+  因此“只能放两次”的实际循环已打通，原事件和回气后施放均已记入该验收JSON。
+  自然到期UI及服务端日志均通过；重新植蛊、重复包、封顶/死亡/切图边界由隔离测试验证，
+  未额外宣称这些分支均已人工实测。不再等待旧验收问题，当前窗口继续保留。
+  最新授权覆盖旧拒绝：人类明确“按20%”。已按原提问完整离线规则接入，
+  本人魂标到期/再次成功植蛊旧标结算→floor(max/5)，封顶，死亡/切图/目标死不回。
+  当前3898每次779点；不加未知自然回气、毒爆伤害、飞雀空返或无限资源。
+  仅native_wudu_dungeon.py与新增14项test_wudu_regeneration.py，原hook/API不变。
+  advanced56+runtime33+combat72+旧Wudu路由5=166项通过；独立复核89项重过及额外4探针通过，
+  无阻塞。审查static/advanced_skills/WUDU_SETTLEMENT_20PCT_REVIEW.txt。
+  已同快捷栏保存修复一起普通入口重启：739bc3ceaaee4632a316230916080af9/game74052，
+  running/attached/fallback_ready，五毒yuan1登录；全65话本未启用生产配置，不混入本轮验收。
+  人类已确认快捷栏“已保存”，副本聊天释放手动验收步骤；本聊天资源条也已确认回升。
+  不另开observer或重启。20%是新授权离线规则，不能当原数值已恢复。
+  详细规则static/advanced_skills/OFFLINE_WUDU_GAUGE20_RULE.txt，未实机验收前不标已完成。
+  以下“禁止20%/尚未改回气”均是这次新授权之前的原研究历史，不作为当前授权状态。
+  最终schema3补读已完成：static/cultivation/runtime_20261101_004626/events.jsonl，
+  observer95116在2秒后detach并退出，话本聊天已通知释放。无需再等待旧审批/采样窗口。
+  全119实际Buff行/1071回调/312条件与操作cell及所有原16B operand已保存，无读取错误。
+  完整49项ModifyProperty仅13种攻防/速度/命中/会心等属性；没有隐藏Custom0或恢复速度。
+  现存操作库存也无ChangeRes/Restore/Recover。原说明证明机制，未恢复具体回气量。
+  本轮仅原资料/只读采样/离线审计，无core、存档或游戏行为更改；不再安排observer。
+  不编辑正在由话本聊天修复的native_gameplay/快捷栏段或DungeonRuntime。
+  原回复速率/tick、毒爆普通/头目量、飞雀第二段真正空判定返还量仍未知，回气仍未修复。
+  不允许启用用户拒绝的20%或改用满条/他技能35%假冒原版。审计已在
+  static/advanced_skills/WUDU_REGENERATION_AUDIT.txt及wudu_full_domain_audit.json保存。
+  回气最新研究优先：002231/003231两次协调2s纯读均已detach，无core或真实存档更改。
+  003231实际枚举119个五毒域Buff/1071回调，24文本/资源候选、95负记录。
+  找到十级原‘蜃楼’171301..310，说明明确‘五毒随时间回复蜃气，噬魂蛊爆裂时可以
+  回复更多蜃气’；因此不能把200级基础restore均0当成原版完全没有自动回气。
+  蜃楼BuffOut条件原IsEventBuffAttrib(ID171300)→对应rank噬魂171401..410(10000ms)
+  及self171013(10000ms)，不是到期移除回调，未见正向ChangeRes/Restore数值。
+  7技能原TooltipStrings有完整原文但无回气量；ClientLua stage0/source空。
+  此前negative缺ModifyProperty参数的证据缺口已由004626关闭；实际12行共有49项修改，
+  不是回气属性。当前不启用20%、35%套用或其它猜测回气方案。
+  最新用户反馈：狂蜂/飞雀“可以释放，但是资源条不回复，只能放两次飞雀”。
+  990597实机flow2狂蜂17121901命中6383后实际wudu_soul_applied；0.73秒后flow3飞雀
+  accepted17104201，可信目标621070697830608，距离198.36(约1.98m)，蜃气1949→0。
+  这证明有目标分支被接通，不把近距离分支日志扩大为30m追踪动作全部验收。
+  资源问题确实未闭环：当前只扣费+魂标，无毒爆/回气。原130级attr_custom_0_restore=0，
+  原噬魂说明仅证10秒到期/重复植蛊爆裂回气、头目更多，没有具体回复量。
+  用户已明确拒绝“临时20%最大蜃气”的替代规则，要求继续找原版数值；禁止启用该猜测。
+  Buff族/两份CommCfg/等级基值/原技能说明与Lua/相关native ID审计均已留证；
+  35%蝙蝠武曲是独立当前诀要条件，不能套给噬魂，也未自动激活或强加原35%执行。
+  原地修正实机已通过：用户回复“有了”。990597普通会话实际flow1，
+  selected0，17104001 accepted→17104101，蜃气3898→1949；原始Log1793462759。
+  狂蜂真实命中→有目标分支已见上述flow2/3；大范围追踪动作未另行实机确认。
+  用户明确飞雀也须原地可放。76abade会话只收到黑雾17105001/灵蛇17106001/
+  索命17107001及飞雀请求，尚无狂蜂17121901；飞雀被no_eligible_soul_target拒绝，
+  未扣蜃气。这过度限制了选中未带蛊敌人的原地施放。
+  已取消该拒绝：无合格目标走原17104101周身动作；有本人有效魂标走17104201追踪。
+  未改标记来源/30米/生死/场景资格，不把selected RID当植蛊。
+  原全套回归881项通过（static/advanced_skills/tracking_regression_latest.json）；
+  后续回落修正42项advanced与4项root路由通过。
+  用户已允许重启测试；上一轮76abade已complete，普通入口新版
+  990597dcc9b4481a870f201d09caf309/game69488，running/attached/fallback_ready。
+  原地已验收；当前主要缺口为原回气数值，不把近距离分支日志当成30米完整动作验收。
+
+五毒特殊技能与珑铸：本轮基础离线修复验收完成（2026-10-31）
+
+后续追踪条件更新（独立研究/未改运行版）
+  用户明确补充：飞雀自动追踪带噬魂的敌对方；再次澄清“有噬魂蛊即可，不必先放寄生诀”。
+  native_wudu_tracking.py+8项测试已完成按状态来源/场景/有效期/敌对/生死/范围的资格判断。
+  支持group171401而不是硬锁噬魂第5级171405，寄生另组不当作噬魂前置或替代。
+  此项尚未接生产；副本聊天持有运行窗口并负责敌方权威状态与后续目标动作/路径接线。
+  详见static/advanced_skills/TRACKING_CONTRACT.txt；不把纯资格测试称作自动追踪已实机修复。
+
+最终验收（以下段落覆盖后文历史状态）
+  普通重启新会话5ea4a8208afd46d49ce9309dfd31bb71，用户明确“两项都正常”：
+  飞雀无需control补发即可飞跃/下刺，灵蛇刺骨·劲松心元已激活/特效重登保留。
+  新log真实17104001 flow2/3 accepted，visual_branch17104101，原半蜃气3898→1949→0。
+  原marker生命周期已实际按scheduled_response161/162发送和清理，不会永久停留。
+  该动作是明确的离线周围无目标视觉分支；选中目标追击暂不支持且不扣资源；
+  飞雀目标追击/落地真实伤害尚未恢复，不把动作验收说成完整原服务器战斗。
+  隐身用户已实测能触发；时长30s及解除规则由用户明确批准，非原版时长宣称。
+  最终原13槽存档+1998/DA3type40/4349已自动恢复27201。180904仍97，
+  silver1000000/bound_silver689273均为试验前原余额，GM50000000仅发放一次并全部按原费消耗。
+  全程source/purchase/version10保持其他经脉/心法/灵势/经纬/神兵/地图/队伍修复。
+  旧珑铸逐级/部分exp、职业13的8组、太白21601穿透callback仍保守拒绝收费，不声称完整恢复。
+  最新源检查：494主回归发现1个jump guard契约问题已局部修复；修后jump4/路由4通过；
+  最新无目标视觉固化后advanced20+路由4通过；Longzhu codec7/catalog4/atomic6/migration2通过。
+  代码/资源/辅助审计位于native_wudu_advanced.py、native_longzhu*.py、longzhu_protocol.py、
+  static/advanced_skills、static/longzhu；REA无MCP，全为有证据来源的本地静态/纯读工作。
+  所有一次性观察/等待probe均已结束；当前无需手工control，未留下额外定时观察器。
+
+21:56最新实机与固化更新（覆盖早期待验收/无动作状态）
+  82f166已实机：用户明确“隐身能触发”“（心元/特效）有效果”。
+  433A实际slot6/count2/material2:17成功→433B；27200→27201已保存。
+  获准50000000测试费GM17d2...最初被旧离线GM后台抢先读新schema错误，未发款；
+  在新role online后仅重排同transactionID，最终applied，未建立第二笔。
+  激活后钱回到silver1000000/bound_silver689273原余额，180904同GUID99→97。
+  4348两次raw0→4349成功；新1998/DA3type40/1B8均已实际发送。尚需重登保留核验。
+  飞雀原先只扣蜃气无动作，用户明确确认；不能把原marker补齐当修复完成。
+  完整新增ClientLua阶段纯读214549：7项stage0/空Lua，未遗漏驱动；无原client自动child。
+  原help说明周围/噬魂目标下刺；17104101→171042是无目标原生1.5s动画，castType0，
+  全DEFAULT、无移动组，不能加POSTPONE或猜水平距离。
+  bounded下一真实无目标cast视觉probe已完成，证据feique_visual_probe_20261031_215328.json；
+  用户明确“看到了飞跃或下刺动作”。无内存写入/原生函数调用/额外伤害或成本。
+  native_wudu_advanced.handle_entry已固化：仅selected_target_id0时在原Buff之后发
+  17104101原START|DEFAULT视觉，branch_policy=offline_original_no_target_surrounding_visual_v1。
+  有目标追击未恢复时直接拒绝且不扣费，不伪造目标/移动/落地伤害。
+  此最新改动已过20专项+4实际172路由测试，尚需最后普通重启确认不依赖control。
+  测试两次耗尽3898蜃气曾通过单次GM restore_resources补回，流水c5e7b4b9637640038b026551dfa5ace7；
+  金钱/物品未通过此资源恢复改变。新重登会按既有非持久职业资源初始化。
+
+21:37普通入口部署
+  旧6b044已正常complete。新82f16636e209439eb1fa885ab7001a18 running。
+  queue_longzhu_test_fund.py --submit 已执行，唯一流水17d2bc2fc244428f87dfd6662fcc975f
+  pending，待yuan1进入由既有LiveGM处理，不能再另加第二笔。
+  已异步请求用户测试飞雀/潜行及解除；第二问激活27200→27201并查看开关/效果。
+  static/longzhu/check_live.py SESSION可纯读看入场、状态包、钱包/材料/进度/GM流水。
+  尚未收到新实机结果，不能宣布功能完成；当前源码与新actorcontroller已统一加载。
+
+21:36部署前验证更新
+  494项主回归：493通过、1跳跃foreign actor的既有ValueError契约被新guard提前return[]。
+  已将Wudu foreign guard放回原jump.validate之后，保持旧jump契约。
+  修后jump4+Wudu路由4+Longzhu原codec/catalog11均通过；新增growth totaldeco1也通过。
+  此项无剩余失败；未为这处局部校验顺序变更重复完整161秒回归。
+  目前已通知地图聊天准备统一重启，6b044收到正常stop请求；待complete后普通入口启动。
+  测试费仍未提交（request17d2bc2fc244428f87dfd6662fcc975f），需旧会话结束后再入队。
+
+21:33接线更新
+  native_wudu_advanced.py+runtime_skills.json已完成，19专项测试；root接Skills/Coordinator。
+  career_profiles只对职业5合入原12个hidden资源，不改学习列表/快捷栏；7个script_casts
+  均由marker约束；17104404/17111501和被动17131101未任意授权。
+  飞雀入口解除旧unsupported判定，遵循50%门槛、半max蜃气（native power9）消耗；
+  发入口15F及原171041/1065状态，0.9/1秒到期移除。不得自动选/施放后续技。
+  百鬼潜行按用户接受规则171110状态30秒，重按/其他成功武学/切图清理。
+  绑定ItemEffects对象，后续替换powers字典不会断链。原generic姿态/方向/位移流程保留。
+  修正Skills外层seen对这些入口/隐藏招式直接返回[]，防重放Buff包续时。
+  root真实172路由4项通过；测试含wrongactor、被动/未知变体、资源不足不取消旧phase。
+  growth额外技能deco全源合并测试通过，不将16200357当技能学习或伪加属性。
+  主回归运行中session70817，有1项失败尚待最终输出修正，不能称最后全过。
+  用户另明确允许补50000000碎银测试费并手动激活灵蛇刺骨·劲松27201：
+    原费用50000000，需180904*2，现有99；补款后实际激活扣2，原余额可保留。
+    queue_longzhu_test_fund.py准备，只能按固定角色/固定金额/固定idempotentID提交；
+    request_id17d2bc2fc244428f87dfd6662fcc975f；当前仅记录授权，尚未submit。
+  此前猜测十字望月廉价不成立，已查原27700需6个/139350000，未按猜值操作。
+  珑铸实际试验目标仅27200→27201，由用户在新客户端点击；不擅自改progress激活。
+
+21:20阶段更新（覆盖下文早期未知/未接线描述）
+  用户明确接受临时离线规则：飞雀persist1000/900按毫秒；百鬼潜行30秒，
+  再次施放、使用其他武学、切图解除。不可声称还原原版服务端时间。
+  技能专家正在独立native_wudu_advanced.py实现；root后续接Skills并保持被动身份。
+  Longzhu主资源snapshot205835四表112/4/1439/125全部0error，plain112/4完全交叉。
+  snapshot210931 CommCfg确认固定180904玲珑炉·劫火、feedTeji1002，非旧1001。
+  native_longzhu_catalog原报价current行成本、指定GUID完整0→1，原filter104组；
+  root追加保护：太白21601含未恢复的DF_PENETRATION回调，不收费假交付。
+  因而目前103组可激活，职业13的8组及太白21601暂拒扣款；部分exp暂拒。
+  新心元224行全部attr_ids空，唯21601有技能deco16200357；不是普通外观ID。
+  native_longzhu.py已接查询/完整槽保存/升级/开关，经cultivation_adapters(role)挂入。
+  Store.VERSION10支持旧2..9读档；旧4系统仅在内存加longzhu空项，不主动写盘。
+  1998必须先填13共享槽，再DA3/type40发owned activated main tejiIDs（非decoIDs）；
+  原state0开/1关，4349通知；native按真实最高等级资格算开关，不强行全满。
+  完整保留13槽精工/琢磨/琅纹/多层附魔字段与尾5flags，不能靠珑铸覆写别的系统。
+  profile.deco_ids中央合并base所有源与拥有心元iDeco；在187后1B8全量同步。
+  当前candidate无1B8，14base无deco字段，神兵含deco原拒绝，尚无其他受管源遗漏。
+  功力/五维逻辑沿用原fresh growth，心元新表无附加属性，不虚构属性收益。
+  已测migration2、adapter6（精确原材料/费用/重放/重登/I/O/其他字段保持）、
+  原native codecs7、catalog4；主回归489通过（最新额外1B8/profile改动仍待最终回归）。
+  所有测试为临时存档。当前实际游戏仍旧6b044，尚未载入新源码；不宣称已实机。
+  当前真实role有180904*99（slot17），钱包银两1000000+碎银689273，
+  不足激活原新心元50m..240m成本；不要擅自增加用户钱包或免费激活。
+  地图聊天01a18f60-46d8-78e0-8b99-690bbcfcedbb静态研究原伤害/掉落，已两轮纯RPM
+  结束，不占输入/启停；保留native_instances.py/fresh_records_protocol.py原进度查询更新。
+
+用户范围
+  飞雀夺杯、百鬼夜行等技能；珑铸心元功能；珑铸特效。
+  用户明确反馈“点击或按键无反应”，不把界面存在当作功能已恢复。
+
+当前协调与基础
+  普通运行6b04432cb16b402785b2f8dc4d68b1aa，130级五毒yuan1。
+  GM/经脉聊天01a18a06-2dcf-7393-a017-b0bdfaff2c50已释放窗口和core，无后台观察。
+  保留最新经脉1D6B/4589→1D79、36槽等级条件、4598type0差量；
+  保留心法突破NTFtype0及无前置45AC、灵势、棋子、神兵、属性单位与评分。
+  保留native_solo_team及507F/5080话本入口/退出；最新基线主回归479通过。
+  REA技能已读，§6要求并行独立问题；MCP缺失此前已诊断，不重装环境。
+  依实际存档与当前profile合成，不单独用career_profiles覆盖已保存养成。
+
+已证技能问题
+  原本版名称“飞雀夺怀”17104001，“百鬼潜行”17111001。
+  飞雀入口behavior0、无subSkills、Logic非空，旧route以unsupported_career_branch拒绝。
+  实际当前日志多次17104001→拒绝；17111001只回复单visual，不含潜行状态。
+  17131101为passive，不能因用户点击就强制当主动施放。
+  纯读runtime_20261031_205116保存3个原SkillData八脚本及定义，无hooks/calls/writes。
+  初解飞雀Logic含AddBuff171041/1065；额外消耗/条件有171502和Custom0。
+  第4+参数/时长仍缺，不先授永恒Buff、不猜消耗或技能分支。
+  下一联合纯读：已证9个实际子技、完整16B参数、相关Buff/behavior。
+
+珑铸已定位
+  武学页面按钮“珑铸心元”是招式表现相关，不先视作另造一个心元数值系统。
+  原帮助称9级可改变招式特效，须以实际TeJi表细规则为准。
+  原接口：433A/B珑铸升级；433E/F特效信息；4340/41特效选择；4348/49开关。
+  原4348发送一个原始byte；4349响应byte在前、i32ret在后，state含义不可凭直觉翻转。
+  native UI action294C8EA、receiver1D34910；group wrapper3C1EA60/union3C1C280。
+  EquipPosTeJiLevelTable为112行×6*i32，TeJiItemTable为4原材料180901..180904。
+  主EquipTeJiTable/BehaviorDeco需严格原字段/运行资源，不能从中文说明造等级/概率。
+  资源/协议专家分别在static/longzhu独立保存证据；root负责生产state/router/事务集成。
+
+工作分工
+  mall_period_audit：技能原脚本/动作/Buff；独立advanced_skills模块，不改native_gameplay。
+  gift_equipment_audit：TeJi原表/规则/运行reader；不改存档和core。
+  longzhu_protocol：独立longzhu_protocol.py及原decoder测试；root接线。
+  当前尚无生产功能改动，无角色资源发放或真实存档手改，不应宣布功能已修复。
+飞雀追踪新增接线（尚待加载及实机验收；优先于下方旧“独立未绑定”记录）
+  用户已接受“狂蜂/爆魂/凤凰实际命中副本敌人→本人噬魂蛊10秒→飞雀30米追踪”离线规则，
+  不需寄生诀。新native_wudu_dungeon.py经DungeonRuntime HP成功提交后登记；
+  native_wudu_advanced.py绑定可信planner，验证目标路径可建之后才扣原半条蜃气。
+  wudu_pursuit_protocol.py原3BEFEF0 CPU解码验证target2/方向36/自身路径31，
+  目标来自当前instance+scene+role已生成活敌方。路径真实wire起终点，不把80当冲刺距离。
+  新增12项边界/codec/真实事务测试；advanced共40项，副本33+战斗68+旧Wudu路由4通过。
+  狂蜂可直接施放；爆魂特殊引导/凤凰连招完整路线未恢复，不从first child假装完成。
+  本轮不额外伪造飞雀落地伤害、毒爆或回气，不自动给新心元套旧范围增强。
+  debf565468194d56a426c146a7d7b0dc/game55580旧窗口保持；已请求用户确认重启时机。
+  实机未验收，勿标记“追踪已修复”。追踪合同见static/advanced_skills/TRACKING_CONTRACT.txt。
+

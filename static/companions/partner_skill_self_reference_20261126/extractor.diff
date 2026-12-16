@@ -1,0 +1,11 @@
+--- before/extract_partner_ai_skills.py
++++ D:\天涯明月刀\analysis\codex_takeover\static\companions\extract_partner_ai_skills.py
+@@ -47,7 +47,7 @@
+             args = operation['arguments']
+             if (operation['operation_name'] == 'CastSkill' and len(args) >= 3
+                     and args[0] == dict(flag=1, value='EventSource')
+-                    and args[1] == dict(flag=1, value='EventTarget')
++                    and args[1] in (dict(flag=1, value='EventTarget'), dict(flag=1, value='EventSource'))
+                     and args[2]['flag'] == 0 and args[2]['value'].isdecimal()):
+                 result.append(int(args[2]['value']))
+     return result

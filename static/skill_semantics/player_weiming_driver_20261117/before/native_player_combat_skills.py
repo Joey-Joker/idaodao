@@ -1,0 +1,15 @@
+"""已接收的原真人主击形状；逐段身份不从客户端隐藏技能编号推断。"""
+HEGUANG=18108001
+WEIMING=18103001
+LEAVES={HEGUANG:(HEGUANG,),WEIMING:(18103101,18103201,18103301,18103401,18103501)}
+
+
+def check(root,skill):
+    if root not in LEAVES or skill not in LEAVES[root]:
+        raise ValueError('真人主击不属于已接入的原根技能及子段')
+
+
+def attack_facts(root):
+    if root not in LEAVES:raise ValueError('真人主击没有已接入的招式事实')
+    return dict(counterable=True,attack_is_ranged=root==HEGUANG,pierces_immunity=False,
+        pierces_control_immunity=False,attack_has_control=False,incoming_unblockable=False)

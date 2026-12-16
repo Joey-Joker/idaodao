@@ -1,0 +1,59 @@
+2026-10-29 12:00 本地技能/物品修复检查点
+
+已由用户确认：
+- W行走/停止及视角。
+- 技能、物品图标恢复；武学页比原四项更完整（服务端学习13原资源主技能）。
+- 第2断龙枪、第3疾风枪、第4伏龙枪都有攻击动作。
+- 两种道具可显示、右键使用扣数、整组拖动，使用后显示冷却。
+- 阴霄丹从槽1移到槽17后剩3，山药粥槽0剩4；f090重启日志已恢复该状态。
+
+武器根因已取得动态证据，正在普通启动入口做fresh验收：
+装备真ID6201001长枪/6202001大弓，均本版本职业2、等级1、耐久1000，容器1槽0/1。
+仅3e82增量包会创建正确装备，但不会完成全部角色初始化。
+runtime113823：实际avatar存在，bag-ready unit+1518=0；51项装备ID提取失败。
+runtime114705：原生5FB空批完成初始化后flag=1，但换模仍失败。
+runtime115134：actorData6存在，必需的actorData10(GeFashionInfoData)不存在。
+runtime115635：原生48D双空列表确保外观组件，51IDs提取返回1且首2为正确枪/弓ID，
+2577160应用返回1。48D零项是追加0，不清已有外观/装备；5FB零项仅完成已有背包初始化。
+因此根因不是单纯延时；此前一次“晚期重发后武器动作同步”的反馈不足以证明时序假说。
+正式实现：收到0xD47地图加载完成后发送5FB→48D→3E82，保持原GUID和物品状态。
+D47由EVENT_LOADING_MAP_FINISH/EVENT_SCENE_ENTER_FINISHED发送；每次3FD会重置bag-ready。
+详见static/items/WEAPON_DISPLAY_FINDINGS.txt、BAG_INIT_5FB_FINDINGS.txt。
+
+其余已固化修复：
+1. ListenServer UI帧调用1cec953跳过槽位tick，作用域限定的返回值修复已接入启动hook。
+2. 6F5初始化普通背包32格。515同步6基础+169战斗属性缓存，DA3职业power9=326/326。
+3. 15F routine0x101；入口15303001→15303101、15306001→15306101执行真实资源行为。
+4. 云龙五现要求选敌（SM_SELECT_TARGET/SI_ENEMY/SMT_POINT），空场景不发请求是原生条件。
+5. 13主技能按原资源rank1学习；原4快捷栏保持。未知无行为分支及主动调用被动返回原生17D。
+6. 普通背包零数量拖动代表整组，已据真实请求修正。移动/交换/拆分/合并有守恒测试。
+7. 道具180秒CD同步4269；存档offline_inventory.json含数量/位置/GUID/生命内息/到期时间。
+   使用/移动先原子保存再确认；损坏存档报错不重置；空包不补货。
+
+验证：8项存档测试、6项Items/真实本机socket集成测试、5项传输测试通过；
+道具wire/effect/CD/移动守恒及13技能分发测试通过。新增行为各有相应测试；不声称有完整战斗测试。
+原生命/内息满值时人工验证使用扣数，不冒称实测过缺血治疗。
+
+入口：根目录启动本地离线.cmd已默认NativeServer；启动本地漫游旧版.cmd保留旧回放。
+open_offline.ps1使用.NET SHA256检查固定候选，兼容Windows PowerShell缺Get-FileHash时的环境。
+基础candidate仍原player_speed_candidate.dat SHA c41b71edd6dfdea24ebfb3931e9070f8c48e01c0e7b810a1d216f6efb8a52b8b。
+当前测试启动自普通CMD，最新会话见last_session.log。之前各会话停止均恢复SavedPacket与临时防火墙规则。
+feature_trace、equipment_refresh_trace、feature_test_low_powers三flag全部禁用。
+
+明确未实现：敌人/NPC、技能伤害结算、权威位移/Buff/完整连招、任务商店掉落、全部物品效果、
+装备更换和装备属性重算、角色位置/任务保存。13学习条目不等于13完整战斗能力。
+物品目前支持两种已验证消耗品，武器为固定初始装备。本任务不能表述为完整官方离线服务端。
+
+12:20 fresh验收未通过：5cb9（普通启动，自动5FB+48D+3E82）用户仍报告手持武器不出现。
+该会话由用户正常退出0x0，SavedPacket与防火墙清理完成。当前无运行游戏。
+因此115635的51ID/apply返回1只证明数据路径，不能代替画面验收。
+继续检查2577aa0早退条件(actor+e24/e25)、模型名和真正188dc20提交，及技能武器状态事件。
+背包/技能图标、动作、物品拖动/CD/存档成功结论保持；武器显示仍未完成。
+
+后续2739会话：长枪/大弓的四个真实QSAvatarEffect对象及网格/骨骼均已加载。用户解锁后截图背挂武器可见，按3时仍留背上。姿态actor161c=1，背挂visible201=1/手持=0。BF5进入战斗姿态请求每次出现在172施放前，目前未处理；正在补对应原生状态同步。一次force重建实验已结束且禁用，不应接入正式启动。
+
+13:10 BF5修复：battle_state_protocol.py从原生decoder核实DA3/type27=BEi32。Skills处理本角色count1/state0或1请求，回复27B原生状态包。runtime130945当前2739实测收到后unitEB0 -1→1，actor161c 1→2（caller1a2e254）。3项真实ReplaySession分派测试、codec异常/ownership测试、6项Items集成回归与13技能分派验证通过。等待手持动作人工确认及普通入口重启验收。
+
+普通入口新会话a633fcb594024ccdac55be189cd9956a已进入九华，装备初始化日志正常。前会话2739已complete，replay restored/firewall complete。所有*.flag诊断开关禁用。当前仍待新会话人工按3确认手持挥动；自动UI输入未生效，未声称已通过画面验收。
+
+最终武器画面验收通过（用户本轮双回复）：2739单包试验与普通入口a633新会话均确认长枪进入手中并随攻击挥动。a633.server.jsonl记录自动battle_state_sync状态1和0；没有手工control补发，无诊断flag。正式修复为BF5→DA3/type27，非force重建。此前各待验收/武器仍未完成段落保留为历史时点，以本段为准。技能伤害/NPC等未实现范围保持不变。

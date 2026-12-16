@@ -1,0 +1,202 @@
+{
+  "updated_at": "2026-11-05T20:37:26.289140+08:00",
+  "objective": [
+    "打造",
+    "精工",
+    "琢磨",
+    "天心铸",
+    "琅纹",
+    "洞见"
+  ],
+  "human_craft_policy": "接受，开放有完整原始成本的配方",
+  "policy_scope": "用户已明确批准四项离线重建规则；不免费赠送材料。",
+  "source_backup": "deployment_backups/equipment_growth_before_20261105_180110",
+  "source_sha256": {
+    "native_items.py": "735bd46d72d090fa9149386399e9073fed1390950c928851fda9efe51cdbd6ed",
+    "native_purchase_store.py": "a1b401fc91eaaba108e1e0cf5c135fdbbb36022f97407ae020de6d8cb2f9d4c0",
+    "native_inventory_store.py": "9638cafb42e7370f439154dccb8310a2822b378e384843d11632406f69ee6e58",
+    "native_longzhu.py": "38a05e897859a773c28bdaff8dcbb9e1f95c2d008ad112624941c025e9a6a192",
+    "native_growth_profile.py": "1055fcbd1fb93d4057bf04dac9d61666f2e7635625e401119288c6c0ac0a1a91",
+    "native_cultivation.py": "9a1f8202f724d40a6fc0cfe30c059ecb0b19f93ebd2145ec720e1e57377ccf0f",
+    "cultivation_adapters.py": "3b3643c130f0b6b5db9884bf2b8501f3ca114cb6212977108fee482f66c4ac9a",
+    "career_session.py": "7c3724b77c6e0bef24bf30d52724703f31db9cb6587244185355d3f5eb5d3bfc",
+    "native_identity.py": "e2011a9d2ce6835dbadd436efd9ed4b0fd419b8424693cb170b000fad9641453",
+    "identity_crafting.py": "273758a5f07e676600dc325b4dc38b0df4770db2e6023278aa82b293d513e33d",
+    "offline_prototype.py": "d1ecf6b062b2a3f76698ddac05b889977a41f2413bb8ad85b96b25f42680d908",
+    "native_fumo_client_bridge.py": "786b4e463cbfccc1b4472ae3a805d387fa7e3048bc1361cae2f6bc95658e5439",
+    "native_fumo_client_bridge.js": "76cc5d948541faaf01f32bd2354e0c324449b1f2885ee62a6c655223e1bcb75d",
+    "langwen_advanced.py": "fbaf591e04b411336b2d080f95c2c686330a8ee008f93b3d7235cae294deb724",
+    "native_langwen_quality.py": "f4bf0f18c8765a0de706729af8d8296f706ded6523e46ba49905a0fa76dd560f",
+    "native_canpian.py": "7fe987c4b488fd3badd3abee6429776aa67a1e85807e58ce193018aec8b673ed",
+    "canpian_random_policy.py": "2ee773f605a94f5d4b051d417bcfbcdee3ceaeb943bf94ef2db4d296f7d079a5",
+    "xinfa_fragment_item.py": "0d6348fc927b63f8c6d1fcda14090793ca5105728919c96bb31e1289ebbedab9",
+    "identity_craft_unlocks.py": "1957d627e0deeebe600d37495f5a1c9f147222b914c238299ed4e8b8aac8942e",
+    "freeze_skill_release.py": "e720665dff8e1fc4e82b395882027b82c9a0d4d59ddd0a1e4ec742533f6e5c57"
+  },
+  "code_store_version": 23,
+  "real_save_versions": {
+    "role_inventory_281475032260658.mall.json": 2,
+    "role_inventory_281475032260659.mall.json": 22,
+    "role_inventory_281475032260660.mall.json": 21
+  },
+  "runtime": {
+    "session": "6795703c5188460a861180a28d6ffab4",
+    "state": "running-at-role-list",
+    "start_stop_owner": "01a18a19-5295-7343-8e96-77dea0322721",
+    "server": "offline_sessions/6795703c5188460a861180a28d6ffab4.server.jsonl",
+    "hook": "offline_sessions/6795703c5188460a861180a28d6ffab4.hook.jsonl",
+    "role_selected": false
+  },
+  "capture_files": [
+    "static/equipment_growth/1575b50dc9d74bc58c643d8c85062be8_growth_resources.json",
+    "static/equipment_growth/1575b50dc9d74bc58c643d8c85062be8_fumo_resources.json",
+    "static/equipment_growth/1575b50dc9d74bc58c643d8c85062be8_craft_fragment_resources.json"
+  ],
+  "completed": [
+    "原版精工9表、天心铸6表及洞见18模板均在原客户端角色列表只读采集完整；旧采集会话已关闭。",
+    "2367条原成本完整打造配方开放；2189条缺失图谱来源的配方按用户批准离线学习，不发材料。",
+    "精工、琢磨原材料、经验、费用、上限与冷却接入同一原子事务；仅当前生效PVP装备受益。",
+    "天心铸秘谱学习、原权重洗练、保留替换、积分与属性已接入；新增原管理器消费桥，尚待真实界面核验。",
+    "琅纹开孔、镶嵌、卸下、升级、分解、熔炼及方案已接入；原共鸣算法715组合对原函数验证通过，待原品质采集。",
+    "洞见容器9、原物品扩展13、收集、批注、升级、推敲及回收接入；合法池等概率解锁按用户批准启用。",
+    "三个真实旧档的临时副本分别由v2/v21/v22迁移到v23并完整往返，真实档哈希未改。",
+    "固定250项真实琅纹品质采集成功：40蓝/120紫/90金；只读27128B/0.0272秒，绑定已发布并加入新freeze。",
+    "修复洞见38条原特技中20条可选extra属性缺省导致KeyError，114组合测试通过。",
+    "真实天心铸学习→洗练候选不生效→替换后属性生效→重新读取，以及琅纹升级/分解/方案守恒，均以原请求在临时Store验证。",
+    "基于实际250品质验证13部位×天/地两组共26组原琅纹属性，全部解析成功。"
+  ],
+  "tests_actual": [
+    {
+      "suite": "inventory/purchase/pet/sort/7craft",
+      "count": 65,
+      "seconds": 7.744,
+      "passed": true
+    },
+    {
+      "suite": "Longzhu/migration/Cultivation/profile/Langwen/growth-before-Canpian-join",
+      "count": 33,
+      "seconds": 4.244,
+      "passed": true
+    },
+    {
+      "suite": "actual equipment integration",
+      "count": 5,
+      "seconds": 4.886,
+      "passed": true
+    },
+    {
+      "suite": "equipment integration plusCanpian pure afterjoin",
+      "count": 20,
+      "seconds": 4.919,
+      "passed": true
+    },
+    {
+      "suite": "approvedcraft pure rules",
+      "count": 8,
+      "seconds": 1.811,
+      "passed": true,
+      "note": "8 passed in12-test run;4 unrelated fixture build_money errors subsequently fixed"
+    },
+    {
+      "suite": "original Craft rules",
+      "count": 16,
+      "seconds": 0.406,
+      "passed": true
+    },
+    {
+      "suite": "all equipment_growth current modules",
+      "count": 153,
+      "seconds": 31.421,
+      "passed": true
+    },
+    {
+      "suite": "core Store/pet/Longzhu/migration/Cultivation/Identity/crafting",
+      "count": 80,
+      "seconds": 11.123,
+      "passed": true
+    },
+    {
+      "suite": "fixed250 reader and immutable binding boundary",
+      "count": 3,
+      "seconds": 0.042,
+      "passed": true
+    },
+    {
+      "suite": "Canpian current source plus9 integration",
+      "count": 35,
+      "seconds": 12.344,
+      "passed": true
+    },
+    {
+      "suite": "all38 original teji matching/main+secondary/nonmatching",
+      "count": 2,
+      "subcases": 114,
+      "seconds": 0.613,
+      "passed": true
+    },
+    {
+      "suite": "movement and two Fumo UI bridges",
+      "count": 56,
+      "seconds": 17.706,
+      "passed": true
+    },
+    {
+      "suite": "career physical contract afterrepeat-fix",
+      "count": 68,
+      "seconds": 64.5,
+      "passed": true
+    }
+  ],
+  "remaining": [
+    "用户已进入150级yuan1；天心铸原管理器已实际初始化，但原生入口/标签仍缺。当前先完成用户新请求飘雪穿云落地优化，旧会话已由owner结束。",
+    "六项原生UI与实际操作尚待验收，尤其Fumo原管理器消费桥。",
+    "237条打造成本仍缺原始材料定义；18项洞见特定心法额外属性倍率及20项特技描述技能增强缺原服务逻辑，保留明确pending，不猜造。"
+  ],
+  "agents": {
+    "equipment_growth": "owns new equipment_growth_protocol/native_equipment_growth/fumo_protocol/native_fumo and independent tests;root edits sharedfiles",
+    "langwen_insight": "advanced Langwen only/newadvanced module;root owns already delivered native_langwen/langwen_protocol",
+    "craft_sources": "owns identity_craft_unlocks/native_canpian/canpian_protocol/xinfa_fragment_item and source reports;root integrates sharedfiles"
+  },
+  "human_offline_policy": "全部接受，按上述离线规则补齐",
+  "save_copy_qa": "static/equipment_growth/REAL_SAVE_COPY_QA_20261105.json",
+  "quality_binding": {
+    "static/equipment_growth/langwen_quality_binding.json": "2ee2e6048c98822aba604b8c85fea241cd28acd3bc5d1f181010a5bce597fa1c",
+    "static/equipment_growth/94e0149a735b49c6ac5ddb68514f2311_langwen_quality_resources.json": "946861f752f978bfd15e9c7bac23fd4292d8367657286965fd1d0546cc0fe17a"
+  },
+  "freeze": {
+    "path": "static/learning/skills_release_freeze.json",
+    "sha256": "0858b3274214f1550485122d47569abde2b53170bbdbc9e6e2a02c135074b00e",
+    "compiled": 373,
+    "sources": 598
+  },
+  "ui_observed": {
+    "role_list": false,
+    "game_window_title": "天涯明月刀",
+    "fumo_client_bridge_ready": true,
+    "input_attempts": 2,
+    "role_selection_changed": false,
+    "native_setter_verified": true,
+    "role_selected": true,
+    "actual_level": 150,
+    "txz_entry": "missing: user confirms;grind panel only Zhuomo/Langwen/TownWeapon tabs",
+    "txz_panel_visible": false
+  },
+  "bound_quality_qa": "static/equipment_growth/BOUND_LANGWEN_ATTRIBUTE_QA_20261105.json",
+  "latest_user_priority": "轻功连续起飞/落地已人工验收；继续天心铸原入口验收",
+  "landing_handoff": "static/movement/AIR_RUSH_LANDING_20261105.json",
+  "first_flight_handoff": "static/movement/FIRST_FLIGHT_LANDING_20261105.json",
+  "txz_entry_evidence": "static/equipment_growth/fumo_entry_findings.json",
+  "txz_entry_diagnosis": "原native无条件隐藏title_id5，Flash有完整UI链；独立入口候选测试中，未接startup。",
+  "first_flight_runtime": "d2285804a0984bd48850a417ff65959d",
+  "txz_entry_candidate": {
+    "files": [
+      "native_fumo_entry_bridge.py",
+      "native_fumo_entry_bridge.js"
+    ],
+    "startup_joined": true,
+    "root_review": "4 tests passed0.388s; original array/member APIs and scopes reviewed; input name optional proved from native+Flash consumers",
+    "next": "Actual original tab5/InitTXZPanel UI acceptance pending"
+  },
+  "repeat_flight_handoff": "static/movement/REPEAT_FLIGHT_LANDING_20261105.json",
+  "movement_acceptance": "static/movement/REPEAT_FLIGHT_LANDING_20261105.json"
+}

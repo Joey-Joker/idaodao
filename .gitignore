@@ -1,0 +1,57 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Misc stray files
+$null
+
+# Runtime sessions, logs, saves, databases
+offline_sessions/
+offline_sessions*/
+tmp/
+*.log
+*.jsonl
+*.pid
+*.tmp
+*.bak
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+role_*.json
+offline_*.json
+session_*.json
+
+# Historical deployment snapshots & backups
+*_deployment_*/
+deployment_*/
+*_backup_*/
+gm_backups/
+progression_backups/
+shenbing_backups/
+phase[0-9]*_*/
+villa_*_verify_*/
+villa_dirty_acceptance_*/
+dungeon_client_qa/
+
+# Heavy extracted game-table JSON/data dumps under static/ (keep Python code & tests!)
+static/dungeons/
+static/**/*.json
+static/**/*.txt
+static/**/*.lua
+static/**/*.csv
+static/**/*.md
+*.bin
+*.asm
+*.xml
+*.png
+*.jpg
+*.jpeg
+*.dds
+*.tga
+*.zip
+*.7z
+*.exe
+*.dll
+*.sfc
+*.vfs

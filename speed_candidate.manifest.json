@@ -1,0 +1,42 @@
+{
+  "candidate_sha256": "5a05244f5b4e02001b34713991180888ddeba658b2c56ba69ac82722c561a827",
+  "candidate_bytes": 6575,
+  "source_sha256": "aba5b106001b27930f5ac9b96d929ff1e7562c8a1cef97c54dbebb96aeef28e6",
+  "fields": {
+    "ullRid": 55550001,
+    "bNum": 1,
+    "bApp": 0,
+    "bType": 6,
+    "iBase_speed": 500,
+    "iSpeed": 500,
+    "iBattle_speed": 500,
+    "iBack_speed": 0,
+    "wAcceleration": 0,
+    "wAcceleration_down": 0
+  },
+  "response_inner_bytes": 43,
+  "response_wire_bytes": 47,
+  "response_inner_hex": "0000002b00000dad00000dad00000000034fa031010006000001f4000001f4000001f40000000000000000",
+  "evidence": {
+    "registration": "1d53acf/1d53ad6: opcode0xdad ->1d17d20",
+    "group": "3c32070; case3c33e9a ->3af2960; scene group has no login trailer",
+    "body": "3af2960: BEu64 ullRid,u8 bNum<=16,u8 bApp; count records of u8 selector+union",
+    "variant": "3af1ce0 table3af1f9c: selector6 ->3af1d93 ->3aed310",
+    "speed_record": "3aed310/3aed4a0: four BEi32 base/speed/battle/back and two BEu16 accelerations",
+    "consumer": "1d17f50 table1d19028 selector6 ->1d1828f; normal path1d18327 calls visual vtable+308",
+    "setter": "ManPlayer vtable54aee18+308 points1a1ad20; writes encryptedfloat+C64",
+    "resource": "static/attr_career2_level1.json AC_BADAO level1 attr_speed_walk=500"
+  },
+  "assumptions": [
+    "iSpeed and iBattle_speed use unmodified resource base500 for this isolated probe; no real server capture available",
+    "iBack_speed=0 and accelerations=0 explicitly untested; ordinary walking branch ignores back and passes zero acceleration",
+    "bApp=0; type6 path does not read bApp",
+    "Requires existing actor; runtime must confirm handler, speed setter, and actual coordinate displacement"
+  ],
+  "checks": [
+    "43-byte full decoder consumption",
+    "field roundtrip and native count bound",
+    "all replay records roundtrip",
+    "postscene order and isolated EOF phantom"
+  ]
+}

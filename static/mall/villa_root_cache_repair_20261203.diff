@@ -1,0 +1,64 @@
+--- before/npc_terrain.py
++++ after/npc_terrain.py
+@@ -426,7 +426,7 @@
+             except Exception:
+                 return  # The presentation bridge can detach during scene teardown.
+ 
+-def build_hook():
++def build_hook(*, villa_root_cache=True):
+     root=Path(__file__).resolve().parent
+     from identity_context_bridge import build_hook as identity_hook
+     from fashion_placement_bridge import build_hook as fashion_hook
+@@ -442,4 +442,5 @@
+  if (typeof previous === 'function') previous.apply(this, arguments);
+  if (typeof globalThis.__offlineIdentityContextTick === 'function') globalThis.__offlineIdentityContextTick();
+ }; })();
+-'''+fashion_hook())
++'''+fashion_hook()+(chr(10)+(root/'static/npc/villa_root_cache_repair.js').read_text(encoding='utf-8')
++                     if villa_root_cache else ''))
+--- /dev/null
++++ static/npc/villa_root_cache_repair.js
+@@ -0,0 +1,43 @@
++// 离线别业：同RID换根后重算根，避免新根缓存遮蔽旧根邻墙更新。
++// 当前六函数完整字节身份与原Modify/Delete对照见2026-12-03验收记录。
++(() => {
++  'use strict';
++  const module = Process.getModuleByName('WuXia_Client_dx12.exe');
++  const at = address => module.base.add(address - 0x400000);
++  const guards = [{"address":48373024,"hex":"40555356574156488d6c24c94881eca000000048c745b7feffffff488bf24c8bf14c8bc2488d556fe84319c3fd488d5577498bcee8b7869afd4c8bc0488b456f493b007412488b40284881c4a0000000415e5f5e5b5dc3488b46204885c00f8461010000807e63000f845701000033db48895dc7895dcf488d4dd7e8503d45ff48895de7b8ffff0000668945ef48895df3895dfbc645ff0ae8933918fe0f10000f114503895d13e8843918fe0f10000f29451748895d27c7452fffffffff488b5e20e8294cc9fe4c8bd0488b4828448b414033d2488bc349f7f04c8b49388bca498b14c94885d274180f1f8000000000483b1a7410488b92b00000004885d275ef4b8b14c14b3b14c174114883c210740b488d4dc7e8b6380000eb194885db74594c8d45c7488bd3498b4a18e83f348b0084c07445488b45e748894567488b4ddf4885c97432bfffffffff8bc7f00fc1410883f8017521488b5ddf488b03488bcbff10f00fc17b0c83ff01750b488b4ddf488b01ff500890eb4f488b4ddf4885c97432bfffffffff8bc7f00fc1410883f8017521488b5ddf488b03488bcbff10f00fc17b0c83ff01750b488b4ddf488b01ff50089033c04881c4a0000000415e5f5e5b5dc348894567488d5567e82e000000488bd8488bd6498bcee8f07b06fe488918488bc34881c4a0000000415e5f5e5b5dc3"},{"address":48373536,"hex":"488bc44889480855488d68a14881eca000000048c745d7feffffff488958104889701848897820488bfa33db48895de7895def488d4df7e8943b45ff48895d07b8ffff00006689450f48895d13895d1bc6451f0ae8d73718fe0f10000f114523895d33e8c83718fe0f10000f29453748895d47c7454fffffffff488b1fe86e4ac9fe4c8bd0488b4828448b414033d2488bc349f7f04c8b49388bca498b14c94885d27411483b1a7410488b92b00000004885d275ef4b8b14c14b3b14c174114883c210740b488d4de7e802370000eb194885db74684c8d45e7488bd3498b4a18e88b328b0084c074548b45ef894567488b0d3aeb9c034883c130488d5567e82de695fd84c074360fb64d4a488b45074885c0741b84c974094885c0741284c9740eb101488b7de784c9480f45f8eb1132c9488b7de784c9480f45f8eb03488b3f488b4dff4885c97432beffffffff8bc6f00fc1410883f8017521488b5dff488b13488bcbff12f00fc1730c83fe01750b488b4dff488b11ff520890488bc74c8d9c24a0000000498b5b18498b7320498b7b28498be35dc3"},{"address":10827408,"hex":"4c89442418488954241048894c24084883ec48488b442450488b40104889442428488b442450488944243048837c2428007458488b4424284883c020488bd0488d4c2420e8c7ced4ff4c8b442460488bd0488b4c2450e895e301000fb6c085c0751a488b4424284889442430488b442428488b40084889442428eb0d488b442428488b004889442428eba0488b44245048394424307445488b4424304883c020488bd0488d4c2420e863ced4ff4c8bc0488b542460488b4c2450e831e301000fb6c085c07516488b542430488b4c2458e8cbcfd2ff488b442458eb17488b442450488bd0488b4c2458e8b2cfd2ff488b4424584883c448c3"},{"address":15244016,"hex":"488954241048894c24084883ec684c8b442478488d542438488b4c2470e81e08f6ff488d542448488b4c2470e8ef0894ff488bd0488d4c2438e8d2fe95ff0fb6c085c07523488d4c2438e8110a94ff4c8bc0488b542478488b4c2470e82f7fbeff0fb6c085c07443488d4424504889442440488d542438488b4c2440e8df6e92ff488b4c247848894c24204c8b08440fb6442430488d542458488b4c2470e87d7b0100488b004889442438488d4c2438e8ab0994ff4883c0084883c468c3"},{"address":48384912,"hex":"488bc455488d68a14881eca000000048c745d7feffffff4889580848897010488978184c897020488bda4c8bf14883c208e89ad9ffff33ff48897de7897def488d4df7e8180f45ff48897d07b8ffff00006689450f48897d13897d1bc6451f0ae85b0b18fe0f10000f114523897d33e84c0b18fe0f10000f29453748897d47c7454fffffffff488b3be8f21dc9fe488b58204885db7408f0ff4308488b58204885ff75054032f6eb134c8d45e7488bd7488b4818e847068b000fb6f0bfffffffff4885db742a8bd7f00fc1530883fa01751e488b03488bcbff108bc7f00fc1430c83f801750a488b03488bcbff5008904084f6740d488d55e7498bcee8cfd8ffff90488b5dff4885db74288bc7f00fc1430883f801751c488b03488bcbff10f00fc17b0c83ff01750a488b03488bcbff5008904c8d9c24a0000000498b5b10498b7318498b7b204d8b7328498be35dc3"},{"address":48382864,"hex":"488bc4554154415541564157488d68a14881ecc000000048c74527feffffff4889580848897010488978184d8be14d8be8488bf24c8bf933db48895db7895dbf488d4dc7e8171745ff48895dd7b8ffff0000668945df48895de3895debc645ef0ae85a1318fe0f10000f1145f3895d03e84b1318fe0f10000f29450748895d17c7451fffffffff488b3ee8f125c9fe488b58204885db7408f0ff4308488b58204885ff75054532f6eb144c8d45b7488bd7488b4818e8460e8b00440fb6f0bfffffffff4885db742a8bd7f00fc1530883fa01751e488b03488bcbff108bc7f00fc1430c83e801750a488b03488bcbff5008904584f675054032f6eb3d837e540074150f1046440f1145a7488d5658488d4da7e8b9ce5cfe4c896424204d8bcd488bd6498bcfe866000000488d55b7498bcfe80a05000040b601488b5dcf4885db74288bc7f00fc1430883e801751c488b13488bcbff12f00fc17b0c83ff01750a488b13488bcbff520890400fb6c64c8d9c24c0000000498b5b30498b7338498b7b40498be3415f415e415d415c5dc3"}];
++  const branch = at(0x2e21d63), started = Date.now();
++  const hex = (p, n) => Array.from(new Uint8Array(p.readByteArray(n)),
++    b => b.toString(16).padStart(2, '0')).join('');
++  const state = {status: 'waiting', address: '0x2e21d63', original: '7412', repaired: 'eb12'};
++  globalThis.offlineVillaRootCacheRepair = state;
++  function apply() {
++    const mismatched = [];
++    for (const guard of guards) {
++      let actual = hex(at(guard.address), guard.hex.length / 2);
++      if (guard.address === 0x2e21d20 && actual.slice(0x43 * 2, 0x45 * 2) === 'eb12')
++        actual = actual.slice(0, 0x43 * 2) + '74' + actual.slice(0x44 * 2);
++      if (actual !== guard.hex) mismatched.push('0x' + guard.address.toString(16));
++    }
++    if (mismatched.length) {
++      if (Date.now() - started < 120000) return;
++      clearInterval(timer);
++      Object.assign(state, {status: 'unsupported', mismatched});
++      send({kind: 'villa_root_cache_repair', ...state});
++      return;
++    }
++    clearInterval(timer);
++    const alreadyApplied = hex(branch, 2) === 'eb12';
++    if (!alreadyApplied) Memory.patchCode(branch, 1, p => p.writeU8(0xeb));
++    if (hex(branch, 2) !== 'eb12') throw Error('villa root-cache patch readback differs');
++    Object.assign(state, {status: 'applied', already_applied: alreadyApplied, full_function_guards: guards.length});
++    send({kind: 'villa_root_cache_repair', ...state});
++  }
++  const timer = setInterval(() => {
++    try { apply(); }
++    catch (error) {
++      clearInterval(timer);
++      Object.assign(state, {status: 'failed', reason: String(error)});
++      send({kind: 'villa_root_cache_repair', ...state});
++    }
++  }, 250);
++})();

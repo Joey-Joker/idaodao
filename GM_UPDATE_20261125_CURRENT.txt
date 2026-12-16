@@ -1,0 +1,29 @@
+GM工具更新记录 · 2026-11-25
+
+目标
+  将近期已写入统一角色存档的成就、师妹、伙伴和东陵羽林宫进度纳入GM角色概览。
+  保持GM概览为存档事实投影，沿用命令桥v4与既有角色操作入口。
+
+改动
+  - gm_features.py将展示版号从3升至4，新增成就完成数、条件进度、积分与评分，
+    师妹收养/技能库/卡片、伙伴解锁/阵容/装备/派遣，以及羽林宫通关节点和存档体力。
+  - 未初始化的羽林宫显示“尚无已保存的羽林宫记录”。读取摘要不初始化或修改存档。
+  - GM页面日期更新为2026.11.25；更新根目录GM工具说明和README。
+  - GM命令桥仍为v4。旧在线快照会由服务端按展示版号补充新摘要字段。
+  - 社交状态回归夹具补齐当前存档契约要求的32位请求令牌。
+
+验证
+  - python -B -m unittest static.test_gm_features static.test_gm_social static.test_gm_v4_catalog：10项通过。
+  - python -B static/test_gm_v4_ui.py：33项摘要、13组预设、10种货币、命令桥门禁及宽窄布局通过。
+    8条界面验证命令留在临时队列。
+  - 本机服务经open_gm.ps1普通入口启动，/health返回version=4；game_running=false，
+    live_gm_version=0，worker_error=null，GM命令队列待执行数为0。
+  - 5个角色中4个API状态成功返回展示版号4及33项摘要，均含4个新增摘要。
+
+待处理
+  角色“缘”读取返回“invalid partner state structure”。其统一存档版本为253，
+  partners字段缺少当前partner_state要求的promotion_quests字段。该角色的API状态
+  因存档迁移失败而无法生成，本轮未修改角色存档。
+
+备份
+  修改前文件保存在deployment_backups/gm_update_20261125_before/。

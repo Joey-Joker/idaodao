@@ -1,0 +1,474 @@
+--- before/housing_furniture.py
++++ after/housing_furniture.py
+@@ -164,6 +164,7 @@
+         import housing_villa_union
+         import housing_villa_attention
+         import housing_villa_bid_cancel
++        import housing_villa_protocol
+ 
+         if mid in housing_villa_directory.REQUESTS:
+             return housing_villa_directory.handle(self, mid, inner)
+@@ -175,6 +176,8 @@
+             return housing_villa_attention.handle(self, mid, inner)
+         if mid == housing_villa_bid_cancel.wire.BID_CANCEL:
+             return housing_villa_bid_cancel.handle(self, inner)
++        if mid == housing_villa_protocol.BUILDING_QUERY:
++            return self.villa.building_query(inner)
+         if mid in VILLA_EDIT:
+             from housing_villa_placement import edit_land
+ 
+--- before/housing_villa_protocol.py
++++ after/housing_villa_protocol.py
+@@ -19,7 +19,7 @@
+ TRANSFER_CANCEL, TRANSFER_CANCEL_REPLY = 0x72A9, 0x72AA
+ BID_CANCEL, BID_CANCEL_REPLY = 0x72FA, 0x72FB
+ SCENE = 0x72F6
+-BUILDING_SYNC, VERSION_SYNC = 0x71B6, 0x7303
++BUILDING_QUERY, BUILDING_SYNC, VERSION_SYNC = 0x71B5, 0x71B6, 0x7303
+ PAGE_SIZE = 13  # 391C8AC: astLand_arr 的原始上限。
+ ATTENTION_PAGE_SIZE = 15  # 391CF2C: 关注列表astLand_arr上限。
+ TRANSFER_PAGE_SIZE = 10
+@@ -39,6 +39,13 @@
+     if int.from_bytes(packet[16:24], 'big') != actor:
+         raise ValueError('别业请求角色不符')
+     return request_body(mid, packet)
++
++
++def decode_building_query(actor, packet):
++    payload = body(BUILDING_QUERY, actor, packet)
++    if len(payload) != 4:
++        raise ValueError('别业建造信息查询长度无效')
++    return struct.unpack('>i', payload)[0]
+ 
+ 
+ def decode_browse(actor, packet):
+--- before/housing_villa_scene.py
++++ after/housing_villa_scene.py
+@@ -218,6 +218,55 @@
+             _views.discard(self)
+         return []
+ 
++    def building_query(self, packet):
++        store = self.housing.store
++        try:
++            wire.decode_building_query(store.actor, packet)
++        except ValueError:
++            return []
++        with transaction_lock(store), purchase_save_guard:
++            context = store.state.travel['instance']
++            if (context is None or context['phase'] != 'active' or store.state.travel['pending']
++                    or (context['plane_id'], context['map_id']) != (catalog.PLANE, catalog.MAP)
++                    or self.ready is None or self.ready[0] != context['id']
++                    or context['id'] not in self.surfaces):
++                return []
++            try:
++                from native_purchase_store import PurchaseStore
++                from role_appearance_store import store_path
++
++                store.assert_current_save()
++                owners = visitable(store)
++                address = catalog.local_lands()[context['id']][:2]
++                access = {land: owner for land, owner in owners.items()
++                          if catalog.local_lands()[land][:2] == address}
++                if (context['id'] not in access or access != self.access
++                        or any(owners.get(land) != self.owners[land] for land in self.surfaces)):
++                    return []
++                packets = []
++                for land in sorted(self.surfaces, key=lambda rid: (rid != context['id'], rid)):
++                    owner = owners[land]
++                    source = store if owner == store.actor else PurchaseStore(
++                        store_path(store.path.parent, owner), owner, store.policies,
++                        wall_clock=store.wall_clock, mono_clock=store.mono_clock)
++                    if source.persisted_sha256 is None:
++                        raise PurchaseError('共建地皮所有者存档缺失')
++                    layout = source.state.villa_furniture
++                    if layout and layout['land'] != land:
++                        raise PurchaseError('别业家具布局与土地权属不一致')
++                    attributes = catalog.lands()[catalog.local_lands()[land][2]]
++                    packets.append(wire.building(land, owner, layout.get('version', 0),
++                        int(attributes['iSlotID']), self.surfaces[land]))
++            except (PurchaseError, OSError) as error:
++                return [build_system_chat(str(error), server_time=int(store.wall_clock()))]
++            pending, self.edits = self.edits, []
++            self.remember(pending)
++            if pending:
++                from housing_villa_placement import warehouse_snapshot
++
++                packets.append(warehouse_snapshot(store.state))
++            return [*pending, *packets]
++
+     def poll(self, travel):
+         store = self.housing.store
+         context = store.state.travel['instance']
+--- before/static/test_mall_villa_template_application_20261126.py
++++ after/static/test_mall_villa_template_application_20261126.py
+@@ -678,11 +678,32 @@
+                 materials_and_wallets_unchanged=True, saved_scheme_unchanged=True,
+                 reentry_saves_and_counters_unchanged=True)
+ 
++            # 原建造信息刷新由真实会话分发；保留字段不充当土地ID或页码。
++            refresh_before = [(s.path.read_bytes(), s.state.next_guid) for s in (reloaded_store, partner)]
++            refresh_versions = {s.state.villa_furniture['land']: s.state.villa_furniture['version']
++                                for s in (reloaded_store, partner)}
++            for reserved in (0, 9, -1):
++                refreshed = reloaded.handle_request(0x71B5, frame(0x71B5, struct.pack('>i', reserved)))
++                self.assertEqual([roles.op(p) for p in refreshed], [0x71B6, 0x71B6])
++                self.assertEqual([struct.unpack_from('>Q', p, 12)[0] for p in refreshed], [new_land, land])
++                for packet in refreshed:
++                    rid, owner, version = struct.unpack_from('>QQi', packet, 12)
++                    self.assertEqual(version, refresh_versions[rid])
++                    self.assertEqual(owner, actor if rid == new_land else partner.actor)
++                    self.assertEqual(native_decode(0x71B6, packet[12:]), (0, len(packet)-12))
++            self.assertEqual([(s.path.read_bytes(), s.state.next_guid)
++                              for s in (reloaded_store, partner)], refresh_before)
++            OBSERVED['building_refresh'] = dict(request='0x71B5', reply='0x71B6',
++                reserved_values=[0, 9, -1], measured_lands=2, latest_owner_versions=True,
++                original_decoder_full_consumption=True, saves_and_counters_unchanged=True,
++                real_career_session_dispatch=True)
++
+             visible_before = set(villa.entities)
+             unchanged = reloaded_store.path.read_bytes(), partner.path.read_bytes()
+             world = auction.world_state(reloaded_store)
+             world['formal_unions'] = []
+             _replace_purchase_bytes(reloaded_store.path.parent / auction.WORLD_FILE, auction.encode_world(world))
++            self.assertEqual(reloaded.handle_request(0x71B5, frame(0x71B5, bytes(4))), [])
+             cleared = villa.poll(target_travel)
+             self.assertEqual([roles.op(p) for p in cleared], [0x7212, 0x72F6])
+             count, = struct.unpack_from('>i', cleared[0], 12)
+@@ -697,7 +718,12 @@
+             self.assertTrue(villa.poll(target_travel))
+             expected_home = {placement.floor_rid(new_land)} | placement.entities(reloaded_store.state.villa_furniture).keys()
+             self.assertEqual(set(villa.entities), expected_home)
++            own_refresh = reloaded.handle_request(0x71B5, frame(0x71B5, bytes(4)))
++            self.assertEqual([roles.op(p) for p in own_refresh], [0x71B6])
++            self.assertEqual(struct.unpack_from('>Q', own_refresh[0], 12)[0], new_land)
+             self.assertEqual((reloaded_store.path.read_bytes(), partner.path.read_bytes()), unchanged)
++            OBSERVED['building_refresh'].update(revoked_snapshot_suppressed=True,
++                                                refreshed_home_only_after_reload=True)
+             OBSERVED['scene_refresh'] = dict(sent_entity_count=len(visible_before),
+                 remove_count=count, native_cleanup_decoded=True, reload_only_own_land=True,
+                 both_saves_unchanged=True, source_and_observer_entities_tracked=True,
+--- /dev/null
++++ after/static/mall/test_housing_villa_building_refresh.py
+@@ -0,0 +1,148 @@
++"""原71B5刷新只读已测高且仍有权进入的地块，使用最新所有者版本。"""
++from copy import deepcopy
++import struct
++import unittest
++from unittest.mock import patch
++
++import housing_villa_auction as auction
++import housing_villa_catalog as catalog
++import housing_villa_protocol as wire
++from housing_furniture import HousingFurniture
++from housing_placement_protocol import ENTITY_MOVE, entity_update
++from native_purchase_store import _replace_purchase_bytes
++from static.mall.test_housing_placement_protocol import native_decode, request
++from static.mall import test_housing_villa_scene as fixtures
++
++
++class VillaBuildingRefreshTests(unittest.TestCase):
++    def setUp(self):
++        self.base = fixtures.VillaSceneTests()
++        self.base.setUp()
++        self.addCleanup(self.base.doCleanups)
++        self.housing, self.villa = self.base.housing, self.base.villa
++        self.housing.villa = self.villa
++
++    def query(self, reserved=0, *, actor=None, payload=None):
++        actor = self.base.actor if actor is None else actor
++        payload = struct.pack('>i', reserved) if payload is None else payload
++        return HousingFurniture.handle_request(self.housing, 0x71B5,
++            request(0x71B5, payload, actor=actor))
++
++    def load(self, *, both=False):
++        if both:
++            self.base.terrain.take.return_value['points'].append(
++                dict(key=str(self.base.home), ok=True, physical_z=50118.25))
++        self.assertEqual(self.villa.poll(self.base.travel), [])
++        self.assertTrue(self.villa.poll(self.base.travel))
++
++    def saved(self):
++        return tuple((source.path.read_bytes(), deepcopy(source.state.villa_furniture),
++                      source.state.next_guid, deepcopy(source.state.furniture),
++                      deepcopy(source.state.items), deepcopy(source.state.wallets))
++                     for source in (self.base.store, self.base.owner_store))
++
++    def test_native_reserved_values_refresh_authorized_measured_lands_without_writes(self):
++        self.load(both=True)
++        before = self.saved()
++        for reserved in (0, 7, -1, -2**31, 2**31-1):
++            with self.subTest(reserved=reserved):
++                self.assertEqual(native_decode(0x71B5, struct.pack('>i', reserved)), (0, 4))
++                packets = self.query(reserved)
++                self.assertIsNotNone(packets)
++                self.assertEqual([int.from_bytes(p[4:8], 'big') for p in packets], [0x71B6, 0x71B6])
++                self.assertEqual(packets, [
++                    wire.building(self.base.land, self.base.owner, 7,
++                        int(catalog.lands()[catalog.local_lands()[self.base.land][2]]['iSlotID']),
++                        50117.375),
++                    wire.building(self.base.home, self.base.actor, 0,
++                        int(catalog.lands()[catalog.local_lands()[self.base.home][2]]['iSlotID']),
++                        50118.25)])
++                for packet in packets:
++                    self.assertEqual(native_decode(0x71B6, packet[12:]), (0, len(packet)-12))
++        self.assertEqual(self.saved(), before)
++        self.assertEqual(self.base.terrain.request.call_count, 1)
++
++    def test_refresh_uses_latest_partner_version_and_drains_pending_updates_once(self):
++        self.load()
++        draft = deepcopy(self.base.owner_store.state)
++        draft.villa_furniture['version'] = 8
++        self.base.owner_store._commit(draft)
++        pending = [entity_update(ENTITY_MOVE, (self.base.entity,)), wire.version_sync(self.base.land, 8)]
++        self.villa.edits.extend(pending)
++        before = self.saved()
++        packets = self.query()
++        self.assertIsNotNone(packets)
++        self.assertEqual(packets[:2], pending)
++        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in packets],
++                         [0x7213, 0x7303, 0x71B6, 0x72C0])
++        self.assertEqual(struct.unpack_from('>QQi', packets[2], 12), (self.base.land, self.base.owner, 8))
++        self.assertEqual(self.villa.edits, [])
++        self.assertEqual(self.villa.poll(self.base.travel), [])
++        self.assertEqual(self.saved(), before)
++        self.assertEqual(len(self.query()), 1)
++
++    def test_unmeasured_land_is_not_returned(self):
++        self.load()
++        packets = self.query()
++        self.assertIsNotNone(packets)
++        self.assertEqual(len(packets), 1)
++        self.assertEqual(struct.unpack_from('>Q', packets[0], 12)[0], self.base.land)
++
++    def test_loading_travel_and_wrong_map_cannot_refresh(self):
++        self.assertEqual(self.query(), [])
++        self.assertEqual(self.villa.poll(self.base.travel), [])
++        self.assertEqual(self.query(), [])
++        self.assertTrue(self.villa.poll(self.base.travel))
++        context = self.base.store.state.travel['instance']
++        for key, value in (('phase', 'loading'), ('map_id', 10001), ('id', self.base.home)):
++            with self.subTest(key=key):
++                old = context[key]
++                context[key] = value
++                self.assertEqual(self.query(), [])
++                context[key] = old
++        self.base.store.state.travel['pending'] = {'test': True}
++        self.assertEqual(self.query(), [])
++
++    def test_actor_and_payload_must_match_original_request(self):
++        self.load()
++        before = self.saved()
++        self.assertEqual(self.query(actor=self.base.owner), [])
++        for size in (0, 3, 5):
++            with self.subTest(size=size):
++                self.assertEqual(self.query(payload=bytes(size)), [])
++        self.assertEqual(self.saved(), before)
++
++    def test_revoked_union_does_not_leak_snapshot_or_drain_queue(self):
++        self.load(both=True)
++        pending = entity_update(ENTITY_MOVE, (self.base.entity,))
++        self.villa.edits.append(pending)
++        state = auction.world_state(self.base.store)
++        state['formal_unions'] = []
++        _replace_purchase_bytes(self.base.root/auction.WORLD_FILE, auction.encode_world(state))
++        self.assertEqual(self.query(), [])
++        self.assertEqual(self.villa.edits, [pending])
++
++    def test_changed_land_owner_invalidates_the_old_measured_snapshot(self):
++        self.load(both=True)
++        state = auction.world_state(self.base.store)
++        state['lots'][str(self.base.land)][0] = self.base.actor
++        state['lots'][str(self.base.home)][0] = self.base.owner
++        _replace_purchase_bytes(self.base.root/auction.WORLD_FILE, auction.encode_world(state))
++        self.assertEqual(self.query(), [])
++
++    def test_owner_load_failure_preserves_pending_notifications_and_all_saves(self):
++        self.load(both=True)
++        pending = entity_update(ENTITY_MOVE, (self.base.entity,))
++        self.villa.edits.append(pending)
++        before = self.saved()
++        with patch('native_purchase_store.PurchaseStore', side_effect=OSError('isolated query read failure')):
++            packets = self.query()
++        self.assertIsNotNone(packets)
++        self.assertTrue(any(b'isolated query read failure' in p for p in packets))
++        self.assertFalse(any(int.from_bytes(p[4:8], 'big') == 0x71B6 for p in packets))
++        self.assertEqual(self.villa.edits, [pending])
++        self.assertEqual(self.saved(), before)
++
++
++if __name__ == '__main__':
++    unittest.main()
+--- /dev/null
++++ after/static/mall/inspect_villa_edit_flags_and_refresh_20261201.py
+@@ -0,0 +1,170 @@
++"""离线保存融合mask位、建造信息刷新及池塘批量请求的原生证据。"""
++from hashlib import sha256
++import json
++from pathlib import Path
++import struct
++import sys
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
++from static import current_listen_static as native
++from static.mall import emulate_empty_actor as interpreter
++from static.mall.inspect_villa_entity_create_transform_20261130 import function_evidence
++from static.mall.inspect_villa_building_resource_boundary_20261201 import window
++from housing_placement_protocol import MOVE_ROW
++import housing_villa_protocol as wire
++
++
++class WindowBoundary(Exception):
++    pass
++
++
++def run_window(cpu, start, boundaries):
++    original = interpreter.instruction
++    def instruction(address):
++        if address in boundaries:
++            raise WindowBoundary(address)
++        return original(address)
++    interpreter.instruction = instruction
++    try:
++        cpu.run(start)
++    except WindowBoundary as boundary:
++        return boundary.args[0]
++    finally:
++        interpreter.instruction = original
++    raise ValueError('原指令窗口未到指定边界')
++
++
++if __name__ == '__main__':
++    windows = [window(start, end) for start, end in (
++        (0x36D8668, 0x36D8694), (0x36D0D9C, 0x36D0DB8),
++        (0x2E239AF, 0x2E239C3), (0x3BB7A4F, 0x3BB7A9F),
++        (0x38F24D0, 0x38F2540), (0x38F2540, 0x38F2579),
++        (0x3BB23E0, 0x3BB24E6), (0x3BB3B10, 0x3BB3E74),
++        (0x3914250, 0x3914324), (0x3BB7B8F, 0x3BB7BDF),
++        (0x3BB37E0, 0x3BB3B10), (0x3BB3F20, 0x3BB3FF5))]
++    functions = [function_evidence(a) for a in (0x36CD810, 0x36CE3B0,
++        0x36CF190, 0x36CF450, 0x36D3920)]
++    asm = {row['address']: row['asm'] for item in windows+functions for row in item['instructions']}
++    checks = {
++        '0x36d8668': 'movzx eax, byte ptr [rdi + 0x2c]',
++        '0x36d866e': 'mov byte ptr [rbx + 0x60], al',
++        '0x36d8675': 'shr al, 1',
++        '0x36d8679': 'mov byte ptr [rbx + 0x61], al',
++        '0x36d8680': 'shr al, 2',
++        '0x36d8685': 'mov byte ptr [rbx + 0x63], al',
++        '0x36d868c': 'shr al, 3',
++        '0x36d8691': 'mov byte ptr [rbx + 0x62], al',
++        '0x36d0d9c': 'movzx eax, byte ptr [rsi + 0x60]',
++        '0x36d0da0': 'mov byte ptr [rbx + 0x68], al',
++        '0x36d0da3': 'movzx eax, byte ptr [rsi + 0x61]',
++        '0x36d0da7': 'mov byte ptr [rbx + 0x69], al',
++        '0x2e239af': 'cmp byte ptr [rdx + 0x68], r13b',
++        '0x2e239b9': 'cmp byte ptr [rdx + 0x69], r13b',
++        '0x36cd981': 'mov byte ptr [rcx + 0x60], 1',
++        '0x36ce8eb': 'mov byte ptr [rdi + 0x60], al',
++        '0x36ce8f5': 'mov byte ptr [rdi + 0x61], bl',
++        '0x36cf1fc': 'mov byte ptr [r9 + 0x61], 0',
++        '0x36cf7de': 'mov byte ptr [rbx + 0x61], r15b',
++        '0x36cf7e2': 'mov byte ptr [rbx + 0x60], r12b',
++        '0x36cf843': 'mov byte ptr [rbx + 0x61], 1',
++        '0x36d3ab5': 'mov byte ptr [rsi + 0x60], 1',
++        '0x3bb7a95': 'call 0x38f2540',
++        '0x3bb397d': 'cmp eax, 0x40',
++        '0x3bb3a84': 'cmp eax, 0x100',
++        '0x3bb3f99': 'cmp eax, 0xb',
++    }
++    for address, expected in checks.items():
++        if asm[address] != expected:
++            raise ValueError((address, expected, asm[address]))
++    labels = {0x57AFC18: '[iReserved]', 0x57E2FB0: '[stVilla_building_info_query]',
++        0x57B2EA0: '[bNew_scale]', 0x57B2DE8: '[bScale_negative]',
++        0x57B2FEC: '[wId]', 0x57B2FF8: '[wType]',
++        0x57E30C0: '[bCube_type]', 0x57E3100: '[iBorder_count]',
++        0x57E2DB8: '[stBuilding_dig_req]', 0x57E2DD0: '[stBuilding_dig_rsp]'}
++    for address, expected in labels.items():
++        if native.string(address) != expected:
++            raise ValueError((hex(address), expected, native.string(address)))
++    CPU, OUTPUT, STREAM = interpreter.CPU, interpreter.OUTPUT, interpreter.STREAM
++    mask_probes = []
++    for mask in range(256):
++        payload = (struct.pack('>ii', 7, 1)
++            + MOVE_ROW.pack(0x7E00000000000001, 86400., 316800., 50117.375,
++                            0., 0., 0., 1., 0x7300000000000001, mask, 10, 0, 0, bytes(4))
++            + struct.pack('>iBQi', 0, 1, 0x7300000000000001, 9))
++        cpu = CPU(payload)
++        cpu.reg.update(rdx=0x71AF, r8=STREAM)
++        result = cpu.run(0x3BB73C0)
++        if result != (0, len(payload)) or cpu.read(OUTPUT+8+0x2C, 1) != mask:
++            raise ValueError(('原移动包mask偏移', mask, result))
++        editor, action = OUTPUT+0x100000, OUTPUT+0x110000
++        cpu.reg.update(rdi=OUTPUT+8, rbx=editor)
++        run_window(cpu, 0x36D8668, {0x36D8694})
++        cpu.reg.update(rsi=editor, rbx=action)
++        run_window(cpu, 0x36D0D9C, {0x36D0DB8})
++        expected = [mask & 1, (mask >> 1) & 1, (mask >> 3) & 1, (mask >> 2) & 1]
++        flags = list(cpu.bytes(editor+0x60, 4))
++        if flags != expected or list(cpu.bytes(action+0x68, 4)) != expected:
++            raise ValueError(('原融合动作标志拷贝', mask, flags))
++        cpu.reg.update(rdx=action, r13=0)
++        boundary = run_window(cpu, 0x2E239AF, {0x2E239C3, 0x2E23B89})
++        eligible = boundary == 0x2E239C3
++        if eligible != (mask & 3 == 3):
++            raise ValueError(('原融合标志门槛', mask, hex(boundary)))
++        mask_probes.append(dict(mask=mask, flags=flags, passes_two_flag_gate=eligible,
++            packet_full_consumption=True, interpreted_instructions=cpu.steps))
++    query_probes = []
++    for reserved in (0, 7, -1, -2**31, 2**31-1):
++        payload = struct.pack('>i', reserved)
++        cpu = CPU(payload)
++        cpu.reg.update(rdx=wire.BUILDING_QUERY, r8=STREAM)
++        result = cpu.run(0x3BB73C0)
++        if result != (0, 4) or cpu.read(OUTPUT, 4) != reserved & 0xFFFFFFFF:
++            raise ValueError(('原刷新查询保留字段', reserved, result))
++        query_probes.append(dict(reserved=reserved, result=result))
++    geometry_probes = []
++    for cube_count, pool_count, border_count in ((1, 1, 1), (64, 50, 256), (65, 0, 0),
++                                                 (0, 51, 0), (0, 0, 257)):
++        border = struct.pack('>iQi7fB', 11, 0, 102, 86400., 316800., 50117.375, 0., 0., 0., 1., 1)
++        payload = (struct.pack('>iQiiiBi', 1, 0x7300000000000001, 5, 7, 9, 2, cube_count)
++                   + bytes((3, 4, 0, 2))*cube_count
++                   + struct.pack('>H', pool_count)+struct.pack('>4H', 7, 3, 3, 4)*pool_count
++                   + struct.pack('>i', border_count)+border*border_count)
++        cpu = CPU(payload)
++        cpu.reg.update(rdx=0x71B9, r8=STREAM)
++        result = cpu.run(0x3BB73C0)
++        valid = cube_count <= 64 and pool_count <= 50 and border_count <= 256
++        if valid and result != (0, len(payload)) or not valid and result[0] == 0:
++            raise ValueError(('原池塘边界请求容量', cube_count, pool_count, border_count, result))
++        geometry_probes.append(dict(cubes=cube_count, pools=pool_count, borders=border_count,
++                                    body_bytes=len(payload), result=result))
++    output = Path(__file__).with_name('villa_edit_flags_and_refresh_contract_20261201.json')
++    report = dict(schema='villa-edit-flags-and-refresh-contract-v1', as_of='2026-12-01',
++        producer_sha256=sha256(Path(__file__).read_bytes()).hexdigest(),
++        identity=dict(exe=str(native.EXE_PATH), exe_sha256=sha256(native.EXE_PATH.read_bytes()).hexdigest(),
++            historical_dump=str(native.DUMP_PATH), historical_dump_sha256=sha256(native.DUMP).hexdigest(),
++            dump_map_sha256=sha256(native.MAP_PATH.read_bytes()).hexdigest()),
++        windows=windows, functions=functions, instruction_checks=checks,
++        labels={hex(a): v for a, v in labels.items()}, offline_mask_probes=mask_probes,
++        native_query_probes=query_probes, native_geometry_probes=geometry_probes,
++        confirmed=[
++            '网络MOVE_ROW+0x2c的mask低两位经编辑实体+0x60/+0x61进入融合动作+0x68/+0x69；两位同时为1才通过该必要门槛。后端不需要另造两个持久标志。',
++            'mask另外两位2/3分别进入编辑实体+0x63/+0x62；scale是独立字段，不能把底板scale=10误记为mask=0xA。',
++            '71B5只有iReserved:int32；71B6应用路径已在原建筑/水池字段报告记录。当前修复接通刷新，不强制保留字段为0。',
++            '71B3实际是家具缩放，字段为iOpid/iServer_opid/ullEntity_rid/bNew_scale/bScale_negative；不是水池编辑。',
++            '71B9是至多11块土地的批量建造编辑；每地含iFix_dirty/iOpid/iServer_opid、bCube_type与至多64条4字节cube、至多50条8字节pool和至多256条45字节border。',
++            'cube字段为四个byte：x/y/z/bPool_type；pool字段为四个u16：wId/wType/x/y；不是同一种坐标记录。',
++            '已有后端可接收、保存并转发客户端生成的merged结果；完整服务端自动生成规则与池塘/边界事务仍未完成。'],
++        unknowns=[
++            '低两位是必要融合门槛，不足以替代附着平面、网格取整和邻居查找；完整融合生成仍需其余几何证据。',
++            '位置与旋转生产函数的完整语义仍需核对，不为mask标志提前命名。',
++            'bCube_type/bPool_type/wId/wType以及边界操作的完整业务语义和材料规则尚未确证，未将探针样例应用到真实土地。',
++            '历史解密指令与当前PE数据各自留hash；CPU解释探针不是新回归单元测试，也不是客户端画面验收。'],
++        scope=dict(offline_only=True, game_client_started=False, official_services_contacted=False,
++                   production_role_saves_modified=False))
++    output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+chr(10), encoding='utf-8')
++    reread = json.loads(output.read_bytes())
++    if reread['producer_sha256'] != sha256(Path(__file__).read_bytes()).hexdigest():
++        raise ValueError('报告生产脚本身份不一致')
++    print(json.dumps(dict(report=str(output), instruction_checks=len(checks),
++        mask_probes=len(mask_probes), query_probes=len(query_probes),
++        geometry_probes=len(geometry_probes)), ensure_ascii=False))

@@ -1,0 +1,49 @@
+2026-11-02 五毒穿风/跳跃新反馈
+
+人类在本聊天解锁后反馈：跳跃高度有误，进一步描述“跳跃在原地蹦跶”；穿风不触发。
+运行窗口f885给人类手动验证。人类在话本聊天明确“改成我手动验证”，覆盖旧自动QA授权。禁止本聊天或Root恢复自动按键/施放/RPM/启停。116生产源仍freeze18c43324...，本轮仅新增静态候选/临时Store测试，无生产修改、真实Store写或live操作。
+
+分工
+- 话本01a18f60-46d8-78e0-8b99-690bbcfcedbb负责跳跃高度/原地蹦跶；已向人类询问未乘骑按W+空格后是原地小跳、前进但低、还是后续段断。需避免只用1101091 ACK宣布通过。
+- 本聊天负责穿风静态候选与真实命中/免耗接线；启停仍由身份owner唯一执行，保留当前用户进度。未获当前停机时机确认，不能重启。
+- 原杀意实伤/翻滚视觉仍未验收；f885只读曾见17120001 flow51扣一次XP、八阶段，但零目标/零world_mob_hit，未把无近怪空放算通过，需人类手动/日志实证。
+
+原始已证
+- 穿风技能17130801，130五毒已学习，八callback为null，不必补送。
+- 原说明：近身打击命中后3秒内，下次微风拂柳免内息且更迅捷。
+- 原171084标记：Common1107001..8已精确免70Mana，原Logic单次ClearBuff Group171084。SkillOut按四方向映射171191..171194/ST_DEFAULT。
+- 当前common回调只支持DestructBuff/BlockEvent，遗漏动作替换；且原Logic先清标记，快速override必须读取pre-Logic旧ledger。
+- Buff171308是蜃楼8级，不能与技能同号混淆。171083 Category39仅产171080前闪标记，不是近身命中分类。
+- 保存119Buff×9callback未找到171084命中生成者，原版近身分类仍未知；不能用Category1/39无证泛化。
+
+人类对候选分类的明确纠正
+- 我曾提出只限五刀法，排除狂蜂/飞雀/杀意；人类回复“都需要触发，请您看穿风介绍”。
+- 现据此纳入8个已核攻击根：十字望月17100001、爆魂诀17101001、凤凰决杀17102001、黑雾刀法17105001、灵蛇刺骨17106001、狂蜂追命17121901、飞雀夺怀17104001、杀意17120001。该八根分类是人类确认的离线实现，不宣称找到了原版分类表。
+- 必须真实成功正伤命中NPC、原范围quote、已学穿风、当前角色/场景与原source closure；飞雀严格只原17104301落地伤害，原runtime_skills资料SHA/两行字段/script_casts/maxreach600精确桥，171041/42纯视觉不触发。杀意1/7零伤段不触发，其余六段按真实命中产生标记。
+
+可审查候选（历史；正式接入见文末，尚未加载进游戏）
+- static/combat/wudu_chuanfeng_candidate.py：纯原快速动作映射，4检查通过。
+- static/combat/wudu_chuanfeng_hit_candidate.py：8根已确认命中→3000ms171084 proposal，12检查通过；首次ledger仅内部runtime身份proof+空version0允许初始化，老场景/伪布尔不允许。只提案，既有owner commit后安装；不回滚已分配serial，不回血/补资源/写Store。
+- static/combat/chuanfeng_owner_candidate.py：单Entry ledger proposal/owner安装及分段state hook，无独立Buff权威或计时器。
+- static/combat/build_chuanfeng_integration_candidate.py：生成6个独立模块副本（common/effects/entryworld/entryruntime/worldmobruntime/dungeonruntime），绝不写冻结生产。
+- static/combat/test_chuanfeng_integration_candidate.py：11正常172→真实quote→标记→free fast roll临时Store检查已逐项通过。公私图普通/Entry/首次scope、双目标只一次、3秒/重放、charge或HP IO失败不安装、狂蜂、飞雀实际落地、XP area六伤phase均覆盖。
+- XP area原来给effects plan=None，候选逐area_quote以同phase receipt接穿风，避免遗漏杀意或每NPC重复触发。
+- XP原1025最后1000ms SkillOut block保留；测试等待正常结束再翻滚，不为被动绕开原阻塞。
+- private旧fixture scene42（int）已在本次测试自身转换为生产WorldNpcs的UUID风格str，未放宽真实scope校验。
+- 合计4+12+11=27候选检查；readiness=static/combat/chuanfeng_integration_candidate_readiness_20261102.json，独立复核116冻源全部一致。
+
+下一步
+- 话本完成跳跃分型/候选后统一审查源分工，再由人类确认具体停机时机；不能把修复授权推成自动战斗或重启授权。
+- 正式helper不可导入static.*candidate。拟将pure hit/fast/owner helper合为native_wudu_chuanfeng.py，按已测试窄锚点接6文件；common/Entry等与话本jump改动有交集，禁止并行写。
+- 正式集成后再跑必要生产回归、统一freeze/备份/普通启动，仍由人类手动验穿风与jump，并保留杀意/roll两项原目标。
+
+正式源码交接完成（2026-11-02 22时段）
+- 话本与Basic停笔后明确交本聊天6个旧hook+native_wudu_chuanfeng新helper，随后明确追加native_entry_owned_authority旧文件仅扩checkpoint资格。总计7旧+1新，已窄合并，没有整文件覆盖旧候选。
+- 备份deployment_backups/chuanfeng_before_merge_20261102_221945。8源准确SHA与handoff在static/combat/CHUANFENG_PATCH_READY_20261102.json；本聊天现已停笔生产，统一候选freeze仍只由Root生成，不覆盖当前active18c freeze。
+- 新helper合原fast/hit/owner纯逻辑，无static.*candidate生产依赖；3秒免耗/一次消费/4快速行为保留。公私普通/Entry、实际飞雀落地、XP范围每个真实伤害phase都能到穿风，同phase多目标不重复落标。
+- 完整保留FIRST原45/target normalization、Basic预处理/阶段/运动/伤害/少林Zen/CD/owned授权hooks，以及GM。独立校验Basic/Jump所有非本聊天拥有源与其handoff一致。
+- 发现并补身份owned外层IO失败泄漏：旧rollback只valid Basic，现保留该条件，额外给已学穿风五毒checkpoint（含初始scope/state=None），恢复仍校验相同actor/role/controller/store/effect；序号从不回退，不改Contracts.atomic with边界、HP顺序或授权/目标发现。
+- production27穿风检查通过；5个真实Contracts/正常quote/原_persist内部os.replace故障注入全部通过并重试只结算一次；另1个Store对象替换保护通过。
+- 受影响Basic/Common/首跳/self-selection定向61检查通过（33.977秒）；旧Basic owned+授权13个独立检查通过。两处旧测试样本更新：serial精确按失败点实际分配数保留；不符合Basic且不符合新穿风资格的测试显式去除被动，防止以旧假设否定新合法参与者。
+- 未写真实Store、未输入/RPM/启停。用户当前f885游戏继续手测，源码未加载，不能宣称穿风/首跳/杀意实伤/翻滚视觉已实机通过。
+- 后续Basic做最终227投递审计、Root生成joint candidate freeze；用户确认具体加载时机后由identity唯一普通重启，继续只手动验收。

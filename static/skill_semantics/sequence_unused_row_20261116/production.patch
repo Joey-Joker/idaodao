@@ -1,0 +1,13 @@
+--- native_career_sequence.before.py
++++ native_career_sequence.py
+@@ -189,8 +189,9 @@
+     clone.rows=dict(e.rows);clone.data=dict(e.data,entries=copy.deepcopy(e.data['entries']))
+     meta=clone.data['entries'][spell];legacy=meta.get('description_legacy')is True
+     if legacy:
+-        row=copy.deepcopy(e.row(spell));branch=meta.get('original_branch')
++        branch=meta.get('original_branch')
+         if branch is not None:
++            row=copy.deepcopy(e.row(spell))
+             if branch!=e.profile.get('branches',{}).get(spell)or branch not in e.rows:raise ValueError('Original normal branch missing')
+             child=e.row(branch)
+             if row.get('behaviorID')or not child.get('behaviorID'):raise ValueError('Audited normal entry/branch behavior changed')

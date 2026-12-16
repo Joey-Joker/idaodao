@@ -1,0 +1,50 @@
+等级与定力修复 2026-10-30
+
+用户请求：将当前角色升110级，并修复定力一直为0。
+当前角色已根据运行日志确认：五毒yuan1，RID281475032260659。
+只升级该角色，其他角色保留原等级、模型与数据。
+
+原始资源和协议
+  static/attr_level_rows.json：14职业×1..200级，共2800条，已核对原XML完整性。
+  五毒110级：HP10390、MP718、定力max100/restore8、custom0max3613。
+  定力当前值为power3，max为Fight62，restore为Fight63；不是custom槽或资源枚举ordinal。
+  3FD consumer与DA3/type26 key3回调写相同原生字段，精确证据见static/progression/。
+  2EF/303列表ActorInfo使用role.level；BE7详情已有u8 level；3FD须显式替换powers后首BEi32。
+
+实现
+  career_profiles.load_profiles(level=1)支持原表1..200级，并补所有职业powers3=fight62。
+  原先遗漏power3导致当前值0；原有max字段其实存在。保留各职业不同定力值，不统一硬写100。
+  native_role_store验证支持1..200；新建角色仍默认1，不给全部角色升级。
+  role_scene新增level参数，按Reader边界替换，不靠固定姓名或model偏移。
+  Coordinator按实际角色等级选择配置，场景、515属性缓存、DA3资源条来自同一级别。
+  progression_state.align_powers在商城统一存档加载后迁移HP/MP上限，保留各自原比例。
+  整个商城state deepcopy后单次原子提交，其他背包、装备、钱包、购买/礼包、GM、衣柜/搭配不变。
+  上限已匹配时不重写、不补满；普通重连不会借升级逻辑回血。定力初始化为该职业当前等级满值。
+  set_role_level.py须取得原会话文件锁，先备份角色文件，仅改指定RID等级；HP/MP在下次角色激活时对齐。
+  GM面板也按role.level选profile，避免离线资料仍引用1级资源。
+
+范围
+  精确整数属性继续按Definition Id-1及precision1映射；小数属性缩放、装备词缀、完整战斗未扩展。
+  Prime表未证明是累计或当级增量，因此不直接套入6维primary。未宣称全套战斗成长系统已还原。
+  本轮恢复定力正确初始化与上限同步，不伪造未实现的伤害/破定结算。
+
+验证
+  test_progression共7项（5新项+2已有职业集成）：全部通过。
+  覆盖14职业110原值、1级定力、level非法输入、列表/3FD/BE7级别一致、power3/current/max、
+  HP/MP旧存档比例迁移与幂等、完整状态保留、写失败回滚、仅目标角色修改及备份。
+  原角色4+协议6+GM12+市集18+礼包16项回归均过，未改用户数据用于测试。
+  独立原生协议与持久化代码复核未发现阻塞问题。
+
+部署记录
+  NPC聊天已通知重复对话验收完成，释放ecdf会话；本次负责统一下一次启动。
+  camp_protocol、WorldNpcs首次100F、NPCcamp10/nature5、talk_exit与新礼包链均保留。
+  已请求正常停止ecdf并关闭旧GM，待清理确认后备份/改级/普通入口重启。
+  ecdf已正常complete，回放restored、防火墙complete、cleanup_errors空。
+  升级前原角色及背包存档备份到progression_backup_yuan1_20261030；角色文件另有progression_backups独立备份。
+  set_role_level --actor281475032260659 --level110执行成功，其他三个角色保持1级。
+  新普通入口会话ae4b4d217a3746a6bb465942bfe82400，GM也已重新启动以读取新级别。
+  用户最新明确确认“110级，定力已正常”；同时确认市集特惠/修为页“均正常，不再闪退”。
+  等级、定力初始化与市集最后缺字段修复已完成实际客户端验收，当前游戏继续保留给礼包任务。
+  实际3FD复核level110/power3=100/HP10390/MP718；progression_powers_aligned将旧270/270、500/500同步为10390/10390、718/718。
+  统一存档已保存新上限，当前会话无connection_error；其他三角色仍1级。
+  原物品GUID均保留。验收期间物品/next_guid/GM历史变化可由新增GM发放指令及用户拖动解释，未由升级重置背包。

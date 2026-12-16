@@ -1,0 +1,622 @@
+--- before/native_travel.py
++++ after/native_travel.py
+@@ -403,6 +403,10 @@
+                         # never inject an unverified position message here.
+                         self.correction_at=self.clock()
+                         self.emit('travel_ground_waiting',actor=self.actor,physical_z=self.ground['physical_z'],sample_z=sample['physical_position'][2])
++                        from housing_villa_catalog import MAP as VILLA_MAP
++                        if self.location['map_id']==VILLA_MAP and sample['physical_position'][2]==0 and self.ground['physical_z']>30:
++                            queued=self.terrain.recheck_villa_height(self.scene,self.actor,self.ground,layer)
++                            self.emit('travel_ground_recheck_requested',actor=self.actor,scene=self.scene,queued=queued)
+                     elif self.clock()-self.correction_at>15:
+                         self.ground_pending=False;self.emit('travel_ground_unresolved',actor=self.actor,error='Native physics view has not reached queried ground')
+                 elif not self.height_request and self.clock()>=self.ground_retry_at:
+--- before/npc_terrain.py
++++ after/npc_terrain.py
+@@ -239,6 +239,17 @@
+                 if self.context!=context or self.sender is None:return False
+                 sender=self.sender
+             try:sender({'type':'npc_air_touchdown','payload':payload})
++            except Exception:return False
++        return True
++    def recheck_villa_height(self,scene,actor,point,layer):
++        from housing_villa_catalog import MAP
++        context=self._context(scene,actor,MAP)
++        payload=dict(context,x=point['x'],y=point['y'],physical_z=point['physical_z'],layer=layer)
++        with self.context_send_lock:
++            with self.lock:
++                if self.context!=context or self.sender is None:return False
++                sender=self.sender
++            try:sender({'type':'npc_villa_height_recheck','payload':payload})
+             except Exception:return False
+         return True
+     def play_boss_voice(self,scene,actor,map_id,npc_actor,template,cue):
+--- before/static/npc/terrain_bridge.js
++++ after/static/npc/terrain_bridge.js
+@@ -128,6 +128,7 @@
+  const signature=p=>Array.from(new Uint8Array(p.readByteArray(16))).map(v=>v.toString(16).padStart(2,'0')).join('');
+  let queue=[],scene=null,height=null,context=null,lastSampleTime=0,lastSampleReason=null,waterCache=null,lastWaterTime=0,touchdown=null;
+  let gatherEndpoint=null;
++ let villaHeightRecheck=null,villaHeightRechecked=false;
+  let bossVoices=[],damageNumbers=[],damageSequence=0,sourceSequence=0,placementSequence=0;
+  const UI_STALL_MS=100;
+  let lastUiTick=null,lastUiWork=null,lastSlowTick=null;
+@@ -247,6 +248,7 @@
+   if(!validContext(incoming)){
+    if(vipController)vipController.invalidate();
+    context=null;queue=[];scene=null;gatherEndpoint=null;lastSampleTime=0;lastSampleReason=null;waterCache=null;lastWaterTime=0;touchdown=null;bossVoices=[];damageNumbers=[];damageSequence=0;damageFallback.reset();sourceSequence=0;
++   villaHeightRecheck=null;villaHeightRechecked=false;
+    lastUiTick=lastUiWork=lastSlowTick=null;
+    damageUiTime=0;
+    if(incoming!==null)send({kind:'npc_scene_context_rejected'});
+@@ -254,6 +256,7 @@
+    if(vipController&&context&&context.actor!==incoming.actor)vipController.invalidate();
+    if(!context||['scene','actor','map_id','history_nonce'].some(k=>context[k]!==incoming[k])){
+     queue=[];scene=incoming.scene;gatherEndpoint=null;waterCache=null;lastWaterTime=0;touchdown=null;bossVoices=[];damageNumbers=[];damageSequence=0;damageFallback.reset();sourceSequence=0;
++    villaHeightRecheck=null;villaHeightRechecked=false;
+     lastUiTick=lastUiWork=lastSlowTick=null;
+     damageUiTime=0;
+    }
+@@ -294,6 +297,46 @@
+   armTouchdown();
+  });}
+  armTouchdown();
++ function armVillaHeightRecheck(){recv('npc_villa_height_recheck',message=>{
++  const job=message.payload;
++  if(validContext(context)&&job&&job.map_id===260007&&!villaHeightRechecked&&!villaHeightRecheck&&
++     ['scene','actor','map_id'].every(k=>job[k]===context[k])&&
++     [job.x,job.y,job.physical_z].every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=2147483647)&&
++     job.physical_z>30&&Number.isInteger(job.layer)&&job.layer>=0&&job.layer<=255)
++   villaHeightRecheck={...job,expires:Date.now()+3000};
++  armVillaHeightRecheck();
++ });}
++ armVillaHeightRecheck();
++ function recheckVillaHeight(){
++  const job=villaHeightRecheck;
++  const finish=(result,details={})=>{
++   villaHeightRecheck=null;villaHeightRechecked=true;
++   send({kind:'npc_villa_height_recheck_result',scene:job.scene,actor:job.actor,map_id:job.map_id,result,...details});
++  };
++  if(Date.now()>job.expires){finish('expired');return;}
++  try{
++   const sample=samplePlayer(true);
++   if(!sample)return;
++   const [x,y,z,layer]=sample.position;
++   if((x-job.x)**2+(y-job.y)**2>100**2||layer!==job.layer){finish('moved');return;}
++   if(Math.abs(sample.physical_position[2]-job.physical_z)<=30){finish('already_grounded');return;}
++   if(sample.physical_position[2]!==0||sample.z_factor!==1){finish('moved');return;}
++   const provider=at(0x67ef350).readPointer();
++   if(provider.isNull()||provider.add(0x225).readU8()!==1||provider.add(0x227).readU8()!==1)return;
++   const world=at(0x6ee5058).readPointer(),player=world.add(0x130).readPointer();
++   const target=at(0x1ab5720),vt=player.readPointer();
++   if(String(player.add(0x508).readU64())!==job.actor||!vt.equals(at(0x54aee18))||
++      !vt.add(0x1a0).readPointer().equals(target)||signature(target)!=='8891cd050000c3cccccccccccccccccc')
++    throw Error('original villa height recheck identity changed');
++   if(player.add(0x514).readS32()!==0||!player.add(0x580).readPointer().isNull()){
++    finish('transport_active');return;
++   }
++   if(player.add(0x5cd).readU8()!==0){finish('already_pending');return;}
++   // 原接口只重置测高标志；原1A8E050负责查询并更新坐标。
++   new NativeFunction(target,'void',['pointer','uint8'])(player,1);
++   finish('rearmed',{target:0x1ab5720});
++  }catch(error){finish('rejected',{reason:String(error)});}
++ }
+  function armBossVoice(){recv('npc_boss_voice',message=>{
+   const job=message.payload;
+   if(context&&job&&['scene','actor','map_id'].every(k=>job[k]===context[k])&&
+@@ -632,6 +675,7 @@
+   const landing=touchdown;touchdown=null;
+   if(landing&&Date.now()<=landing.expires)samplePlayer(true,landing);
+   else samplePlayer();
++  if(villaHeightRecheck)recheckVillaHeight();
+   if(bossVoices.length)playBossVoices();
+   const direct=damageNumbers[0];
+   const missing=damageFallback.take(direct?.order);
+--- before/static/test_native_travel.py
++++ after/static/test_native_travel.py
+@@ -140,6 +140,28 @@
+         # A new connection honours the original no-private-map-on-login policy.
+         recovered=self.make();self.assertEqual(recovered.location,ORIGIN)
+         self.assertIsNone(self.mall.store.state.travel['instance'])
++    def test_villa_zero_height_requests_one_original_recheck_and_waits_for_physics(self):
++        from npc_terrain import TerrainBridge
++        sent=[];terrain=TerrainBridge(clock=lambda:self.now);terrain.bind(sent.append)
++        t=self.travel;t.terrain=terrain
++        t.location=dict(ORIGIN,map_id=260007,x=96900,y=316944,z=0)
++        t.loaded(260007,'villa-scene')
++        def sample(z):
++            return dict(kind='npc_player_sample',scene='villa-scene',actor=str(ACTOR),map_id=260007,
++                position=[96900,316944,int(z),0],physical_position=[96900,316944,z],z_factor=1)
++        self.assertTrue(terrain.receive(sample(0)))
++        t.poll_replies()
++        query=next(row['payload'] for row in sent if row['type']=='npc_height_query')
++        self.assertTrue(terrain.receive(dict(query,kind='npc_height_result',points=[dict(
++            key='travel-ground',x=96900,y=316944,ok=True,physical_z=50117.375,wire_z=50117,z_factor=1)])))
++        disk=self.path.read_bytes();t.poll_replies();t.poll_replies()
++        commands=[row for row in sent if row['type']=='npc_villa_height_recheck']
++        self.assertEqual(commands,[dict(type='npc_villa_height_recheck',payload=dict(
++            scene='villa-scene',actor=str(ACTOR),map_id=260007,x=96900,y=316944,physical_z=50117.375,layer=0))])
++        self.assertEqual(self.path.read_bytes(),disk);self.assertTrue(t.ground_pending)
++        self.assertTrue(terrain.receive(sample(50117.375)));t.poll_replies()
++        self.assertFalse(t.ground_pending);self.assertEqual(t.location['z'],50117)
++        self.assertEqual(self.mall.store.state.travel['location']['z'],50117)
+     def test_private_exit_and_failed_exit_timeout_restore_context(self):
+         target=dict(ORIGIN,map_id=10940,x=205675,y=139585,z=0)
+         context=dict(id=123,plane_id=504342,map_id=10940,origin=ORIGIN,location=target,created=1000,
+--- before/static/test_npc_terrain.py
++++ after/static/test_npc_terrain.py
+@@ -23,6 +23,17 @@
+         got=self.bridge.player_sample('scene1',self.actor,10001)
+         self.assertEqual(got,self.sample());got['position'][0]=0
+         self.assertEqual(self.bridge.player_sample('scene1',self.actor,10001)['position'][0],269465)
++    def test_villa_height_recheck_is_bound_to_current_actor_and_scene(self):
++        ground=dict(x=96900,y=316944,physical_z=50117.375)
++        self.assertFalse(self.bridge.recheck_villa_height('villa',self.actor,ground,0))
++        self.bridge.activate('villa',self.actor,260007);before=len(self.sent)
++        self.assertFalse(self.bridge.recheck_villa_height('old',self.actor,ground,0))
++        self.assertFalse(self.bridge.recheck_villa_height('villa',self.actor+1,ground,0))
++        self.assertEqual(len(self.sent),before)
++        self.assertTrue(self.bridge.recheck_villa_height('villa',self.actor,ground,0))
++        self.assertEqual(self.sent[-1],dict(type='npc_villa_height_recheck',payload=dict(
++            scene='villa',actor=str(self.actor),map_id=260007,**ground,layer=0)))
++        self.bridge.deactivate();self.assertFalse(self.bridge.recheck_villa_height('villa',self.actor,ground,0))
+     def test_sample_age_and_new_sample(self):
+         self.activate();self.bridge.receive(self.sample());self.now+=1
+         self.assertIsNotNone(self.bridge.player_sample('scene1',self.actor,10001))
+--- /dev/null
++++ after/static/npc/test_villa_height_recheck_20261203.js
+@@ -0,0 +1,80 @@
++'use strict';
++const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
++const source=fs.readFileSync(path.join(__dirname,'terrain_bridge.js'),'utf8');
++function fixture(){
++ const memory=new Map(),receivers={},messages=[],calls=[];
++ const root=0x20000,world=0x10000,view=0x40000,physics=0x60000,provider=0x70000,secondary=0x30000;
++ let now=1000;
++ const write=(address,data)=>{for(let i=0;i<data.length;i++)memory.set(address+i,data[i]);};
++ const read=(address,length)=>Buffer.from(Array.from({length},(_,i)=>memory.get(address+i)??0));
++ const u64=(address,value)=>{const b=Buffer.alloc(8);b.writeBigUInt64LE(BigInt(value));write(address,b);};
++ const float=(address,value)=>{const b=Buffer.alloc(4);b.writeFloatLE(value);write(address,b);};
++ class P{
++  constructor(value){this.value=Number(value);} add(n){return new P(this.value+Number(n));}
++  isNull(){return this.value===0;} equals(p){return this.value===p.value;}
++  toString(){return '0x'+this.value.toString(16);} readPointer(){return new P(this.readU64());}
++  readU64(){return read(this.value,8).readBigUInt64LE();} readU8(){return read(this.value,1)[0];}
++  readU32(){return read(this.value,4).readUInt32LE();} readS32(){return read(this.value,4).readInt32LE();}
++  readFloat(){return read(this.value,4).readFloatLE();} readByteArray(n){return Uint8Array.from(read(this.value,n)).buffer;}
++ }
++ for(const[address,bytes]of[
++  [0x1a8e7d0,'488bc1488b89600500004885c9750948'],[0x182d240,'488b810001000048059c000000c3cccc'],
++  [0x1ab6100,'488b81e8040000c3cccccccccccccccc'],[0x1ab5e10,'8b81bc050000c3'],
++  [0x1ab5f40,'488d81bc050000c3'],[0x1ab5720,'8891cd050000c3cccccccccccccccccc']
++ ])write(address,Buffer.from(bytes,'hex'));
++ const context={scene:'villa',actor:'281475032260657',map_id:260007};
++ u64(0x6ee5058,world);u64(world+0x130,root);u64(root,0x54aee18);u64(root+0x508,context.actor);
++ u64(0x54aee18+0x1a0,0x1ab5720);u64(root+0x20,secondary);
++ for(const[slot,target]of[[0xe8,0x1a8e7d0],[0xb0,0x1ab6100],[0xf0,0x1ab5e10],[0xf8,0x1ab5f40]])u64(secondary+slot,target);
++ u64(root+0x578,view);u64(view,0x50000);u64(0x50000+0x1e8,0x182d240);u64(view+0x100,physics);
++ float(physics+0x9c,96900);float(physics+0xa0,316944);float(physics+0xa4,0);
++ u64(0x67ef350,provider);write(provider+0x225,[1]);write(provider+0x227,[1]);
++ const sandbox={Process:{getModuleByName:()=>({base:new P(0x400000)})},ptr:value=>new P(value),
++  Date:{now:()=>now},send:payload=>messages.push(payload),recv:(kind,callback)=>{receivers[kind]=callback;},
++  NativeFunction:function(target,result,parameters){
++   assert.equal(target.value,0x1ab5720);assert.equal(result,'void');
++   assert.deepEqual(Array.from(parameters),['pointer','uint8']);
++   return(player,value)=>{assert.equal(player.value,root);assert.equal(value,1);calls.push(value);write(root+0x5cd,[value]);};
++  }};
++ vm.createContext(sandbox);vm.runInContext(source,sandbox,{filename:'terrain_bridge.js'});
++ const activate=updates=>receivers.npc_scene_context({payload:{...context,...updates}});
++ activate({});
++ return{messages,calls,write,float,u64,root,physics,provider,activate,
++  job:updates=>receivers.npc_villa_height_recheck({payload:{...context,x:96900,y:316944,physical_z:50117.375,layer:0,...updates}}),
++  tick:()=>sandbox.__offlineNpcTerrainTick(),advance:ms=>{now+=ms;},
++  flag:()=>read(root+0x5cd,1)[0],z:()=>read(physics+0xa4,4).readFloatLE()};
++}
++let cases=0;
++function test(name,run){run();cases++;}
++test('validated original flag setter runs once without writing coordinates',()=>{
++ const f=fixture();f.job({});f.tick();assert.equal(f.calls.length,1);assert.equal(f.flag(),1);assert.equal(f.z(),0);
++ assert.equal(f.messages.find(r=>r.kind==='npc_villa_height_recheck_result').result,'rearmed');
++ f.job({});f.tick();assert.equal(f.calls.length,1);
++});
++test('stale scopes and invalid boundary values never call native code',()=>{
++ for(const updates of[{scene:'old'},{actor:'281475032260659'},{map_id:10001},{x:NaN},{physical_z:Infinity},{physical_z:0},{layer:256}]){
++  const f=fixture();f.job(updates);f.tick();assert.equal(f.calls.length,0);
++ }
++});
++test('scene changes drop queued work',()=>{const f=fixture();f.job({});f.activate({scene:'next'});f.tick();assert.equal(f.calls.length,0);});
++test('terrain readiness waits within the bounded scene lifetime',()=>{
++ const f=fixture();f.write(f.provider+0x227,[0]);f.job({});f.tick();assert.equal(f.calls.length,0);
++ f.write(f.provider+0x227,[1]);f.tick();assert.equal(f.calls.length,1);
++});
++test('expired requests cannot invoke the original setter',()=>{
++ const f=fixture();f.job({});f.advance(3001);f.tick();assert.equal(f.calls.length,0);
++ assert.equal(f.messages.find(r=>r.kind==='npc_villa_height_recheck_result').result,'expired');
++});
++test('grounded actors, pending queries and movement remain with the original controller',()=>{
++ for(const change of[f=>f.float(f.physics+0xa4,50117.375),f=>f.write(f.root+0x5cd,[1]),f=>f.float(f.physics+0x9c,97100),f=>f.write(f.root+0x514,[1])]){
++  const f=fixture();change(f);f.job({});f.tick();assert.equal(f.calls.length,0);
++ }
++});
++test('modified setter bytes or vtable slot are rejected before invocation',()=>{
++ for(const change of[f=>f.write(0x1ab5720,[0x90]),f=>f.u64(0x54aee18+0x1a0,0x1ab5730)]){
++  const f=fixture();change(f);f.job({});f.tick();assert.equal(f.calls.length,0);
++  assert.equal(f.messages.find(r=>r.kind==='npc_villa_height_recheck_result').result,'rejected');
++ }
++});
++console.log(JSON.stringify({suite:'production-villa-height-recheck-vm',cases,passed:cases,
++ scope:'actual terrain_bridge.js in synthetic memory; original flag call is a spy; no game physics simulation'}));
+--- /dev/null
++++ after/static/mall/run_villa_spawn_probe_20261203.py
+@@ -0,0 +1,79 @@
++"""隔离记录别业自然落地的原位置调用；不发送候选修正包。"""
++import argparse
++from hashlib import sha256
++import json
++import os
++from pathlib import Path
++import shutil
++import sys
++import time
++
++HERE = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(HERE))
++import run_villa_client_verify_20261128 as verify
++
++
++def main(supervisor_pid, world_origin=None, rearm_height_probe=False):
++    import native_autoselect_selection as selection
++    import npc_terrain
++    import offline_prototype
++
++    verify.prepare(template=801)
++    inventory = verify.QA/'offline_inventory.mall.json'
++    state = json.loads(inventory.read_bytes())
++    previous_origin = state['travel']['location']
++    if world_origin is not None:
++        state['travel']['location'] = dict(previous_origin, map_id=10001,
++            x=world_origin[0], y=world_origin[1], z=world_origin[2], layer=0)
++        inventory.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding='utf-8')
++    actor = json.loads((verify.QA/'offline_roles.json').read_bytes())['roles'][0]['actor_id']
++    observer = Path(__file__).with_name('villa_spawn_height_observer_20261203.js')
++    original_selection, original_hook = selection.read_selection, npc_terrain.build_hook
++    frozen = HERE/'backups/villa_spawn_height_20261203'/str(time.time_ns())
++    frozen.mkdir(parents=True)
++    manifest = []
++    for path in (Path(__file__), observer, Path(verify.__file__),
++                 Path(__file__).with_name('run_villa_spawn_admin_20261203.ps1'),
++                 Path(__file__).with_name('villa_native_observer_20261128.js'),
++                 HERE/'npc_terrain.py', HERE/'static/npc/terrain_bridge.js',
++                 HERE/'native_local_server.py', HERE/'native_travel.py',
++                 HERE/'career_session.py', HERE/'housing_villa_scene.py', HERE/'role_scene.py'):
++        relative = path.relative_to(HERE)
++        destination = frozen/relative
++        destination.parent.mkdir(parents=True, exist_ok=True)
++        shutil.copyfile(path, destination)
++        manifest.append(dict(path=str(path), frozen=str(destination), sha256=sha256(destination.read_bytes()).hexdigest()))
++    (frozen/'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
++    (frozen/'origin.json').write_text(json.dumps(dict(previous=previous_origin,
++        selected=state['travel']['location']), ensure_ascii=False, indent=2), encoding='utf-8')
++    selection.read_selection = lambda root: original_selection(verify.QA)
++    script = 'globalThis.VILLA_SPAWN_ACTOR='+json.dumps(str(actor))+';\n'+observer.read_text(encoding='utf-8')
++    npc_terrain.build_hook = lambda: original_hook()+'\n'+script
++    script = 'globalThis.VILLA_SPAWN_REARM='+json.dumps(rearm_height_probe)+';'+script
++    started = time.time()
++    try:
++        report = verify.native_probe(offline_prototype, auto_enter=True, exercise=True,
++            seconds=180, supervisor_pid=supervisor_pid, template=801)
++    finally:
++        selection.read_selection, npc_terrain.build_hook = original_selection, original_hook
++        sessions = [json.loads(path.read_bytes()) for path in offline_prototype.session_paths()]
++        owned = [row for row in sessions if row['owner']['pid'] == os.getpid() and row['started'] >= started]
++        if len(owned) == 1:
++            root = HERE/'offline_sessions'/owned[0]['token']
++            shutil.copyfile(verify.QA/'native_verification.json', root.with_suffix('.villa_verification.json'))
++            (root.with_suffix('.spawn_probe.json')).write_text(json.dumps(
++                dict(session=owned[0]['token'], runtime=str(frozen), manifest=manifest,
++                     world_origin=state['travel']['location'], rearm_height_probe=rearm_height_probe),
++                ensure_ascii=False, indent=2), encoding='utf-8')
++            print(json.dumps(dict(spawn_session=owned[0]['token'], runtime=str(frozen))), flush=True)
++    if not all(report[key] for key in ('native_scene_synced', 'native_player_grounded', 'native_return_loaded')):
++        raise SystemExit('隔离别业场景、自然落地或返回验收未通过')
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--supervisor-pid', type=int, required=True)
++    parser.add_argument('--world-origin', type=int, nargs=3, help='仅QA出发坐标对照，目标别业不变')
++    parser.add_argument('--rearm-height-probe', action='store_true', help='仅QA调用原重取高度标志接口一次')
++    args = parser.parse_args()
++    main(args.supervisor_pid, args.world_origin, args.rearm_height_probe)
+--- /dev/null
++++ after/static/mall/villa_spawn_height_observer_20261203.js
+@@ -0,0 +1,144 @@
++// 隔离验收：默认只读；显式QA开关仅调用一次原重取高度标志接口。
++(() => {
++  'use strict';
++  const module = Process.getModuleByName('WuXia_Client_dx12.exe');
++  const at = va => module.base.add(va - 0x400000);
++  const va = p => p.compare(module.base) >= 0 && p.compare(module.base.add(module.size)) < 0
++    ? p.sub(module.base).add(0x400000).toString() : p.toString();
++  const hex = p => Array.from(new Uint8Array(p.readByteArray(16)),
++    b => b.toString(16).padStart(2, '0')).join('');
++  const guards = [
++    {site: 0x1a70070, name: 'player_position_setter', bytes: '488bc4574881eca000000048c74098fe'},
++    {site: 0x1a1ab90, name: 'final_position_setter', bytes: '48895c2418564883ec208b02488bda89'},
++  ];
++  const heightGuards = [
++    {site: 0x1a8e144, name: 'height_pending_gate', bytes: '4438b7ad0500000f841a040000488b05'},
++    {site: 0x1a8e363, name: 'height_provider_gate', bytes: '4438b0270200000f84fb010000448874'},
++    {site: 0x1a8e4bc, name: 'height_query_result', bytes: '85db0f94c08887ad05000085db0f8482'},
++  ];
++  const read = fn => { try { return fn(); } catch (error) { return {error: String(error)}; } };
++  const rearmGuard = {site: 0x1ab5720, bytes: '8891cd050000c3cccccccccccccccccc'};
++  const vec = p => [p.readFloat(), p.add(4).readFloat(), p.add(8).readFloat()];
++  const started = Date.now(), maximum = 500, calls = {}, lastCalls = new Map();
++  let count = 0, installed = false, previous = '', sequence = 0, rearmed = false;
++  function emit(event, data) {
++    if (count >= maximum) return;
++    send({kind: 'villa_spawn_height', event, elapsed_ms: Date.now()-started, sequence: ++count, ...data});
++  }
++  function player() {
++    const world = at(0x6ee5058).readPointer();
++    return world.isNull() ? ptr(0) : world.add(0x130).readPointer();
++  }
++  function snapshot(p) {
++    if (p.isNull()) return null;
++    const secondary = p.add(0x20), alternate = p.add(0x580).readPointer(), base = p.add(0x578).readPointer();
++    const view = alternate.isNull() ? base : alternate;
++    const physics = view.isNull() ? ptr(0) : view.add(0x100).readPointer();
++    const controller = p.add(0xda0).readPointer(), provider = at(0x67ef350).readPointer();
++    return {address: p.toString(), actor: p.add(0x508).readU64().toString(),
++      logical_raw: vec(secondary.add(0xcb4)), physical: physics.isNull() ? null : vec(physics.add(0x9c)),
++      base_view: base.toString(), alternate_view: alternate.toString(), physics: physics.toString(),
++      view_vtable: view.isNull() ? null : va(view.readPointer()),
++      view_setter: view.isNull() ? null : va(view.readPointer().add(0x1e0).readPointer()),
++      controller: controller.toString(), controller_vtable: controller.isNull() ? null : va(controller.readPointer()),
++      height_pending: p.add(0x5cd).readU8(), height_cached_position: vec(p.add(0xb24)),
++      provider_flag: provider.isNull() ? null : provider.add(0x225).readU8(),
++      provider_ready: provider.isNull() ? null : provider.add(0x227).readU8(),
++      transport_mode: p.add(0x514).readU32(), layer: p.add(0x5dc).readU8()};
++  }
++  function install() {
++    const rearmHeight = VILLA_SPAWN_REARM
++      ? new NativeFunction(at(rearmGuard.site), 'void', ['pointer', 'uint8']) : null;
++    for (const row of guards) {
++      calls[row.name] = 0;
++      Interceptor.attach(at(row.site), {
++        onEnter(args) {
++          const savedError = this.lastError;
++          try {
++            this.actor = args[0].sub(0x20);
++            this.selected = read(() => this.actor.add(0x508).readU64().toString()) === VILLA_SPAWN_ACTOR;
++            if (!this.selected) return;
++            calls[row.name]++;
++            this.before = read(() => snapshot(this.actor));
++            this.xyz = read(() => vec(args[1]));
++            this.caller = va(this.returnAddress);
++            this.call = ++sequence;
++            const key = JSON.stringify([this.caller, this.xyz, this.before]);
++            this.emitCall = lastCalls.get(row.site) !== key;
++            if (this.emitCall) {
++              lastCalls.set(row.site, key);
++              this.stack = read(() => Thread.backtrace(this.context, Backtracer.ACCURATE).slice(0, 14).map(va));
++              emit('setter_enter', {name: row.name, call: this.call, caller: this.caller,
++                xyz: this.xyz, before: this.before, stack: this.stack});
++            }
++          } finally { this.lastError = savedError; }
++        },
++        onLeave() {
++          const savedError = this.lastError;
++          try {
++            if (!this.selected) return;
++            const after = read(() => snapshot(this.actor));
++            if (this.emitCall || JSON.stringify(after) !== JSON.stringify(this.before))
++              emit('setter_return', {name: row.name, call: this.call, caller: this.caller, xyz: this.xyz,
++                before: this.before, after});
++          } finally { this.lastError = savedError; }
++        },
++      });
++    }
++    for (const row of heightGuards) {
++      calls[row.name] = 0;
++      Interceptor.attach(at(row.site), {
++        onEnter() {
++          const savedError = this.lastError;
++          try {
++            const p = this.context.rdi.sub(0x20);
++            if (read(() => p.add(0x508).readU64().toString()) !== VILLA_SPAWN_ACTOR) return;
++            calls[row.name]++;
++            const data = {name: row.name, state: read(() => snapshot(p)),
++              query_xyz: read(() => vec(this.context.rsp.add(0x40)))};
++            if (row.name === 'height_query_result') data.query_success = this.context.rbx.toInt32();
++            const key = JSON.stringify(data);
++            if (lastCalls.get(row.site) !== key) {
++              lastCalls.set(row.site, key);
++              emit('height_branch', data);
++            }
++            const state = data.state;
++            if (rearmHeight && !rearmed && row.name === 'height_pending_gate' &&
++                p.equals(player()) && p.readPointer().equals(at(0x54aee18)) &&
++                p.readPointer().add(0x1a0).readPointer().equals(at(rearmGuard.site)) &&
++                state.provider_flag === 1 && state.provider_ready === 1 && state.height_pending === 0 &&
++                JSON.stringify(state.physical) === '[96900,316944,0]') {
++              rearmed = true;
++              rearmHeight(p, 1);
++              emit('native_height_rearmed', {before: state, after: read(() => snapshot(p)),
++                target: '0x1ab5720', original_vtable_slot: '0x1a0'});
++            }
++          } finally { this.lastError = savedError; }
++        },
++      });
++    }
++    installed = true;
++    emit('ready', {guards: [...guards, ...heightGuards, rearmGuard],
++      actor: VILLA_SPAWN_ACTOR, maximum, rearm_probe: VILLA_SPAWN_REARM});
++  }
++  const timer = setInterval(() => {
++    try {
++      if (Date.now()-started > 150000) {
++        clearInterval(timer);
++        emit(installed ? 'done' : 'rejected', {reason: installed ? 'observation timeout' : 'code guard timeout', calls});
++        return;
++      }
++      if (!installed) {
++        if (![...guards, ...heightGuards, rearmGuard].every(row => hex(at(row.site)) === row.bytes)) return;
++        install();
++      }
++      const p = player();
++      if (p.isNull() || p.add(0x508).readU64().toString() !== VILLA_SPAWN_ACTOR) return;
++      const state = snapshot(p), key = JSON.stringify(state);
++      if (key !== previous) { previous = key; emit('player_state', {state, calls: {...calls}}); }
++    } catch (error) {
++      clearInterval(timer);
++      emit('unavailable', {reason: String(error), calls});
++    }
++  }, 100);
++})();
+--- /dev/null
++++ after/static/mall/run_villa_spawn_admin_20261203.ps1
+@@ -0,0 +1,9 @@
++param([switch]$FailedOrigin, [switch]$RearmHeight)
++$ErrorActionPreference = 'Stop'
++$verifyRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
++Set-Location -LiteralPath $verifyRoot
++$probeArguments = @('--supervisor-pid', $PID)
++if ($FailedOrigin) { $probeArguments += @('--world-origin', 228, 149, 9251) }
++if ($RearmHeight) { $probeArguments += '--rearm-height-probe' }
++& 'E:/Python315/python.exe' -B 'static/mall/run_villa_spawn_probe_20261203.py' @probeArguments *> 'villa_client_verify_20261128/spawn_launch.log'
++exit $LASTEXITCODE
+--- /dev/null
++++ after/static/mall/inspect_villa_spawn_height_20261203.py
+@@ -0,0 +1,130 @@
++"""核实隔离别业落地对照、原重测标志和正式桥接路径。"""
++import argparse
++from hashlib import sha256
++import json
++from pathlib import Path
++import sys
++
++HERE = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(HERE))
++from build_scene_probe import decode_scene
++from static import current_listen_static as native
++
++
++def source(path):
++    return dict(path=str(path), sha256=sha256(path.read_bytes()).hexdigest())
++
++
++def inspect(token):
++    root = HERE/'offline_sessions'/token
++    paths = {key: root.with_suffix(suffix) for key, suffix in (
++        ('state', '.json'), ('hook', '.hook.jsonl'), ('server', '.server.jsonl'),
++        ('verification', '.villa_verification.json'), ('runtime', '.spawn_probe.json'),
++        ('launch', '.spawn_launch.log'))}
++    state, verification, runtime = [json.loads(paths[key].read_bytes()) for key in ('state', 'verification', 'runtime')]
++    hook = [json.loads(line) for line in paths['hook'].read_text(encoding='utf-8').splitlines()]
++    server = [json.loads(line) for line in paths['server'].read_text(encoding='utf-8').splitlines()]
++    if (state['state'] != 'complete' or state['cleanup_errors'] or state['replay_cleanup'] != 'restored'
++            or state['firewall_cleanup'] != 'complete' or any(row.get('type') == 'error' for row in hook)):
++        raise ValueError(('隔离会话清理或脚本失败', token))
++    frozen = [source(Path(row['frozen'])) for row in runtime['manifest']]
++    if [row['sha256'] for row in frozen] != [row['sha256'] for row in runtime['manifest']]:
++        raise ValueError(('实际冻结源身份变化', token))
++    spawn = [row['payload'] for row in hook if row.get('type') == 'send'
++             and row['payload'].get('kind') == 'villa_spawn_height']
++    ready = [row for row in spawn if row['event'] == 'ready']
++    if len(ready) != 1 or any(row['event'] in ('unavailable', 'rejected') for row in spawn) or len(spawn) >= ready[0]['maximum']:
++        raise ValueError(('落地观察不完整', token))
++    for guard in ready[0]['guards']:
++        if native.rd(guard['site'], 16).hex() != guard['bytes']:
++            raise ValueError(('实际守卫与原窗口不同', token, guard))
++    landings = [row for row in spawn if row['event'] == 'setter_return'
++        and row['name'] == 'player_position_setter' and row['caller'] == '0x1a8e50d'
++        and row['before']['physical'] == [96900, 316944, 0]
++        and row['after']['physical'] == [96900, 316944, 50117.375]]
++    if bool(landings) != verification['native_player_grounded']:
++        raise ValueError(('原落地调用与后端物理验收不同', token))
++    qa_rearms = [row for row in spawn if row['event'] == 'native_height_rearmed']
++    production = [row['payload'] for row in hook if row.get('type') == 'send'
++                  and row['payload'].get('kind') == 'npc_villa_height_recheck_result']
++    branches = [row for row in spawn if row['event'] == 'height_branch'
++                and row['state']['physical'] == [96900, 316944, 0]]
++    scenes = []
++    for row in server:
++        if row.get('kind') != 'response' or row['mid'] != 0x3fd:
++            continue
++        packet = bytes.fromhex(row['hex'])
++        decoded = decode_scene(packet)
++        scenes.append(dict(time=row['time'], sha256=sha256(packet).hexdigest(), length=len(packet),
++            **{key: decoded[key] for key in ('map_id', 'x', 'y', 'z', 'layer', 'instance')}))
++    villa = [row for row in scenes if row['map_id'] == 260007]
++    if len(villa) != 1 or (villa[0]['x'], villa[0]['y'], villa[0]['z']) != (96900, 316944, 0):
++        raise ValueError(('入场目标不是同一原始Z0输入', token))
++    edits = [row for row in verification['observations'] if row['kind'] == 'villa_verify_edit']
++    if [row['remaining'] for row in edits] != [2, 2, 3] or not verification['native_return_loaded']:
++        raise ValueError(('家具账本或返回验收失败', token))
++    requested = [row for row in verification['observations'] if row['kind'] == 'travel_ground_recheck_requested']
++    if production and (qa_rearms or production != [dict(kind='npc_villa_height_recheck_result',
++            scene=production[0]['scene'], actor=str(state['native_autoselect']['actor']), map_id=260007,
++            result='rearmed', target=0x1ab5720)] or len(requested) != 1 or not requested[0]['queued']):
++        raise ValueError(('正式桥接路径未与QA触发分离', token))
++    return dict(session=token, sources={key: source(path) for key, path in paths.items()},
++        runtime=runtime, frozen_hashes_verified=len(frozen), scenes=scenes,
++        acceptance={key: verification[key] for key in ('native_scene_synced', 'native_player_grounded', 'native_return_loaded')},
++        original_landing_calls=landings, zero_height_branches=branches,
++        qa_rearm_calls=qa_rearms, production_recheck=production, production_requests=requested,
++        versions=[row['version'] for row in edits], inventories=[3]+[row['remaining'] for row in edits],
++        cleanup={key: state[key] for key in ('state', 'cleanup_errors', 'replay_cleanup', 'firewall_cleanup')})
++
++
++def main(tokens):
++    windows = []
++    for start, end in ((0x1A8E133, 0x1A8E165), (0x1A8E1BE, 0x1A8E1DE),
++                       (0x1A8E30F, 0x1A8E370), (0x1A8E42E, 0x1A8E551),
++                       (0x1AB5720, 0x1AB5727), (0x1A701EE, 0x1A701F9), (0x1A1ABC7, 0x1A1ABFC)):
++        data = native.rd(start, end-start)
++        instructions = [dict(address=hex(row.address), bytes=row.bytes.hex(),
++            asm=(row.mnemonic+' '+row.op_str).strip()) for row in native.MD.disasm(data, start)]
++        if sum(len(bytes.fromhex(row['bytes'])) for row in instructions) != len(data):
++            raise ValueError(('原落地窗口未完整解码', hex(start)))
++        windows.append(dict(range=[hex(start), hex(end)], bytes=data.hex(), instructions=instructions,
++            historical_sha256=sha256(data).hexdigest(),
++            current_pe_sha256=sha256(native.PE.get_data(start-native.IB, end-start)).hexdigest()))
++    checks = {
++        '0x1a8e144': 'cmp byte ptr [rdi + 0x5ad], r14b',
++        '0x1a8e14b': 'je 0x1a8e56b',
++        '0x1a8e363': 'cmp byte ptr [rax + 0x227], r14b',
++        '0x1a8e4b0': 'call 0x15f0810',
++        '0x1a8e4c1': 'mov byte ptr [rdi + 0x5ad], al',
++        '0x1a8e4e5': 'jbe 0x1a8e551',
++        '0x1a8e507': 'call qword ptr [rax + 0xd8]',
++        '0x1ab5720': 'mov byte ptr [rcx + 0x5cd], dl',
++        '0x1ab5726': 'ret',
++        '0x1a701f4': 'call 0x1a1ab90',
++        '0x1a1abf6': 'call qword ptr [rax + 0x1e0]',
++    }
++    asm = {row['address']: row['asm'] for window in windows for row in window['instructions']}
++    for address, expected in checks.items():
++        if asm[address] != expected:
++            raise ValueError(('原落地指令变化', address, expected, asm[address]))
++    reports = [inspect(token) for token in tokens]
++    slot = int.from_bytes(native.rd(0x54AEE18+0x1A0, 8), 'little')
++    if slot != 0x1AB5720:
++        raise ValueError('本角色重取高度虚表槽身份不同')
++    output = Path(__file__).with_name('villa_spawn_height_contract_20261203.json')
++    output.write_text(json.dumps(dict(schema='villa-spawn-height-contract-v1', as_of='2026-12-03',
++        producer=source(Path(__file__)), identity=dict(exe=source(native.EXE_PATH), dump=source(native.DUMP_PATH), map=source(native.MAP_PATH)),
++        windows=windows, instruction_checks=checks, sessions=reports,
++        original_flag_interface=dict(vtable='0x54aee18', slot='0x1a0', target=hex(slot),
++            instruction='mov byte ptr [rcx + 0x5cd], dl; ret', writes_coordinates=False),
++        scope='原坐标调用、物理读回与本地隔离事务；不证明GPU画面或完整原UI流程。',
++        overall_goal_complete=False), ensure_ascii=False, indent=2), encoding='utf-8')
++    print(json.dumps(dict(output=str(output), instruction_checks=len(checks),
++        sessions=[dict(session=row['session'], **row['acceptance'], qa_rearms=len(row['qa_rearm_calls']),
++            production_rechecks=len(row['production_recheck'])) for row in reports]), ensure_ascii=False))
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--sessions', nargs='+', required=True)
++    main(parser.parse_args().sessions)

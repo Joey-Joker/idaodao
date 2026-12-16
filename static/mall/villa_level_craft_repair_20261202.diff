@@ -1,0 +1,138 @@
+--- before/housing_furniture.py
++++ after/housing_furniture.py
+@@ -47,6 +47,7 @@
+ ITEM_USE = 0x3E80
+ BOOK_RECIPE_SOURCE = Path(__file__).resolve().parent / 'static/mall/villa_book_craft_original_recipes_20261119.json'
+ RARE_RECIPE_SOURCE = BOOK_RECIPE_SOURCE.with_name('villa_book_rare_recipes_original_20261119.json')
++LEVEL_RECIPE_SOURCE = BOOK_RECIPE_SOURCE.with_name('villa_level_craft_original_recipes_20261202.json')
+ 
+ 
+ @cache
+@@ -63,6 +64,15 @@
+     if source['schema'] != 'original-estate-book-rare-furniture-recipes-v1':
+         raise ValueError('Invalid original rare estate furniture recipes')
+     return {int(tid):(row['vitality'],row['materials'],row['book']) for tid,row in source['recipes'].items()}
++
++
++@cache
++def level_recipes():
++    raw = LEVEL_RECIPE_SOURCE.read_bytes()
++    if sha256(raw).hexdigest() != '8fda61aec187dd1adfceca6f246085119d5e14757da6f28bd9ffe2952587fdb5':
++        raise ValueError('别业原始等级制作配方不符')
++    return {int(tid): (row['fee'], row['materials'])
++            for tid, row in json.loads(raw)['recipes'].items()}
+ 
+ 
+ def warehouse_packet(furniture, *, full, room_placements=None, land_placements=None):
+@@ -306,8 +316,10 @@
+         lines = list(zip(ids, amounts))
+         catalog = book_recipes()
+         rare = rare_recipes()
++        levels = level_recipes()
++        has_level = any(tid in levels for tid in ids)
+         has_rare = any(tid in rare for tid in ids)
+-        if not has_rare and not any(tid in RECIPES or tid in catalog for tid in ids):
++        if not has_rare and not has_level and not any(tid in RECIPES or tid in catalog for tid in ids):
+             return None
+         before = self.store.state
+         if token in before.receipts:
+@@ -339,17 +351,22 @@
+                     energy, supplies, book = rare[tid]
+                     vitality_cost += energy * amount
+                     cost, bound = 0, 1
++                elif tid in levels:
++                    cost, supplies = levels[tid]
+                 else:
+                     raise PurchaseError('家具暂无可用的制作配方。')
+                 proposed.furniture[tid] += amount
+                 fee += amount * cost
+                 for material, units in supplies:
+                     materials[material] = materials.get(material, 0) + units * amount
+-                if tid == ids[0]:
++                if tid == ids[0] and not has_level:
+                     marker = Offer(f'furniture.craft.{tid}',book,1,'points',0,bound)
+                     # The receipt token hashes the entire request. One valid
+                     # item marker is enough to recognize any exact replay.
+                     proposed.receipts[token] = {'lines':[dict(asdict(marker),quantity=amount)]}
++            if has_level:
++                proposed.receipts[token] = {'lines': [], 'furniture_craft': [list(row) for row in lines],
++                                            'unbound_only': unbound_only}
+             for currency in ('silver',) if unbound_only else ('bound_silver', 'silver'):
+                 debit = min(proposed.wallets.get(currency, 0), fee)
+                 if debit:
+--- before/native_purchase_store.py
++++ after/native_purchase_store.py
+@@ -64,7 +64,8 @@
+ from housing_villa_grass import SAVE_VERSION as VILLA_GRASS_SAVE_VERSION
+ from housing_villa_ground import SAVE_VERSION as VILLA_GROUND_SAVE_VERSION
+ from housing_villa_voxels import SAVE_VERSION as VILLA_VOXEL_SAVE_VERSION
+-from housing_villa_catalog import MATERIAL_SAVE_VERSION as VILLA_MATERIAL_SAVE_VERSION
++from housing_villa_catalog import (MATERIAL_SAVE_VERSION as VILLA_MATERIAL_SAVE_VERSION,
++                                  CRAFT_SAVE_VERSION as VILLA_CRAFT_SAVE_VERSION)
+ from housing_villa_schemes import (SAVE_VERSION as VILLA_SCHEME_SAVE_VERSION,
+                                   APPLY_SAVE_VERSION as VILLA_SCHEME_APPLY_SAVE_VERSION,
+                                   SURFACE_SAVE_VERSION as VILLA_SCHEME_SURFACE_SAVE_VERSION,
+@@ -72,7 +73,7 @@
+                                   MERGE_SAVE_VERSION as VILLA_MERGE_SAVE_VERSION,
+                                   CROSS_MERGE_SAVE_VERSION as VILLA_CROSS_MERGE_SAVE_VERSION,
+                                   PUBLIC_TERRAIN_SAVE_VERSION as VILLA_PUBLIC_TERRAIN_SAVE_VERSION)
+-SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCALE_SAVE_VERSION,VILLA_STATUS_SAVE_VERSION,VILLA_WATER_SAVE_VERSION,VILLA_GRASS_SAVE_VERSION,VILLA_GROUND_SAVE_VERSION,VILLA_VOXEL_SAVE_VERSION,VILLA_MATERIAL_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,VILLA_PUBLIC_TERRAIN_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
++SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCALE_SAVE_VERSION,VILLA_STATUS_SAVE_VERSION,VILLA_WATER_SAVE_VERSION,VILLA_GRASS_SAVE_VERSION,VILLA_GROUND_SAVE_VERSION,VILLA_VOXEL_SAVE_VERSION,VILLA_MATERIAL_SAVE_VERSION,VILLA_CRAFT_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,VILLA_PUBLIC_TERRAIN_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
+ MAX_BYTES=2*1024*1024;MAX_RECEIPTS=4096
+ MAX_LINES=450  # Native cart50: up to7 main grants + first-price split + first bonus.
+ RANKING_MONEY={'MONEY_BANGYIN':'bound_silver','MONEY_BANGYUAN':'bound_points'}
+@@ -674,6 +675,8 @@
+         for k,r in s.receipts.items():
+             token(k,'request token')
+             lines=self._receipt_lines(r)
++            if 'furniture_craft' in r and re.fullmatch(r'furniture[.]craft[.][0-9a-f]{64}',k) is None:
++                raise PurchaseError('Invalid furniture craft request token')
+             if 'ranking_credits' in r and re.fullmatch(r'ranking[.][1-9][0-9]*[.][1-9][0-9]*[.]'+str(self.actor),k) is None:
+                 raise PurchaseError('Invalid ranking credit request token')
+             for line in lines:
+@@ -1362,6 +1365,23 @@
+ 
+     def _receipt_lines(self,receipt):
+         if type(receipt) is not dict:raise PurchaseError('Invalid receipt')
++        if set(receipt)=={'lines','furniture_craft','unbound_only'}:
++            from housing_furniture import MAX_COUNT,RECIPES,book_recipes,rare_recipes,level_recipes
++
++            rows=receipt['furniture_craft']
++            if (type(receipt['lines']) is not list or receipt['lines'] or type(rows) is not list
++                    or not 1<=len(rows)<=4000 or type(receipt['unbound_only']) is not bool):
++                raise PurchaseError('Invalid furniture craft receipt')
++            known=RECIPES.keys()|book_recipes().keys()|rare_recipes().keys()|level_recipes().keys()
++            seen=set()
++            for row in rows:
++                if type(row) is not list or len(row)!=2:raise PurchaseError('Invalid furniture craft receipt row')
++                tid,amount=row
++                integer(tid,1,65535,'crafted furniture')
++                integer(amount,1,MAX_COUNT,'crafted furniture quantity')
++                if tid not in known or tid in seen:raise PurchaseError('Invalid furniture craft receipt catalog')
++                seen.add(tid)
++            return []
+         ranking_credit=set(receipt)=={'lines','ranking_credits'}
+         if ranking_credit:
+             credits=receipt['ranking_credits']
+--- before/housing_villa_catalog.py
++++ after/housing_villa_catalog.py
+@@ -10,6 +10,7 @@
+ MAP = 260007
+ PLANE = 517315
+ MATERIAL_SAVE_VERSION = 273
++CRAFT_SAVE_VERSION = 274
+ 
+ 
+ @cache
+--- before/static/mall/test_housing_placement_protocol.py
++++ after/static/mall/test_housing_placement_protocol.py
+@@ -31,7 +31,8 @@
+     if mid in (ENTITY_ADD, ENTITY_MOVE, ENTITY_REMOVE, ENTITY_STATUS, ENTITY_INTERACT, 0x7216):
+         dispatcher = 0x3BBA900
+     elif mid in (INTERACT_CREATE, INTERACT_CREATE+1, VILLA_ENTER, VILLA_ENTER+1,
+-                 VILLA_ACTOR_LAND_QUERY, VILLA_ACTOR_LAND_QUERY+1, 0x72C0, 0x72C1, 0x72F6, 0x7303, 0x7304):
++                 VILLA_ACTOR_LAND_QUERY, VILLA_ACTOR_LAND_QUERY+1, 0x7279, 0x727A,
++                 0x72C0, 0x72C1, 0x72F6, 0x7303, 0x7304):
+         dispatcher = 0x3BAC610
+     else:
+         dispatcher = 0x3BB73C0 if mid >= 0x7100 else 0x3B74C50

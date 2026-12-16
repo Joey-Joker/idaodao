@@ -1,0 +1,51 @@
+神兵剩余战斗修复进行中，2026-11-03（非完整发布/非完整live验收）
+用户新目标：修复神兵剩余战斗被动、主动技能、高阶效果。人类已明确选择“采用明确、可调整的本地规则，先实现完整可玩”。可补原服缺失数值，但必须公开local政策，不冒称官服。
+原10月30日基础神兵链仍保留，详SHENBING_REPAIR_CHECKPOINT尾；如今项目已有真实NPC/副本伤害与14门派Entry。不要沿用旧‘只有动画没有combat’判断，不重装缺失REA。REA技能本轮完整重读，§6要求独立分工已执行。
+
+并行与共享所有权：
+  root内部3agent /root/shenbing_passives（当前原Buff/饮血源）、/root/shenbing_active（God13 5主动空地，已交独立API）、/root/shenbing_advanced（20deco/QLS/穿透，已交独立API）。可followup，不再旧mall*。
+  用户历史3524a97...已明确允许同项目跨chat协调，授权持续有效；无需重复问。
+  01a18a19-5295-7343-8e96-77dea0322721 门派技能/sole启动owner，持有native_entry_skills/runtime/world/native_gameplay/native_career_enhancements/native_common_skills与蝙蝠盾桥（勿直接覆盖）。用户在该聊天全职业修复大任务，源码持续冷合；分享小hunk/API让其集成。
+  01a18f60-46d8-78e0-8b99-690bbcfcedbb 话本owner，已停笔Store20并明确交root做21，保留skill_books/identity/fusion；明确避开root runtime incoming三hunk。
+  01a19767-1553-7453-a745-949a01dee8f5 身份/FX聊天，人类另报God13第四章合15→16失败，其独立agent已窄修native_shenbing_fx.py + native_shenbing.py exactrow1316 fulfilled_flags；已交回guard源码给root，保留其排除集合。原1088013非Fashion/不可凭空发包物品；原C9→2C90680→world398 BuffBehavior300067由装备6100205等视觉条件派生，不是BuffID/161。
+  当前人类在FX聊天已同意一次统一重启验收，sole owner会重冻新candidate；旧candidate207已因Store/damage改动失效，不能直接提升/回退。root不要自行启停、不要让未导入大神兵active冒充已完成。
+
+当前live（最近读到）：a54e965d470840f1848b279d865fed46，game PID122972，running。原人类手测仍保留；root本轮从未启停/真实存档写/发游戏包/鼠标输入。只读资源采集获工具审批并用RunAs提升到游戏权限。
+  初普通权限读取OpenProcess WinError5，保留error；新collector支持仅对该错误同scope retry elevated。不要把OS拒绝写成自动审批拒绝。
+  read_shenbing_combat_resources.py/ps1：沿已审计owner身份+EXE SHA+native17guards前后校验，RPM12MiB/35秒，无nativeCalls/进程写/注入/role store读。
+    static/shenbing/a54..._combat_resources_elevated.json成功467468B/0.177秒，active156 rows（God13/15全源及依赖、8QS全参数）、advanced20rows、CD6（5God13roots+2101001）；missing/errors全空。原root第一次错误文件*_combat_resources.error.json勿删。
+  read_shenbing_passive_resources.py/ps1：私有重用上面owned runner，没有更改其他collector globals；结果static/shenbing/a54..._passive_resources.json，2259856B/0.936秒；skills65全部God11/12源+2110001、Buff96完整9QS+name/description，完整稳定、stringerrors[]。
+  第三轮read_shenbing_remaining_names.py/ps1已启动（PID111996 powershell）刚刚获批，结果应static/shenbing/a54..._drinking_names.json / *_drinking_capture.log/.exit；尚未检查。fixed14饮血closure+只在原membership ID1198800..1199400命中16组的最低ID代表名；仅原名匹配蔷薇/饮血/回血后该组补QS，不以ID邻近认归属。小于12MiB/35秒，无角色改变。passive agent已请求1分钟冻结passive_catalog/readers防源hash变化，取得后立即发结果并解冻。
+
+源码/模块实际状态：
+1 ROOT新增native_combat_effect_pipeline.py，pure Incoming quote/validate/committed，有序shield→QLS；每阶段保存自己的旧powers，preStore验证全部CAS；Store成功之后、effects更新之前commit瞬态状态。QLS复活可damage_remaining0+changes0恢复HP+feedback_damage原受击，不能显示假0伤。零HP入场不能当尸体复活。
+2 ROOT已窄改native_dungeon_runtime.py：_commit(proposed,after_store=None)；preflight仅native_bianfu_entry.allows_recast(entry,scope,spell)跳17103001本rootCD；_attack quote incoming→validate→同次Store→callback commit→effects。source已在本文末正式停笔用于窄FX批次，God c.shenbing_combat尚未绑定，只有已拥有的蝙蝠盾会影响。
+   重要overkill已修：原plan.damage在伤害engine按HP截断，绝不能先给shield！职业owner已窄改native_dungeon_damage.py/native_all_dungeon_attacks.py增加incoming=False API，True严格NPC→player，完整多leaf不因HP0 break，每hit.incoming_damage已过defense/block/crit/定力但未HP截断，plan.incoming_complete可核。Root有active shield或god.can_defend时传incoming=True并取incoming_damage，无防御保留plain。别用raw_damage。7新numeric与旧39测试由owner报告通过。
+3 ROOT已窄扩native_purchase_store.py VERSION21，State尾部shenbing_runtime:{}；version>=21精确新字段，2..20只读迁移默认{}，所有20.skill_books/identity/fusion/袋保留。非空runtime延迟native_shenbing_advanced_qls.validate_runtime(actor=storeactor)，_commit与原字段同次原子保存，commit_inventory默认深拷贝保留；尚无production调用写非空runtime。
+   fixture仅构造旧schema时排除新字段：static/test_shenbing_state.py 2..6；static/learning/test_skill_books.py 19；static/identity/test_fusion_v19_identity_compat.py expected>=21加{}。不可放宽生产严格字段集。
+4 native_shenbing_advanced_qls.py：独立QlsController(actor,progress_provider,policy=load_qls_policy(),runtime=saved,clock=time.time)。scope tuple actor/map/scene/instance；quote_damage/validate/commit与pipeline兼容，dump_runtime/transition.after_state完整JSON含actor/policy/version/ready_at/invulnerable_until/scope/events(128)。ICD跨scene/relog，短神王只原scope。默认无显式policy不启用。当前可调配置static/shenbing/advanced_effect_policy.json：8→25%HP/3秒，12→50%/4秒，16+→100%HP+25%MP/5秒，复活ICD300秒；原只有定性四章与8/12/16门槛，此数值是人类已准localpolicy，不造BuffID，切换60秒与复活300分开。Mana(0,0)允许。
+5 native_shenbing_active.py + static/shenbing/active_catalog.json（真source5roots17closure）+ native_shenbing_active_motion.py（独立本地落地）。19tests过：5root202663011/3111/3211/3311/202664011真实group/rank/CD300000/GCD120；groundleaf可真实quote伤害；air 3阶段self202664036→target202664037→damage不可都打NPC。原Ascend[-1420,300,1]/Slide参数未恢复，原生54只有reserved，不能猜单位。人类已准local：currentXY→真实scoped groundZ，发Smash47/path31后必须新receiver received_at的实际native落地才能末段伤害；动画结束/旧样本不算。超时/死/转场/目标代际/drift取消不补伤，I/O不装job。
+   static/shenbing/active_INTEGRATION.txt/active_motion_AUDIT.txt已交职业owner让其接_refresh_resources/before_plan/prepare_plan/phase_annotation/runtimephase_context/motiongate，但尚未真正整合生产。root不能只解guard冒称完成。project(profile,progress)补真实root资源供Knack selected_plan；不乱学习hiddenchild。
+6 native_shenbing_advanced.py/advanced_effect_catalog.json：20原deco齐全，与此前native+2binary交叉。137..140为原2500600攻心诀伤害系数×1.1..1.4（intflat按f32mul后trunc）；120 cast_length−200ms；111/121/123完整原PreCast callbacks可直接追加到existingEntry条件；124追加categories[22,25]到additional_categories，不覆盖固定4slots。entry_behavior_override仅有来源tag的rank32两deco冲突允许按原追加顺序last override；其他仍拒绝。entry_categories broad合并additions，Category1..4只固定slots。共source/Entry/QLS等25tests。
+   native_shenbing_advanced_penetration.py另9tests（合34）补DF_PENETRATION110缺server定义的local飞刀贯穿：common2101001原reach4000，半宽30/max8可调，正常每目标防御不无视DEF，visible/enemy/generation/service/layer/ray全部门控，一次root资源费用+逐目标receipt。quote_targets/to_selection给worldarea dispatcher，但现world_mob_combat.quote_target_batch只认Wudu POLICY，尚需owner明确接新policy。NULL PreCast141..148原空；scope1 251023017/18真实category+78空，不能把+48字符串37当已生效category。能力报告区分原client规则、local追加与仍缺原server。
+7 native_shenbing_passives.py/passive_catalog：先13..15tests纯proposal，正在按新原源更新。新96Buff确证：group1199068‘神器无念增加伤害判定’32层marker，active group1199267‘不败刀神’32层原Persist四项内/外攻，例如1外1000内500，16外4000内2000，32外8000内4000；必须用原Persist而非复制过时desc倍率。legacy与advanced真实ID按原level索引，不算术错一位。2110001真实CostExtra/Needs有500/425/350/275/200 XP(4)互斥Band依20268204..16，禁止先原425再额外减75。无念原只PvP target且非boss，不能把NPC任意加伤；已做damage_terms/apply_attack_terms精确临时Combatant纯投影，尚待scene Buffy门控/实际伤害接入。Rose真实Buff待第三轮原name匹配；旧local回血500/800/1200/1500/1800/2100/30sec与阈值+4/+6点是待原源替换策略，不冒称已原生证。
+   +150/+168不是Buff数组！已纠正为GCD lengths/factors。God11/12旧32NoAdd Skill8callbacks确全部空，不能仅learn187当被动生效。
+
+当前可发布最小共享边界（已发三个peer，等待sole启动owner重冻窄FX+既有技能，人类已批准单次重启）：
+  static/shenbing/SHARED_BASE_READY_20261103.json正式停笔报告，不是full_remaining发布。
+  native_purchase_store.py SHA14359ab31eb5746cb7a47cc03f2d3a5ae341394fd1d93c63154bd41d4aa1470f
+  native_dungeon_runtime.py SHA2b68a090886feb841690d64e62d71850c97068173b1e7782ef8ee34fcf229220
+  native_combat_effect_pipeline.py SHAb6649dff7366d03320df3020310ff2b28cec8ee2c15b6ab683d9361b8c867551
+  native_shenbing_advanced_qls.py SHAaf6b52055afd6b646a43acec9d65e4203f6cb39117aa55ac601365dc9848d3ba
+  static/shenbing/advanced_effect_policy.json SHAec6d237799cc7e6e54243ba8384007d8c92993a8a3f911826430c8129c8d235a
+  include QLS deferred module+pipeline incold closure；新空State21不启QLS；旧candidate207不可直接提升。
+  ROOT本轮已通过：3新的Store21/ICD原子与20只读迁移、8书籍真实Coordinator/relog、7旧18/19Fusion身份、10旧2..6神兵schema、8pipeline+真实Runtime过量伤害/IOfail、33旧DungeonRuntime、12金蝉Entry集成。最后8pipeline回归修了testfixture HPmax与profile不一致、mockentry pending遗漏，生产未为fixture放宽。
+  共享source当前暂停修改直至这次窄FX验收启动完成；剩余大神兵仍可在独立未导入模块/隔离staging继续。不停笔不等于完工，但不允许半成品自动发live。
+
+后续必须完成（根任务未完成，继续工作，勿直接最终宣称全修）：
+ A 检查第三轮capture并交passive；若客户端被sole owner重启要按新session读取，身份失配不可复用。
+ B 等职业owner把active/motion与advanced Entry/piercing纯API接共享实际入口，或其明确给root独占小hunk；验证所有地面与空中实际权威流程，不只packet。
+ C 窄FX验收后，root接QlsController到Coordinator（state.shenbing_runtime读取）、incoming transition.after_state随HP同次Store；暂存通用nativecombatstatehook避免resync抹掉ICD。同步profile加入God passive marker/active Buff与owneddeco并集，preserve knack/longzhu/identity/fusion，不能覆盖otherdecos。
+ D 真伤害/回血/XP费用sameCAS接root被动（private/publicEntry与普通hit），黑刀真实PvPledger门控、Rose实际已接受饮血event，失败无耗/去重。
+ E 最后仅在每能力实际执行后精确解除native_shenbing guard / native_shenbing_profile NoAdd，保留peer native_shenbing_fx.fulfilled_flags exactrow1316。不要先全删除guard。
+ F 隔离完整事务/旧功能回归→soleowner统一新cold candidate→真实目标伤害/回血/消耗/复活/冷却重登live验收。现在没有此完整live证据。

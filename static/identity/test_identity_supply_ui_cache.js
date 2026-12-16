@@ -1,0 +1,40 @@
+'use strict';
+const assert=require('node:assert/strict'),path=require('node:path');
+const {readCache}=require(path.resolve(__dirname,'../../identity_supply_ui_cache.js'));
+let tests=0;const test=(name,fn)=>{fn();tests++;process.stdout.write('ok '+name+'\n');};
+function fixture(){const mem=new Map(),base=0x140000000n,w=0x20000000n,m=0x21000000n,st=0x22000000n,it=0x23000000n,
+ tab=0x30000000n,ord=0x24000000n,buckets=0x25000000n,node=0x26000000n,entries=0x27000000n;
+ const write=(a,b)=>Array.from(b).forEach((v,i)=>mem.set(a+BigInt(i),v));
+ const u=(a,v)=>{const b=Buffer.alloc(4);b.writeUInt32LE(v);write(a,b);};
+ const p=(a,v)=>{const b=Buffer.alloc(8);b.writeBigUInt64LE(v);write(a,b);};
+ const vec=(a,b,n,stride,cap=n)=>{p(a,b);p(a+8n,b+BigInt(n*stride));p(a+16n,b+BigInt(cap*stride));};
+ const at=v=>base+BigInt(v-0x400000),hex=(a,n)=>Buffer.from(Array.from({length:n},(_,i)=>mem.get(a+BigInt(i))||0)).toString('hex');
+ const rd={p:a=>Buffer.from(hex(a,8),'hex').readBigUInt64LE(),u32:a=>Buffer.from(hex(a,4),'hex').readUInt32LE(),hex};
+ p(at(0x6ee5058),w);p(at(0x67f0db8),m);p(w+0x550n,st);p(w+0x558n,it);u(m+0x127a8n,3023);
+ vec(it+0x78n,tab,14343,672);vec(m+0x12928n,ord,3,8);
+ [3013,3014,3023].forEach((v,i)=>{u(ord+BigInt(i*8),i);u(ord+BigInt(i*8+4),v);});
+ p(m+0x10n,buckets);u(m+0x18n,7);u(m+0x1cn,1);p(buckets+16n,node);u(node,3023);p(node+0x50n,0n);
+ vec(node+0x20n,entries,2,32,8);
+ for(let i=0;i<2;i++){const source=tab+BigInt(i*672);u(source,100+i);u(source+4n,200+i);p(entries+BigInt(i*32+16),source);u(entries+BigInt(i*32+28),3023);}
+ return {rd,base,w,m,st,it,tab,ord,buckets,node,entries,u,p,vec,write};}
+test('original ordinal hash and currentShop exact chain',()=>{const f=fixture(),r=readCache(f.rd,f.base);
+ assert.equal(r.ordinal,2);assert.equal(r.bucket_index,2);assert.notEqual(r.bucket_index,3023%7);
+ assert.equal(r.shop_data,'0x26000008');assert.equal(r.member_header,'0x26000020');assert.equal(r.members.length,2);assert(r.bytes_read<1048576);});
+test('wrong current shop or missing ordinal fails without fallback insertion',()=>{const f=fixture();f.u(f.m+0x127a8n,4063);assert.throws(()=>readCache(f.rd,f.base),/current shop/);
+ const g=fixture();g.u(g.ord+20n,4063);assert.throws(()=>readCache(g.rd,g.base),/ordinal absent/);});
+test('foreign row rejected except fixed exact shadow allowance',()=>{const f=fixture(),shadow=0x31000000n;f.p(f.entries+16n,shadow);f.u(shadow,2225);f.u(shadow+4n,10301022);
+ assert.throws(()=>readCache(f.rd,f.base),/foreign member/);assert.equal(readCache(f.rd,f.base,{allowedShadows:[{pointer:shadow,shelf_id:2225}]}).members[0].shelf_id,2225);
+ assert.throws(()=>readCache(f.rd,f.base,{allowedShadows:[{pointer:shadow,shelf_id:4156}]}),/fixed shadow/);});
+test('hash cycles and metadata bounds rejected',()=>{const f=fixture();f.u(f.node,100);f.u(f.m+0x1cn,2);f.p(f.node+0x50n,f.node);assert.throws(()=>readCache(f.rd,f.base),/hash chain/);
+ const g=fixture();g.u(g.m+0x18n,8193);assert.throws(()=>readCache(g.rd,g.base),/metadata/);});
+test('source vector and member record changes rejected',()=>{const f=fixture();let n=0;const orig=f.rd.p;f.rd.p=a=>a===f.it+0x78n&&++n===2?f.tab+672n:orig(a);
+ assert.throws(()=>readCache(f.rd,f.base),/pointer changed/);
+ const g=fixture();let k=0;const hex=g.rd.hex;g.rd.hex=(a,size)=>a===g.entries&&++k===2?'01'+hex(a,size).slice(2):hex(a,size);
+ assert.throws(()=>readCache(g.rd,g.base),/record changed/);});
+test('allocator realloc leaves cohort unchanged; rollback end uses CURRENT begin',()=>{const f=fixture(),before=readCache(f.rd,f.base),newBegin=0x32000000n;
+ for(let i=0;i<2;i++)f.write(newBegin+BigInt(i*32),Buffer.from(f.rd.hex(f.entries+BigInt(i*32),32),'hex'));
+ f.vec(f.node+0x20n,newBegin,2,32,16);const after=readCache(f.rd,f.base);
+ assert.equal(after.cohort,before.cohort);assert.notEqual(after.member_vector.begin,before.member_vector.begin);
+ assert.equal(BigInt(after.member_vector.begin)+BigInt(before.members.length*32),BigInt(after.member_vector.end));
+ assert.notEqual(BigInt(before.member_vector.end),BigInt(after.member_vector.end));});
+process.stdout.write(tests+' cache model tests passed; no live/native calls\n');

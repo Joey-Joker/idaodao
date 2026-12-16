@@ -1,0 +1,83 @@
+--- a/native_dungeon_runtime.py
++++ b/native_dungeon_runtime.py
+@@ -659,6 +659,16 @@
+         return desired,max(r['maximum_range'] for r in choices),tolerance
+ 
+     def _attack(self,position):
++        from native_career_incoming import Deferred
++        try:return self._attack_career_inner(position)
++        except Deferred as error:
++            # No Store/effect has committed. Report an unresolved action,
++            # never disconnect or claim its counter damage was executed.
++            if self.boss:self.boss['next_attack']=self.clock()+1
++            self.emit('career_incoming_deferred',reason=str(error))
++            return []
++
++    def _attack_career_inner(self,position):
+         if self.intros and self.boss and self.intros.blocked(self.boss['row']['boss_id']):return []
+         entry=getattr(self.c.active[0],'entry_skills',None)
+         if entry and self.boss and entry.controlled(self.boss['actor']):return []
+@@ -692,22 +702,40 @@
+             shield=getattr(entry,'bianfu_controller',None)
+             god=getattr(self.c,'shenbing_combat',None)
+             scope=(self.mall.actor,self.context['map_id'],self.c.npcs.scene,self.context['id'])
+-            full_incoming=bool((shield and shield.can_cancel(scope))or(god and getattr(god,'can_defend',lambda scope:True)(scope)))
++            # REVIEW: exact real ActionOwner API, no live/source edit applied.
++            from native_entry_skills import EntrySkills
++            import native_career_incoming as career_incoming
++            import native_career_action_owner as career_actions
++            career_defence=None
++            defender=self._player(position)
++            if isinstance(entry,EntrySkills):
++                career_context=dict(scope=scope,position=position,private=True,
++                    powers={**self.effect.powers,**self.store.state.powers})
++                career_defence=career_incoming.bind(self,entry,career_context,
++                    attacker=b['actor'],skill=sid,flow=self.flow,action_owner=career_actions)
++                defender=career_defence.pre_quote_stats(defender)
++            full_incoming=bool(career_defence or (shield and shield.can_cancel(scope))or(god and getattr(god,'can_defend',lambda scope:True)(scope)))
+             incoming_args={'incoming':True}if full_incoming else{}
+             try:
+-                plan=(self.attack_provider.quote_npc_attack(self.context['map_id'],row['boss_id'],sid,self._npc(),self._player(position),policy=POLICY,rng=self.rng,now=now,**incoming_args)
+-                    if self.attack_provider is not None else quote_npc_attack(sid,self._npc(),self._player(position),policy=POLICY,rng=self.rng,catalog_data=data,**incoming_args))
++                plan=(self.attack_provider.quote_npc_attack(self.context['map_id'],row['boss_id'],sid,self._npc(),defender,policy=POLICY,rng=self.rng,now=now,**incoming_args)
++                    if self.attack_provider is not None else quote_npc_attack(sid,self._npc(),defender,policy=POLICY,rng=self.rng,catalog_data=data,**incoming_args))
+             except DamageRejected:continue
+             if plan['non_damaging']:continue
++            if career_defence is not None:career_defence.attach_npc_quote(plan)
+             if full_incoming and plan.get('incoming_complete')is not True:raise ValueError('Complete pre-HP-clamp incoming quote required')
+             self.flow=(self.flow+1)&65535
+             from native_combat_effect_pipeline import quote as quote_incoming,validate as validate_incoming,committed as commit_incoming
+             powers=dict(self.effect.powers);powers.update(self.store.state.powers)
+             incoming=quote_incoming(scope,f'npc:{scope[2]}:{self.instance}:{b["actor"]}:{sid}:{self.flow}',
+-                plan['incoming_damage']if full_incoming else plan['damage'],powers,(shield,god))
++                plan['incoming_damage']if full_incoming else plan['damage'],powers,(career_defence,shield,god))
+             import native_bianfu_local_bridge as bianfu_bridge
+             local_fx=bianfu_bridge.prepare_incoming(self,entry,incoming,
+                 dict(scope=scope,position=position,private=True))if entry is not None else ()
++            career_transition=next((s.transition for s in incoming.stages if s.controller is career_defence),None)
++            if career_transition is not None:
++                career_defence.precompose(career_transition,[s.state_after for s in local_fx])
++                career_defence.validate_auxiliary_target_overlap(career_transition,
++                    [t.actor for s in local_fx for t in s.targets])
+             plan=dict(plan,damage=incoming.feedback_damage,new_hp=incoming.hp_after,killed=incoming.killed)
+             damage=plan['damage']
+             direction=math.atan2(position[1]-b['physical'][1],position[0]-b['physical'][0])
+@@ -721,11 +749,18 @@
+             for index,pair in changes.items():
+                 if index in(0,1,4):proposed.powers[index]=pair
+             actual=dict(self.effect.powers);actual.update(self.store.state.powers)
++            if career_transition is not None:
++                # Lethal private counter remains Deferred until the existing
++                # journal/reward owner supplies death_owner_prepared receipts.
++                proposed=career_defence.merge_store_proposal(career_transition,proposed)
+             validate_incoming(incoming,scope,actual)
+             for support in local_fx:bianfu_bridge.validate(support,support.before_powers)
+             def commit_defences():
+                 commit_incoming(incoming)
+                 for support in local_fx:bianfu_bridge.committed(support,support.before_powers)
++                if career_transition is not None:
++                    career_defence.install_after_store(career_transition)
++                    # Its pre-encoded packets are already incoming.packets.
+             if incoming.stages:self._commit(proposed,after_store=commit_defences)
+             else:self._commit(proposed)
+             for support in local_fx:packets.extend(support.packets)

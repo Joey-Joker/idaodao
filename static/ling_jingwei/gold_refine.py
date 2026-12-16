@@ -1,0 +1,238 @@
+"""Unrouted pure plans for original purple->gold->identify->refine flow.
+
+All policies tagged OFFLINE are local reconstruction of unavailable server
+algorithms. This file is deliberately not imported by production routes.
+"""
+import copy,hashlib,struct,sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+from native_lingshi_catalog import tables,enum_quality,enum_slot,RandomStream,draw,weighted_index,validate_template_item,forge_id_for_enums
+from skill_protocol import response,request_body
+from gold_refine_codec_draft import notify_body,result_body
+
+POLICY={
+ 'version':'gold-offline-v1',
+ 'entry_selection':'original quality pools; iDefaultWeight at creation/iIdentifyWeight at identify; without replacement by group',
+ 'sub_refine':'select one entry by original iRefineWeight; uniform discrete delta in original +/-iSubRefineRange, original iSubStep; clamp0..300',
+ 'bonus':'original numerator, local denominator100',
+ 'scope':'free first identify; single refine preview/keep/discard; no paid selection/reidentify/multi; evolve same-slot identified purple with zero purple subentries only',
+}
+REQUESTS=(0x206c,0x206e,0x2070,0x2076,0x2078)
+
+def decode_request(inner,actor):
+    if int.from_bytes(inner[16:24],'big')!=actor:raise ValueError('外部角色灵势请求')
+    mid=int.from_bytes(inner[4:8],'big');body=request_body(mid,inner)
+    if mid==0x206c:
+        if len(body)!=7:raise ValueError('化灵请求长度无效')
+        binding,quality,slot,count=struct.unpack('>BBBi',body)
+        if binding!=1 or quality!=3:raise ValueError('高级独立模块仅支持绑定紫色化灵')
+        return dict(mid=mid,action='forge',forge_id=forge_id_for_enums(quality,slot),count=count)
+    if mid==0x206e:
+        # 3B54280 iMats_num<=5, each3B54000 iBag_slot_cnt<=4+
+        # bag_slot_arr. Support one batch only, no partial-batch success.
+        if len(body)!=24:raise ValueError('仅支持单组四件蕴灵')
+        batches,count,*slots=struct.unpack('>6i',body)
+        if batches!=1 or count!=4 or len(set(slots))!=4 or any(not 0<=s<32 for s in slots):raise ValueError('蕴灵材料背包位置无效')
+        return dict(mid=mid,action='evolve',material_slots=slots)
+    if mid==0x2070:
+        if len(body)!=12:raise ValueError('鉴定请求长度无效')
+        slot,entry,quality=struct.unpack('>iii',body)
+        return dict(mid=mid,action='identify',container=2,slot=slot,selected_entry=entry,entry_quality=quality)
+    if mid in (0x2076,0x2078):
+        if len(body)!=9:raise ValueError('淬灵请求长度无效')
+        container,slot,flag=struct.unpack('>iiB',body)
+        if flag not in (0,1):raise ValueError('淬灵请求标志无效')
+        row=dict(mid=mid,action='refine_start' if mid==0x2076 else 'refine_confirm',container=container,slot=slot)
+        row['multi' if mid==0x2076 else 'use_new']=bool(flag)
+        return row
+    raise ValueError('未恢复的灵势高级协议')
+
+def _request_guid(role,request):
+    if 'guid' in request:return request['guid']
+    container=request.get('container');slot=request.get('slot')
+    if type(container) is not int or type(slot) is not int or container not in (2,52) or not 0<=slot<(32 if container==2 else 12):raise ValueError('灵势请求位置无效')
+    rows=[r for r in _items(role) if r.get('container')==container and r.get('position')==slot]
+    if len(rows)!=1:raise ValueError('请求位置没有灵势实例')
+    return rows[0]['guid']
+
+def _template(tid):
+    rows=[r for r in tables()['LingshiTable'] if int(r['iItemId'])==tid]
+    if len(rows)!=1:raise ValueError('未知灵势模板')
+    return rows[0]
+
+def _entry(eid):
+    return next(r for r in tables()['LingshiEntryTable'] if int(r['iEntryId'])==eid)
+
+def _items(role):return [*role.get('inventory',[]),*role.get('equipped',[])]
+
+def _owned(role,guid):
+    rows=[r for r in _items(role) if r.get('guid')==guid]
+    if len(rows)!=1:raise ValueError('灵势实例不存在或重复')
+    row=rows[0]
+    if row.get('flags')!=1 or row.get('container') not in (2,52) or 'count' in row:raise ValueError('仅支持已绑定灵势装备')
+    validate_template_item(row['template_id'],row.get('lingshi'))
+    return row
+
+def _expect(row):return dict(template_id=row['template_id'],container=row['container'],slot=row['position'],lingshi=copy.deepcopy(row['lingshi']))
+def _update(row,ext):return dict(guid=row['guid'],expected=_expect(row),lingshi=copy.deepcopy(ext))
+
+def _power(role,tid,ext):
+    resolver=role.get('lingshi_power_for_item')
+    if not callable(resolver):raise ValueError('原属性功力计算器尚未加载')
+    value=resolver(tid,copy.deepcopy(ext))
+    if type(value) is not int or not 0<=value<2**31:raise ValueError('灵势功力计算无效')
+    return value
+
+def _ext(tid,identified=0):
+    return dict(main_attr=int(_template(tid)['iMainAttrId']),refine=0,identified=identified,lingli=0,refining=0,entries=[])
+
+def _draw_entries(template,stream,weight_key):
+    counts=[int(v) for v in template['iSubEntryInitFixedNum'].split(';')]
+    for _ in range(int(template['iSubEntryInitRandomNum'])):
+        quality=draw(int(template['iSubEntryInitRandomPoolId']),stream)
+        if not 1<=quality<=5:raise ValueError('原词条品质池无效')
+        counts[quality-1]+=1
+    if len(counts)!=5 or any(n<0 for n in counts) or not 0<sum(counts)<=5:raise ValueError('原词条总数无效')
+    allowed={int(x) for x in template['iSubEntryGroupAllow'].split(';')};used=set();result=[]
+    for quality in range(5,0,-1):
+        for _ in range(counts[quality-1]):
+            choices=[r for r in tables()['LingshiEntryTable'] if int(r['iEntryGroupId']) in allowed-used and enum_quality(r['eEntryQuality'],True)==quality and int(r[weight_key])>0]
+            weights=[int(r[weight_key]) for r in choices]
+            if not choices:raise ValueError('原词条池已耗尽')
+            row=choices[weighted_index(weights,stream.below(sum(weights)))];used.add(int(row['iEntryGroupId']))
+            result.append(dict(id=int(row['iEntryId']),refine=0))
+    return result
+
+def _base_plan(progress):
+    return dict(progress=copy.deepcopy(progress),costs={},materials=[],grants=[],skills=[],response=[],equipment_updates=[],equipment_consumes=[],offline_policy=copy.deepcopy(POLICY))
+
+def _stream(role,out,wall_now):
+    serial=out.get('gold_serial',0)
+    if type(serial) is not int or not 0<=serial<2**63-1:raise ValueError('灵势随机事务序号无效')
+    seed=role.get('lingshi_seed')
+    if seed is None:seed=hashlib.sha256(f"{role.get('actor_id',0)}:{wall_now!r}:{serial}".encode()).digest()
+    else:
+        if not isinstance(seed,bytes) or not seed:raise ValueError('内部随机种子无效')
+        seed=hashlib.sha256(seed+serial.to_bytes(8,'big')).digest()
+    out['gold_serial']=serial+1
+    return RandomStream(seed)
+
+def _idle(progress,guid=None):
+    pending=progress.get('pending_refine')
+    if pending and (guid is None or pending['guid']==guid):raise ValueError('请先保留或放弃待确认的淬灵结果')
+
+def _identify(role,out,request,stream):
+    row=_owned(role,request['guid']);_idle(out,row['guid'])
+    if row['container']!=2:raise ValueError('请先将待鉴定灵势放入普通背包')
+    if request.get('selected_entry',0)!=0:raise ValueError('定向鉴定成本条件尚未核验，不扣材料')
+    old=row['lingshi']
+    if old['identified'] or old['refining'] or old['refine'] or old['entries']:raise ValueError('只支持首次免费随机鉴定，重鉴定尚未实现')
+    ext=copy.deepcopy(old);ext['identified']=1;ext['entries']=_draw_entries(_template(row['template_id']),stream,'iIdentifyWeight')
+    ext['lingli']=_power(role,row['template_id'],ext);validate_template_item(row['template_id'],ext)
+    return [_update(row,ext)],response(0x2071,struct.pack('>iiii',0,row['position'],0,request.get('entry_quality',1)))
+
+def quote(role,progress,request,wall_now):
+    if role.get('level',0)<120:raise ValueError('灵势需要角色120级')
+    plan=_base_plan(progress);out=plan['progress'];request=copy.deepcopy(request);action=request.get('action')
+    if action in ('identify','refine_start','refine_confirm'):request['guid']=_request_guid(role,request)
+    if action=='refine_confirm':
+        pending=out.get('pending_refine')
+        if not pending or pending['guid']!=request['guid']:raise ValueError('没有对应的待确认淬灵结果')
+        row=_owned(role,request['guid'])
+        if _expect(row)!=pending['expected']:raise ValueError('待确认灵势原状态已变化')
+        keep=request['use_new']
+        if type(keep) is not bool:raise ValueError('淬灵确认标志无效')
+        if keep:plan['equipment_updates']=[_update(row,pending['new'])]
+        out.pop('pending_refine')
+        plan['response']=response(0x2079,result_body(row['container'],row['position'],keep,row['guid']))
+        return plan
+    stream=_stream(role,out,wall_now)
+    if action=='identify':
+        plan['equipment_updates'],plan['response']=_identify(role,out,request,stream)
+    elif action=='forge':
+        _idle(out)
+        rows=[r for r in tables()['LingshiForgeTable'] if int(r['iId'])==request['forge_id']]
+        if len(rows)!=1:raise ValueError('未知原化灵选项')
+        forge=rows[0];count=request.get('count',1)
+        if enum_quality(forge['eQualityType'])!=3:raise ValueError('此独立高级模块仅补紫色化灵入口')
+        if type(count) is not int or not 1<=count<=30:raise ValueError('化灵数量无效')
+        for _ in range(count):
+            tid=draw(int(forge['iForgeRandomPoolId']),stream);ext=_ext(tid)
+            # Original identified=0 rendering derives fixed/random placeholder
+            # counts from template,29090D6+, not invented entryID0 placeholders.
+            plan['grants'].append(dict(template_id=tid,count=1,flags=1,lingshi=ext))
+        parameter=int(forge['iForgeXushizhifuProb'])
+        bonus=sum(stream.below(100)<parameter for _ in range(count))
+        if bonus:plan['grants'].append(dict(template_id=3333031,count=bonus,flags=1))
+        plan['costs']={'silver_total':int(forge['iForgeCostMoney'])*count}
+        plan['materials']=[dict(template_id=int(forge['iForgeCostItemId']),count=int(forge['iForgeCostItemCnt'])*count)]
+        plan['response_after_grants']=dict(kind='lingshi_forge',equipment_count=count,bonus_count=bonus)
+    elif action=='evolve':
+        _idle(out)
+        if 'material_slots' in request:
+            guids=[]
+            for slot in request['material_slots']:
+                matches=[r for r in role.get('inventory',[]) if r.get('container')==2 and r.get('position')==slot]
+                if len(matches)!=1:raise ValueError('蕴灵材料位置不存在或重复')
+                guids.append(matches[0]['guid'])
+        else:guids=request['guids']
+        if type(guids) is not list or len(guids)!=4 or len(set(guids))!=4:raise ValueError('蕴灵需要四件不同实例')
+        rows=[_owned(role,guid) for guid in guids];definitions=[_template(r['template_id']) for r in rows]
+        if any(r['container']!=2 or r['lingshi']['identified']!=1 or r['lingshi']['refining'] or r['lingshi']['refine'] or any(e['refine'] for e in r['lingshi']['entries']) for r in rows):raise ValueError('仅支持普通背包中已鉴定且未淬灵的蕴灵材料')
+        if any(enum_quality(t['eQualityType'])!=3 for t in definitions) or len({t['eSlotType'] for t in definitions})!=1:raise ValueError('仅支持四件同槽位紫色灵势蕴灵')
+        if any(enum_quality(_entry(e['id'])['eEntryQuality'],True)>=3 for r in rows for e in r['lingshi']['entries']):raise ValueError('紫词条增加的原蕴灵权重算法尚未核验')
+        evolve=next(r for r in tables()['LingshiEvolveTable'] if enum_quality(r['eQualityType'])==3)
+        if int(evolve['iEvolveCostCnt'])!=4 or int(evolve['iEvolveLingli'])!=0:raise ValueError('原蕴灵消耗分支尚未核验')
+        ids=[int(v) for v in evolve['iEvolveOutputId'].split(';')];slot=enum_slot(definitions[0]['eSlotType'])
+        options=next(r for r in tables()['LingshiEvolveOutputTable'] if int(r['iId'])==ids[slot])
+        tids=[int(v) for v in options['iItemId'].split(';')];weights=[int(v) for v in options['iWeight'].split(';')]
+        tid=tids[weighted_index(weights,stream.below(sum(weights)))]
+        if enum_quality(_template(tid)['eQualityType'])!=4 or enum_slot(_template(tid)['eSlotType'])!=slot:raise ValueError('原蕴灵产物品质或槽位不符合预期')
+        plan['equipment_consumes']=[dict(guid=r['guid'],expected=_expect(r)) for r in rows]
+        plan['grants']=[dict(template_id=tid,count=1,flags=1,lingshi=_ext(tid))]
+        bonus=int(stream.below(100)<int(evolve['iEvolveXushizhifuProb']))
+        if bonus:plan['grants'].append(dict(template_id=3333031,count=bonus,flags=1))
+        plan['response_after_grants']=dict(kind='lingshi_evolve',equipment_count=1,bonus_count=bonus)
+    elif action=='refine_start':
+        _idle(out);row=_owned(role,request['guid']);old=row['lingshi'];template=_template(row['template_id'])
+        if request.get('multi',False):raise ValueError('批量淬灵尚未核验，不扣材料')
+        if enum_quality(template['eQualityType'])!=4 or old['identified']!=1 or old['refining'] or len(old['entries'])!=5:raise ValueError('淬灵需要已鉴定绝品灵势')
+        configs=[r for r in tables()['LingshiRefineTable'] if r['eQualityType']==template['eQualityType'] and int(r['iRefineVal'])==old['refine']]
+        if len(configs)!=1:raise ValueError('当前淬灵阶段无原配置')
+        config=configs[0];maximum=int(config['iFullRefineVal'])
+        if not 0<=old['refine']<=maximum:raise ValueError('主属性淬灵阶段无效')
+        ext=copy.deepcopy(old);ext['refine']=min(maximum,old['refine']+draw(int(config['iStepRandomPoolId']),stream))
+        weights=[int(_entry(e['id'])['iRefineWeight']) for e in ext['entries']]
+        if any(w<0 for w in weights) or sum(weights)<=0:raise ValueError('原子词条淬灵权重无效')
+        selected=weighted_index(weights,stream.below(sum(weights)));step=int(config['iSubStep']);radius=int(config['iSubRefineRange'])
+        if step<=0 or radius<0 or radius%step:raise ValueError('原子词条淬灵区间无效')
+        delta=(stream.below(2*(radius//step)+1)-radius//step)*step
+        ext['entries'][selected]['refine']=max(0,min(maximum,ext['entries'][selected]['refine']+delta))
+        ext['lingli']=_power(role,row['template_id'],ext);validate_template_item(row['template_id'],ext)
+        out['pending_refine']=dict(guid=row['guid'],expected=_expect(row),new=ext,multi=False,policy=copy.deepcopy(POLICY))
+        plan['materials']=[dict(template_id=int(config['iCostItemId']),count=int(config['iCostItemCnt']))]
+        plan['response']=response(0x2077,notify_body(row['container'],row['position'],False,row['guid'],ext))
+    else:raise ValueError('未恢复的灵势高级操作')
+    return plan
+
+def pending_notification(role,progress):
+    pending=progress.get('pending_refine')
+    if not pending:return []
+    row=_owned(role,pending['guid'])
+    if _expect(row)!=pending['expected']:raise ValueError('待确认灵势原状态已变化')
+    return [response(0x2077,notify_body(row['container'],row['position'],False,row['guid'],pending['new']))]
+
+def evolve_response(sids,bonus_count=0,ret=0):
+    from lingshi_protocol import forge_response
+    if len(sids)>5:raise ValueError('蕴灵结果数量无效')
+    return response(0x206f,forge_response(sids,bonus_count,ret)[12:])
+
+def failure(request,error):
+    mid=request.get('mid');slot=request.get('slot',0);container=request.get('container',2);ret=-120008
+    if mid==0x206e:return evolve_response([],0,ret)
+    if mid==0x2070:return response(0x2071,struct.pack('>iiii',ret,slot,request.get('selected_entry',0),request.get('entry_quality',0)))
+    if mid==0x2076:
+        ext=dict(main_attr=0,refine=0,identified=0,lingli=0,refining=0,entries=[])
+        return response(0x2077,notify_body(container,slot,False,0,ext,ret))
+    if mid==0x2078:return response(0x2079,result_body(container,slot,False,0,ret))
+    return []

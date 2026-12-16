@@ -1,0 +1,51 @@
+--- /dev/null
++++ b/native_skill_buff_layers_adapter.py
+@@ -0,0 +1,48 @@
++"""Unapplied next-batch bridge; owner integration and native wire still required.
++
++Only a socket-owner snapshot of its accepted cast record may supply identity.
++Never construct it from the C2S request alone, source_sequence or client flow.
++This bridge quotes; it never changes controller.serial/state or a role Store.
++"""
++from native_skill_buff_layers import LayerRejected,plan
++
++
++def quote_owned_effect(controller,state,identity,*,kind,skill,
++                       healing_stance=None,healed_amount=None,new_instance=None):
++    """Build the narrow quote from the owner's actual cast/effect result.
++
++    Public-world identity must come from matching w.casts[(root,flow)]:
++    cast_serial=record['serial'];scope=(actor,w.map_id,w.scene,0).
++    Private-world identity requires its corresponding accepted serial/scope.
++    The owner must add these fields to its server-constructed context first.
++    A positive healing amount means actual before/after HP delta,not a clip.
++    """
++    if type(identity)is not dict or identity.get('issuer')!='socket-owner-accepted-cast-v1':
++        raise LayerRejected('Explicit accepted socket-owner cast identity required')
++    if identity.get('actor')!=controller.actor:
++        raise LayerRejected('Foreign layer cast owner')
++    if identity.get('accepted')is not True:
++        raise LayerRejected('Layer effects require accepted owner preflight')
++    event=dict(kind=kind,actor=controller.actor,scope=identity['scope'],
++        root=identity['root'],skill=skill,flow=identity['flow'],
++        cast_serial=identity['cast_serial'],success=True,
++        healing_stance=healing_stance,healed_amount=healed_amount)
++    return plan(controller.profile,state,event,now=controller.clock(),new_instance=new_instance)
++
++
++# Required owner integration after separate review,not performed by this patch:
++# 1. Route only125105's eight exact CostExtra calls to one accepted-cast quote.
++#    Do not fall through to old DelBuffLayer whole-Buff pop for this branch.
++# 2. Grant only actual positive Sushou healing or committed selected Wuqu shield,
++#    with proved non-healing stance;reserve grant instance on the owner chain.
++# 3. Preflight correct original layer-update/add/remove native encoders and the
++#    current accepted attack's23% bonus before changing any durable resources.
++#    Current build_buff_add always emits layer1;do not use it for a5->4 update.
++# 4. Revalidate quote's before fingerprint/version;fold state into the existing
++#    same Store/owner transaction.Install quote only after durable success.
++# 5. Propagate the quote's23% as once-per-cast damage metadata,not once-per-hit
++#    layer consumption;keep source/instance/expiry on a nonzero remainder.
++# 6. If an encoder/owner proof is unavailable,defer this feature explicitly.
++#    No generic AddBuff stacking or other Buff semantic is enabled here.
++# 7. Keep20003032 disabled until fresh owned actual charge elapsed exists.
++#    It is not the ten-layer Mingyu resource and must not grow from key counts.

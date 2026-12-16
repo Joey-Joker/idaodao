@@ -1,0 +1,19 @@
+--- before/native_fitting_lottery.py
++++ native_fitting_lottery.py
+@@ -379,14 +379,14 @@
+         else:
+             recorded=store.state.fitting_lottery['history'].get(token)
+             previous=bytes.fromhex(recorded) if recorded is not None else None
+-        if previous is not None and mid==DRAW_REQ:
++        if previous is not None and (mid==DRAW_REQ or mid==REWARD_REQ and request[0]==QIZHEN_ACTIVITY):
+             with transaction_lock(store):
+                 try:
+                     store.assert_current_save()
+                     return [*self.mall.snapshot_packets(),previous,*self.shop.condition_updates(),self.initial()]
+                 except (PurchaseError,OSError)as error:
+                     self.emit('fitting_lottery_rejected',actor=self.mall.actor,request=request,reason=str(error))
+-                    return [build_draw(*request,error=ERROR)]
++                    return [build_draw(*request,error=ERROR)if mid==DRAW_REQ else build_reward(request[0],0,error=ERROR)]
+         if previous is not None:return [*self.mall.snapshot_packets(),previous,*self.shop.condition_updates(),self.initial()]
+         before=store.state
+         proposed=copy.deepcopy(before)

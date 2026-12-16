@@ -1,0 +1,21 @@
+--- native_knack_semantics.before.py
++++ native_knack_semantics.py
+@@ -228,7 +228,11 @@
+     before runtime guard/planning uses the row, after that scalar composition.
+     The complete diagnostic list must remain visible to the feature audit.
+     """
+-    out = copy.deepcopy(row)
++    return _overlay_owned(profile, copy.deepcopy(row))
++
++
++def _overlay_owned(profile, out):
++    """仅消费本模块刚创建的独立副本；公开入口仍隔离调用方行。"""
+     previous = out.pop('_knack_semantics', None)
+     if previous:
+         out = copy.deepcopy(previous['original_row'])
+@@ -347,4 +351,4 @@
+             runtime['effective_knack_gcd'] = copy.deepcopy(original['effective_knack_gcd'])
+         else:
+             runtime.pop('effective_knack_gcd', None)
+-    return overlay(profile, runtime)
++    return _overlay_owned(profile, runtime)

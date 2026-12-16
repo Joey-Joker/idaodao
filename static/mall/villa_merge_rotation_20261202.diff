@@ -1,0 +1,25 @@
+--- before/housing_villa_scheme_apply.py
++++ housing_villa_scheme_apply.py
+@@ -110,7 +110,7 @@
+     if saved.get('merged'):
+         layout['merged'] = []
+         for rid, template, *quaternion in saved['merged']:
+-            quaternion = placement._rotation_product(delta, quaternion) if rotation else quaternion
++            # 原融合输出为 inverse(家具姿态) * 世界融合姿态，整体旋转时保持相对值。
+             encoded = MERGE_ROW.pack(identities[rid], template, *quaternion)
+             layout['merged'].append(list(MERGE_ROW.unpack(encoded)))
+     if 'water' in saved:
+--- before/static/mall/test_housing_villa_merged.py
++++ static/mall/test_housing_villa_merged.py
+@@ -254,9 +254,8 @@
+                 packet = base.command(rotation=rotation)
+                 replies = base.submit(packet)
+                 row, = place.entities(base.store.state.villa_furniture).values()
+-                # 基础姿态为单位四元数，合并姿态另有180度偏转。
+-                expected = MERGE_ROW.unpack(MERGE_ROW.pack(
+-                    row.rid, 3021, *place._rotation_product(row.rotation, override[2:])))
++                # 合并记录是家具相对姿态，整体旋转只改变基础姿态。
++                expected = (row.rid, 3021, *override[2:])
+                 self.assertEqual(base.store.state.villa_furniture['merged'], [list(expected)])
+                 snapshots = [p for p in replies if int.from_bytes(p[4:8], 'big') == 0x7211]
+                 self.assertEqual([r for p in snapshots for r in merged_rows(p)], [expected])

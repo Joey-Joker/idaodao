@@ -1,0 +1,8 @@
+--- native_gifts.py.before
++++ native_gifts.py
+@@ -590,2 +590,5 @@
+                         entries.append(dict(asdict(offer),quantity=quantity))
++                    if 'offline_activity_stat' in row:
++                        from gift_offline_activity_rules import record as record_activity_gift
++                        record_activity_gift(proposed,row,request,self.region_context)
+                     # Currency-only uses still need a durable source identity for retry.

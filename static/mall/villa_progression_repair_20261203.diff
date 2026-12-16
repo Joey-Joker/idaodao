@@ -1,0 +1,380 @@
+--- before/native_welfare.py
++++ after/native_welfare.py
+@@ -3,7 +3,7 @@
+ from pathlib import Path
+ import welfare_protocol as wire
+ import welfare_state as state
+-from native_purchase_store import Offer,PurchaseError,MAX_MONEY
++from native_purchase_store import Offer,PurchaseError,MAX_MONEY,purchase_save_guard,transaction_lock
+ from native_system_chat import build_system_chat
+ from actor_experience_rewards import commit_reward,ExperienceDeliveryError
+ 
+@@ -16,14 +16,20 @@
+         self.clock=clock;self.catalog=json.loads(CATALOG.read_bytes())if catalog is None else catalog
+         self.experience=experience
+ 
+-    def prepare(self,proposed):
+-        state.register(proposed.welfare,state.today(self.clock()))
++    def prepare(self,proposed,now=None):
++        state.register(proposed.welfare,state.today(self.clock() if now is None else now))
+         return proposed.welfare
+ 
+     def initial(self):
+-        proposed=copy.deepcopy(self.mall.store.state);progress=self.prepare(proposed)
+-        if progress!=self.mall.store.state.welfare:self.mall.store._commit(proposed)
+-        return self.packets(progress)
++        from housing_villa_auction import world_state
++        from housing_villa_progression import unlock_owned
++        store=self.mall.store
++        with transaction_lock(store),purchase_save_guard:
++            store.assert_current_save()
++            proposed=copy.deepcopy(store.state);progress=self.prepare(proposed)
++            unlock_owned(store,proposed,world_state(store))
++            if progress!=store.state.welfare or proposed.furniture!=store.state.furniture:store._commit(proposed)
++            return self.packets(progress)
+ 
+     def packets(self,progress):
+         day=state.today(self.clock());claimed=int(progress['claimed_day']==int(day.strftime('%Y%m%d')))
+@@ -54,8 +60,9 @@
+         if row['iActivePoint']:raise PurchaseError('该签到奖励的活跃度产出尚未恢复')
+         counts=proposed.welfare['reward_counts'];key=str(row['iID']);counts[key]=counts.get(key,0)+1
+ 
+-    def claim(self,proposed):
+-        now=self.clock();day=state.today(now);progress=proposed.welfare;stamp=int(day.strftime('%Y%m%d'))
++    def claim(self,proposed,now=None):
++        now=self.clock() if now is None else now
++        day=state.today(now);progress=proposed.welfare;stamp=int(day.strftime('%Y%m%d'))
+         if progress['claimed_day']==stamp:raise PurchaseError('今日签到奖励已经领取')
+         rewards=[]
+         groups=self.catalog['groups'];rows=self.catalog['rewards']
+@@ -78,32 +85,44 @@
+ 
+     def responses(self,packet,progress):
+         from jingmai_protocol import build_xiuwei_sync
+-        return [*self.mall.snapshot_packets(),self.mall.money(),build_xiuwei_sync(self.mall.store.state.wallets.get('xiuwei',0)),packet,*self.packets(progress)]
++        from housing_villa_progression import packets as villa_packets
++        return [*self.mall.snapshot_packets(),self.mall.money(),build_xiuwei_sync(self.mall.store.state.wallets.get('xiuwei',0)),packet,*self.packets(progress),*villa_packets(self.mall.store)]
+ 
+     def handle_request(self,mid,inner):
+         if mid not in wire.REQUESTS:return None
++        with transaction_lock(self.mall.store),purchase_save_guard:
++            return self._handle_request(mid,inner)
++
++    def _handle_request(self,mid,inner):
+         try:_,argument=wire.decode_request(inner,self.mall.actor)
+         except ValueError as error:
+             self.emit('welfare_request_rejected',actor=self.mall.actor,reason=str(error));return []
+         if mid in(wire.RESIGN_INFO_REQ,wire.RESIGN_REQ):
+             notice=build_system_chat('本地补签暂未开放；每日签到和奖励可正常使用。',server_time=int(self.clock()))
+             return [wire.build_resign_info(),notice]if mid==wire.RESIGN_INFO_REQ else[wire.build_resign(ERROR),notice]
+-        store=self.mall.store;proposed=copy.deepcopy(store.state)
++        store=self.mall.store
+         try:
+-            progress=self.prepare(proposed)
++            store.assert_current_save()
++            proposed=copy.deepcopy(store.state)
++            now=self.clock()
++            progress=self.prepare(proposed,now)
+             if mid in(wire.DATA_REQ,wire.IS_REQ):
+                 if progress!=store.state.welfare:store._commit(proposed)
+                 return self.packets(progress)
+             if argument!=0:raise PurchaseError('签到保留字段不符')
+-            key=self.nonce+'.'+hashlib.sha256(inner).hexdigest()
++            stamp=int(state.today(now).strftime('%Y%m%d'))
++            key=self.nonce+'.'+hashlib.sha256(str(stamp).encode()+inner).hexdigest()
+             previous=progress['history'].get(key)
+             if previous is not None:return self.responses(bytes.fromhex(previous),progress)
+             # 原客户端每次登录会再次自动发送SIGNIN；已领取日期只确认，不再发奖。
+-            if progress['claimed_day']==int(state.today(self.clock()).strftime('%Y%m%d')):
++            if progress['claimed_day']==stamp:
+                 return self.responses(wire.build_signin(),progress)
+             if len(progress['history'])>=4096:raise PurchaseError('签到事务记录已满')
+-            packet=self.claim(proposed);progress['history'][key]=packet.hex()
+-            updates=commit_reward(self.mall,self.role,proposed,'welfare',key,self.experience)
++            packet=self.claim(proposed,now);progress['history'][key]=packet.hex()
++            from housing_villa_auction import world_state
++            from housing_villa_progression import signin
++            villa=signin(store,proposed,world_state(store))
++            updates=commit_reward(self.mall,self.role,proposed,'welfare',key,self.experience,villa_state=villa)
+         except ExperienceDeliveryError as error:
+             return [build_system_chat(str(error),server_time=int(self.clock()))]
+         except (ValueError,OSError)as error:
+--- before/actor_experience_rewards.py
++++ after/actor_experience_rewards.py
+@@ -119,12 +119,26 @@
+             role['level'] = next(r['level'] for r in saved if r['actor_id'] == role['actor_id'])
+ 
+ 
+-def commit_reward(mall, role, proposed, source, token, experience):
++def commit_reward_state(store, proposed, villa_state=None):
++    if villa_state is None:
++        store._commit(proposed)
++        return
++    from native_purchase_store import FamilySavePending, commit_family_saves
++
++    try:
++        commit_family_saves(store.path.parent, [(store, proposed)], villa_state=villa_state)
++    except FamilySavePending as error:
++        raise ExperienceDeliveryError('签到奖励和别业成长已登记，等待存档恢复：' + str(error)) from error
++
++
++def commit_reward(mall, role, proposed, source, token, experience, *, villa_state=None):
+     if proposed.actor_experience and proposed.actor_experience['level'] != role['level']:
+         if experience is None:
+             raise ValueError('当前入口未绑定角色升级服务，整份奖励未领取')
++        if villa_state is not None:
++            return experience.commit(proposed, source, token, villa_state=villa_state)
+         return experience.commit(proposed, source, token)
+-    mall.store._commit(proposed)
++    commit_reward_state(mall.store, proposed, villa_state)
+     return []
+ 
+ 
+@@ -140,7 +154,7 @@
+         return self.runtime_pending or any(row['result'].get('_kind') == KIND and row['result']['_pending_role_write']
+                                            for row in self.c.active[2].store.state.gm_history.values())
+ 
+-    def commit(self, proposed, source, token):
++    def commit(self, proposed, source, token, *, villa_state=None):
+         from native_level_projection import prepare
+         import daily_calendar_state
+         c = self.c
+@@ -163,7 +177,7 @@
+         proposed.gm_history[key] = dict(command=dict(action='experience_reward', source=source, token=token),
+                                        result=dict(_kind=KIND, _pending_role_write=True,
+                                                    previous_level=role['level'], level=target['level'], career=role['career']))
+-        mall.store._commit(proposed)
++        commit_reward_state(mall.store, proposed, villa_state)
+         self.runtime_pending = True
+         self.delivery = dict(source=source, token=token)
+         return self.recover(deliver=False)
+--- before/native_purchase_store.py
++++ after/native_purchase_store.py
+@@ -4,7 +4,7 @@
+ It must use this store for subsequent inventory saves too, preserving receipts.
+ Unknown item kinds/effects are never guessed from template number ranges.
+ """
+-from dataclasses import asdict,dataclass,replace,field
++from dataclasses import asdict,dataclass,replace,field,fields
+ from base64 import b64decode,b64encode
+ import copy,hashlib,json,math,os,pickle,re,tempfile,time,threading
+ from weakref import WeakSet
+@@ -220,7 +220,9 @@
+             after = _save_digest(data)
+             rows.append([store.actor, store.persisted_sha256, after, b64encode(data).decode('ascii')])
+             items = state.items if state.items != store.state.items else None
+-            state_changes = {name: getattr(state, name) for name in ('receipts', 'gift_ready_at', 'firework_ashes', 'legacy_house', 'achievements', 'furniture', 'villa_furniture', 'villa_schemes')
++            # 签到可同时改福利、阅历、活力和等级恢复记录，在线副本须与落盘草稿一致。
++            state_changes = {name: getattr(state, name) for name in (entry.name for entry in fields(state))
++                             if name not in ('social', 'wallets', 'items', 'next_guid', '_social_revision')
+                              if getattr(state, name) != getattr(store.state, name)}
+             updates.append((store, store.path.resolve(), store.persisted_sha256, after, state.social, state.wallets,
+                             items, state.next_guid, state_changes))
+--- before/housing_villa_auction.py
++++ after/housing_villa_auction.py
+@@ -27,7 +27,7 @@
+ 
+     required = {'epoch', 'lots', 'refunds'}
+     if (type(state) is not dict or not required <= state.keys()
+-            or state.keys() - required - {'rebates', 'transfers', 'sales', 'pre_unions', 'formal_unions', 'union_mail', 'attentions', 'withdrawals', 'shared_water'}):
++            or state.keys() - required - {'rebates', 'transfers', 'sales', 'pre_unions', 'formal_unions', 'union_mail', 'attentions', 'withdrawals', 'shared_water', 'progression'}):
+         raise PurchaseError('别业竞拍存档结构无效')
+     epoch = integer(state['epoch'], 1, MAX_TIME, '别业开盘时间')
+     from housing_villa_union_state import validate as validate_unions
+@@ -75,6 +75,8 @@
+         if type(won) is not bool or actor in held:
+             raise PurchaseError('别业权属或竞拍数量无效')
+         held.add(actor)
++    from housing_villa_progression import validate as validate_progression
++    validate_progression(state.get('progression', {}), state['lots'])
+     from housing_villa_union_state import connected, district, owned_land
+     for group in state.get('formal_unions', []):
+         lands = [owned_land(state, actor) for actor in group['members']]
+@@ -390,14 +392,19 @@
+ 
+ def owned_info(store):
+     from housing_villa_protocol import owned_reply, owned_row
++    from housing_villa_progression import view as progression
+ 
+     rows = []
+     directory = catalog.local_lands()
+-    level, = [row for row in catalog.original()['VillaLevelTable']['rows'] if row['iLevel'] == '1']
+-    for rid, entry in owned(store).items():
++    world = world_state(store)
++    for key, entry in (world['lots'].items() if world else ()):
++        if entry[0] != store.actor or not entry[4]:
++            continue
++        rid = int(key)
++        level, supplies = progression(world, rid)
+         grand, sub, land = directory[rid]
+-        rows.append(owned_row(rid=rid, owner=store.actor, level=1,
+-                             fengshui=int(level['iLevelFengshuiValue']), supplies=0,
++        rows.append(owned_row(rid=rid, owner=store.actor, level=level,
++                             fengshui=catalog.levels()[level]['iLevelFengshuiValue'], supplies=supplies,
+                              grand=grand, sub=sub, server=0, land=land, name='', description='', owned_at=entry[3]))
+     return owned_reply(store.actor, rows, error=0 if rows else NO_LAND)
+ 
+--- before/housing_villa_catalog.py
++++ after/housing_villa_catalog.py
+@@ -64,6 +64,15 @@
+ 
+ 
+ @cache
++def levels():
++    table = original()['VillaLevelTable']
++    if table['sha256'] != 'd31cb85affa0dc8ee7c3dd4ceab596187dc5fbdc0b7a9b4195387140c862275b':
++        raise ValueError('别业原始等级表不符')
++    return {int(row['iLevel']): {key: int(value) for key, value in row.items()}
++            for row in table['rows']}
++
++
++@cache
+ def variant_materials():
+     return frozenset(int(row['iBindEntityId']) for row in furniture().values()
+                      if int(row.get('iBindEntityId', 0)))
+--- before/housing_furniture.py
++++ after/housing_furniture.py
+@@ -215,7 +215,9 @@
+                 return []
+             if mid == VILLA_ACTOR_LAND_QUERY and body == RID.pack(actor):
+                 from housing_villa_auction import owned_info
+-
++                from housing_villa_progression import ensure_unlocks
++
++                ensure_unlocks(self.store)
+                 return [owned_info(self.store)]
+             if mid == VILLA_ENTER and len(body) == VILLA_ENTER_BODY.size:
+                 return [villa_land_error(mid, actor, VILLA_LAND_NOT_FOUND)]
+@@ -246,6 +248,9 @@
+             body = request_body(mid, inner)
+             if body not in (bytes(1), bytes(11)):
+                 return None
++            from housing_villa_progression import ensure_unlocks
++
++            ensure_unlocks(self.store)
+             return [self.snapshot()]
+         tag = 'unlock' if mid == ITEM_USE else 'craft'
+         token = 'furniture.' + tag + '.' + sha256(self.nonce.encode() + inner).hexdigest()
+--- before/housing_villa_directory.py
++++ after/housing_villa_directory.py
+@@ -16,6 +16,8 @@
+ 
+ 
+ def land_row(state, rid, now, actor):
++    from housing_villa_progression import view as progression
++
+     address = catalog.local_lands().get(rid)
+     if address is None:
+         return wire.auction_row(rid=rid, owner=0, grand=0, sub=0, server=0, land=0,
+@@ -23,15 +25,18 @@
+     grand, sub, tid = address
+     attention = rid in (state.get('attentions', {}).get(str(actor), ()) if state else ())
+     phase, begin, end, entry = auction.view(state, rid, now)
++    level, _ = progression(state, rid) if state else (1, 0)
+     if phase in ('public_transfer', 'private_transfer'):
+         seller, price, target, _ = entry
+         return wire.auction_row(rid=rid, owner=seller, grand=grand, sub=sub, server=0, land=tid,
+-            status=STATUS[phase], begin=begin, end=end, price=price, bidder=0, transfer=target, attention=attention)
++            status=STATUS[phase], begin=begin, end=end, price=price, bidder=0, transfer=target,
++            attention=attention, level=level)
+     owner = entry[0] if phase == 'owned' else 0
+     bidder = entry[0] if entry else 0
+     return wire.auction_row(rid=rid, owner=owner, grand=grand, sub=sub, server=0, land=tid,
+         status=STATUS[phase], begin=begin, end=end, price=entry[1] if entry else auction.starting_price(state, rid, begin),
+-        bidder=bidder, self_highest=bool(entry and bidder == actor and phase == 'bid'), attention=attention)
++        bidder=bidder, self_highest=bool(entry and bidder == actor and phase == 'bid'),
++        attention=attention, level=level)
+ 
+ 
+ def handle(housing, mid, packet):
+--- before/static/mall/test_housing_villa_placement.py
++++ after/static/mall/test_housing_villa_placement.py
+@@ -196,7 +196,10 @@
+         query = request(OWNED_REQUEST, bytes(1), actor=self.actor)
+         full, = housing.handle_request(OWNED_REQUEST, query)
+         self.assertEqual(struct.unpack_from('>B', full, 12), (0,))
+-        self.assertEqual(struct.unpack_from('>HBII', full, 17), (3021, 0, 3, 1))
++        self.assertEqual(native_decode(0x72C0, full[12:]), (0, len(full)-12))
++        rows = {row[0]: row for row in struct.iter_unpack('>HBII', full[17:])}
++        self.assertEqual(rows[3021], (3021, 0, 3, 1))
++        self.assertTrue(all(row[2:] == (0, 0) for tid, row in rows.items() if tid != 3021))
+         saved = self.store.path.read_bytes()
+         replay = housing._craft(body, token)
+         self.assertIn(full, replay)
+--- /dev/null
++++ after/housing_villa_progression.py
+@@ -0,0 +1,74 @@
++"""离线别业成长：等级和资材随土地，家具解锁保存在角色仓库。"""
++
++from copy import deepcopy
++
++import housing_villa_catalog as catalog
++
++
++def validate(records, lots):
++    from native_purchase_store import PurchaseError, integer
++
++    if type(records) is not dict:
++        raise PurchaseError('别业成长账本无效')
++    for land, record in records.items():
++        if (land not in lots or not lots[land][4] or type(record) is not list or len(record) != 2):
++            raise PurchaseError('别业成长土地记录无效')
++        integer(record[0], 1, max(catalog.levels()), '别业等级')
++        integer(record[1], 0, 2**31-1, '别业资材')
++
++
++def view(world, land):
++    return tuple(world.get('progression', {}).get(str(land), (1, 0)))
++
++
++def unlock(proposed, level):
++    for tid in catalog.level_materials():
++        row = catalog.furniture()[tid]
++        if 'iUnlockInfo' in row and int(row['iUnlockInfo']) <= level:
++            proposed.furniture.setdefault(tid, 0)
++
++
++def unlock_owned(store, proposed, world):
++    for key, lot in (world['lots'].items() if world else ()):
++        if lot[0] == store.actor and lot[4]:
++            unlock(proposed, view(world, int(key))[0])
++
++
++def ensure_unlocks(store):
++    from housing_villa_auction import world_state
++    from native_purchase_store import purchase_save_guard, transaction_lock
++
++    with transaction_lock(store), purchase_save_guard:
++        store.assert_current_save()
++        proposed = deepcopy(store.state)
++        unlock_owned(store, proposed, world_state(store))
++        if proposed.furniture != store.state.furniture:
++            store._commit(proposed)
++
++
++def signin(store, proposed, world):
++    from native_purchase_store import PurchaseError
++
++    for land, lot in (world['lots'].items() if world else ()):
++        if lot[0] != store.actor or not lot[4]:
++            continue
++        level, supplies = view(world, int(land))
++        supplies += catalog.levels()[level]['iSigninSupplies']
++        if supplies > 2**31-1:
++            raise PurchaseError('别业资材余额超出原协议上限')
++        while level+1 in catalog.levels() and supplies >= catalog.levels()[level]['iSupplies']:
++            supplies -= catalog.levels()[level]['iSupplies']
++            level += 1
++        world.setdefault('progression', {})[land] = [level, supplies]
++        unlock(proposed, level)
++        return world
++    return None
++
++
++def packets(store):
++    from housing_villa_auction import owned, owned_info
++    from housing_villa_placement import warehouse_snapshot
++
++    if not owned(store):
++        return []
++    return [owned_info(store), warehouse_snapshot(store.state, store=store)]

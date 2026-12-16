@@ -1,0 +1,10 @@
+--- tested-f6f1db21
++++ latest-5135e117
+@@ -20,6 +20,7 @@
+     return dict(version=VERSION,**{name:{} for name in SECTIONS},history={})
+ 
+ def remaining_receipt_capacity(progress):
++    """扣除提案中活动的剩余步骤，返回本次提交前可用的回执位。"""
+     propagation=progress['activities'].get('pet_propagation')
+     reserved=0 if propagation is None else sum(
+         ticket['status']=='pending' for ticket in propagation['tickets'].values())

@@ -1,0 +1,127 @@
+目标：修复原客户端魅力系统。目标仍为 active；核心面板、领奖、置顶和商店购买已完成实机核对，剩余缺口见末尾。
+验收：总魅力与原分类/系列门槛正确；原进度、分类奖励可领取且不重复；
+奖励物品可正常使用；原商店门槛、价格、限购正确；写盘失败不发奖不扣款；
+重登、角色隔离及原客户端面板实际操作正确。
+
+2026-11-21 已实现
+- charm_catalog.py：原213档进度奖励（100至72000）、5分类及其系列双门槛。
+- role_charm 统一读取 achievement_progress.completed，再加钱包 family_salary_charm，
+  防止各类成就分账导致漏算。成就生产规则由并行成就任务继续修复。
+- charm_protocol.py / native_charm.py：7E5F/60进度领奖、7E61/62分类领奖、
+  7E63/64置顶、7E65分类/系列/领奖状态；接入CareerSession初始化和轮询。
+- 奖励发物品和领奖标记在同一PurchaseStore事务中提交；去重、批次回滚、
+  满包、写盘失败、过期会话、角色隔离均已覆盖。charm字段从存档249版起支持。
+- charm_reward_items.py：按原脚本接入永久单件、套装、称号、5种头顶图案、
+  4张原绘板和蝶化庄生名片背景7；复用现有礼包事务及性别约束。
+- charm_snapshots.py：持久化客户端图片键、显示开关及7E6C恢复，最多800条。
+  独立外观照片本地上传已在2026-11-22接入并完成专项测试，尚未加载共享客户端实测。
+  7E6B收藏室卡片查询目前返回成功空列表，不能假造card_id。
+- charm_shop.py / native_market.py：4081原随身动态商店，144货架，碎银原价；
+  26项月限购、18项永久限购；原面板直接action2购买、action7限购合并同步。
+  月刷新为UTC+8每月1日00:01；按真实魅力、等级、成就、永久外观、签到、神兵检查。
+
+原始证据
+- static/charm/inspect_original.py、inspect_reward_uses.py、inspect_shop.py。
+- shop_catalog.json来自当前SFC的ShopItem_Retail表，完整解析14343行66字段；
+  timeLimitCondition为原生1字节bool，并与52条既有兑换券原记录交叉校验。
+- 商店表明文SHA256：22917dcb39b8d7f86da43e21bc8922f627cb77a4c5e95c86ec51eb0fe8c4d0b7。
+- 原Common_164135335.lua：CheckIsPlotCompleted -> IsPlotFinished ->
+  GetPlotStatusById(plotId)==2；不能用角色等级或主线任务ID代替剧情完成状态。
+
+实际验证
+- 前序合并回归：test_charm_system + CharmShopTests + MarketTests，共34项通过，46.963秒。
+- 本轮新增CharmSessionTests.test_charm_shop_direct_purchase_limits_and_cold_relogin_through_session：
+  26999/27000门槛、原面板无open直接购买、幂等、永久保存的月限购、
+  动态商店打开及action7合并其他商店记录；单项通过，34.732秒。
+- 接通剧情货架后，test_charm_system + CharmShopTests 全18项通过，48.593秒。
+  命令：E:\Python315\python.exe -B -c "import sys,unittest; sys.path[:0]=['analysis/codex_takeover','analysis/codex_takeover/static','analysis/codex_takeover/static/jingmai','analysis/codex_takeover/static/mall']; unittest.main(module=None,argv=['unittest','test_charm_system','test_charm_shop.CharmShopTests','-v'])"
+- 原解码器覆盖7E5F至7E6C非空报文及每个截断；213档进度奖励逐档验证；
+  144项货架逐项真实购买并核对物品、数量、扣款和重放。
+- 相关衣柜成就12项通过；绘板、永久/限时图案和背景共存、旧格式活动币用例通过。
+  只对本任务直接影响处运行回归，未声称整个CareerSession集成模块通过。
+
+画面与运行时证据
+- 用户已允许Computer Use访问游戏；第一次按Esc停止后，本轮明确回复恢复验收。
+- 原会话2051d2af13d54c54aaa53871a8744131已结束，未完成魅力面板操作。
+- 会话591d17d9d7bb42b2987fb2959fcf8a00：角色“缘”150级进入九华场景；
+  实际发送11F6总值7850、7E65分类状态、7E6C空快照同步。
+- 该次真实7E65/7E6C报文经原解码器验证成功且消费长度完整。
+  证据：static/charm/runtime_acceptance_20261121.json（含报文和日志hash）。
+- 该客户端在打开魅力面板前退出，game_exit_code=0xc0000005；没有魅力领奖或
+  商店购买请求，原因尚未定位。面板显示、真实领奖和商店画面不能记为通过。
+
+剩余工作
+1. 原客户端限购显示及重登后状态尚未单独观察；代码专项已覆盖限购、重登与角色隔离。
+2. 本轮剧情货架修复尚未加载共享运行进程，需在可协调的重启后补充实机观察。
+3. 独立外观图片上传代码及专项通过，仍待实机拍照；收藏室卡片生产和卡片照片未实现。
+4. 其他聊天并行修改共享文件；只对相关代码局部补丁，禁止整体恢复旧文件。
+
+2026-11-22 实机核对（新会话9a9d80e2d44e40b5b0cb9e4295fc203f）
+- c85e会话由并行天波府任务停止并重启；不能继续使用其旧窗口句柄。
+- 新客户端角色“缘”，actor=281475032260660。用户手动操作界面，智能体读取
+  画面并独立核对服务端请求、成功回包和实际存档；自动输入未稳定生效，未据此声称操作成功。
+- 总览显示魅力7850；衣裳、环佩、光华、车马、染印均显示1级；收集数量依次为
+  2/484、12/1033、1/154、2/209、0/1174。
+- 实际领取200点奖励“风华·牵心”：7E5F/7E60成功，物品2020207数量1、绑定标记1
+  已写入角色背包；progress由[1]变为[1,2]，面板显示“已领”。
+- 权益商店打开成功：market_open记录4081商店144货架，原界面显示5个页签；
+  外观补齐页显示1/12，以及魅力不足、指定永久外观未收集的对应提示。
+- 实际购买“紫宿天辰”1件（货架42337、物品2491618）：服务端仅一笔成功提交，
+  实际碎银90444396925 -> 90443396925，扣1000000铜=100金；绑定物品1件到账，
+  客户端显示“紫宿天辰购买成功！”。
+- 实际置顶38281、取消37841、置顶38207，三次7E64均成功，存档环佩置顶列表为
+  [38281,38207]；界面同时显示“已置顶”“已取消置顶”及两颗置顶星标。
+- 环佩详情显示魅力7050/6000已满足，但琼锦琢之200/2000未满足，仍保持1级，
+  与恢复的分类及系列双门槛一致；未修改真实角色数据以强行通过评级。
+- 以上领奖、状态、购买和置顶的完整回包均通过原客户端解码器、完整消费长度校验。
+  限购7号动作的实际回包长度23477，服务端日志仅保留8192字节前缀，故不能据该
+  截断日志声称原解码器完整验证通过；专项集成测试的完整限购回包验证独立成立。
+- 新证据：static/charm/runtime_acceptance_20261122.json，保留本轮日志截取范围、
+  报文与存档hash、真实数值及未验收项；旧591d崩溃记录独立保留。
+
+2026-11-22 剧情货架修复
+- 原表3131“暗中行·夜探郡王府”关联事件13001，事件fb_hz001对应副本地图10899。
+  复用现有dungeon_journal生产通关账本，以最终首领通关提交判定离线剧情完成；
+  未恢复官方潜行全阶段调度，也未修改真实角色通关记录。
+- charm_shop.py接通7716“微夜潜行”，native_charm.py初次、强制及状态变化同步原4F6C，
+  编码为剧情3131及状态0/2；没有发送尚未核实布局的4F6D全量协议。
+- 新用例覆盖未通关、非最终首领、写盘失败、成功通关、冷重载、购买扣款、重放及角色隔离。
+  原4F6C解码器验证8字节报文及每一截断；商店5项和合并18项均已通过。
+- 原SFC表、路径hash和协议证据：static/charm/inspect_plot.py及plot_3131_source.json。
+- 已提取CollectorBoxCardRelatedFashionImgTable.xml/.bin；它只定义卡片与套装映射，
+  不能据此宣称角色拥有卡片。继续查收藏室进入、拍照保存与上传生产链。
+
+2026-11-22 独立外观照片传输
+- 从历史客户端恢复7307请求和7308签名响应：类型7/put或8/get，原六个qstring；
+  响应只有类型、资源、签名，没有额外error字段。原解码器分别为3BA9CD0/3BAA3D0。
+- charm_images.py：仅绑定127.0.0.1临时端口；签名绑定方法、角色照片路径和300秒有效期；
+  接受原客户端PNG（原固定Content-Type却是image/jpeg），最大4MiB，fsync后原子替换。
+  下载读取真实图片文件；7E66保存前核对同角色、同外观图片存在；不存在、串角色、
+  过期会话、图片写盘或角色存档失败均不返回保存成功。
+- charm_image_bridge.py/.js：仅重定向原收藏室上传/下载两个COS地址调用点，
+  returnAddress为299CC99/299D8D0；1CFFD90原getter的输出通过6A9F20原EAString赋值替换。
+  四处字节检查通过才安装，沿用延迟解密等待；不改磁盘EXE或其他COS调用。
+- offline_prototype.py负责图片服务启动及关闭，会话记录charm_image_port；
+  CareerSession把7307分流至Charm。新代码尚未加载当前共享进程，未停止或重启游戏。
+- 新专项test_charm_images四项及原快照事务用例五项合跑通过，2.190秒；
+  真实HTTP PUT/GET、图片字节一致、Pillow读出实际像素、冷服务重开后下载、
+  旧签名失效、错误角色/方法/体积、写盘失败保留原文件、禁止任意图片键均已验证。
+- 新CharmSessionTests.test_photo_sign_http_and_save_through_session与扩展签名协议测试
+  两项通过，48.347秒；原7307/7308上传与下载非空报文及每个截断均已检验。
+  总计六个不同照片用例通过；node static/charm/test_image_bridge.js通过调用点作用域、
+  正常/延迟解密安装和字节不匹配不安装测试。这是模拟hook环境，不能替代实机加载。
+- 静态新证据：collector_key_completion.txt、collector_cloud_finish.txt、
+  collector_http_worker.txt、collector_image_path_source.txt。字节来自历史dump；
+  未据此声称当前运行进程与dump一致。
+
+收藏室卡片来源的新证据
+- 已从原SFC提取SumeruCollectCardTable.xml、SumeruCollectStageTable.xml、
+  SumeruCollectCommTable.xml，来源offset/size/SHA保存在collector_card_sources.json。
+- 原卡1501对应套装113；1502对应各职业18/23/28等套装。两者阶段301为
+  E_SCST_Fashion_Own（心力60），302为E_SCST_Fashion_Snap（心力10）。
+  这明确了拥有与拍照的业务区别，仍需恢复原卡片状态消息和真实所有权生产链。
+- 当前图片服务只接独立image_fashion_set路径；image_box_card路径与卡片查询尚未恢复。
+
+当前待用户协调
+- 共享会话已换为958386508142439db2b03456e3dbcf10，客户端PID52728仍运行。
+  用户回复“暂不重启，先保留代码”。本轮不重启；照片及剧情修复的实机加载验收待后续协调。

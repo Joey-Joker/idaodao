@@ -1,0 +1,20 @@
+{
+  "source": "D:\\\u5929\u6daf\u660e\u6708\u5200\\analysis\\codex_takeover\\player_speed_candidate.dat",
+  "output": "D:\\\u5929\u6daf\u660e\u6708\u5200\\analysis\\codex_takeover\\level100_comparison_candidate.dat",
+  "sha256": "95e5551dc077d817af166d5d6ab2972edd8908ae8b0c713feb3eeaea0baf9bf7",
+  "changed": [
+    {
+      "mid": "0x303",
+      "offset": 1351,
+      "old": 1,
+      "new": 100
+    },
+    {
+      "mid": "0x3fd",
+      "offset": 1435,
+      "old": 1,
+      "new": 100
+    }
+  ],
+  "boundary": "Only a level-comparison experiment; not a full level100 stat profile or demonstrated feature fix."
+}

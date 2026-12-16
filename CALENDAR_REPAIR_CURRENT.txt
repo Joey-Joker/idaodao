@@ -1,0 +1,97 @@
+2026-11-12 活动日历修复当前检查点（goal active；源码优先；schema49）
+
+目标与执行约束
+- 完整目标：修复活动日历全部失效功能及对应活动。前轮222，本轮265成仁取义接入、256/263/265原Quest顺序/真实分配fixture以及214传送入口契约调查均有实际源码/证据进展，不是blocked；全目标未完成，不因局部测试绿而complete。
+- 用户明确其他聊天继续操作游戏，本聊天先修源码。不再询问暂停其他聊天；不点击/停止/重启/读取当前游戏进程，不写真实角色存档。全部测试仅临时角色、临时保存；源码通过不等于运行游戏已加载或UI已验。
+- CWD D:/天涯明月刀/analysis/codex_takeover；Python E:/Python315/python.exe -B。保留其他聊天对career_session/native_purchase_store/身份/职业的修改。
+- REA技能已用，§6要求的独立问题由现有calendar_protocol/calendar_resources分工，均未触当前游戏。provider/引擎此前不可用，不重复doctor/install；固定RPM同法两次WinError5不重试。保存原码+自有CPU解释验证不叫REA Evidence，不叫当前客户端/Lua实测。
+- 完整旧检查点已归档static/calendar/calendar_repair_history_before_collect265_v49.txt，含前轮实现/原代码地址和更早历史索引；本页只留当前关键契约。完整目录/原始字段以对应JSON/源XML为准。
+
+当前已登记源码范围
+- ordinary目录28主94子；可采集候选638点、另19不可采集装饰。NPC50点/32类；metadata64 targets，历史22条native×24字段仍全匹配，1导师gender原标签未解。全部已选子finishEventClient为空。
+- Task→主Quest：115→45185、116→45285、117→45485、118→45585、119→45685、120→45885、121→45987、122→46085；207→45001、209→45009、218→45418、224→45216、225→45221、226→45227、227→45229、229→46008、230→46013、231→46018、232→46024、236→45603、239→45618、241→45627、250→45106、252→45115、257→45913、258→45918、222→45206、265→45516。
+- 完整原目标/数量/奖励/桥段source indices在resources_force_ordinary_catalog.json、resources_qiaoduan_compiled_catalog.json；NPC/菜单在resources_force_ordinary_world.json。登记不代表附带原群/组队/所有脚本及UI已恢复。114仍未登记，209采药通但狼环境未通。
+- 重要已有差异：218桥段45419/45420/45422/45423，不能补45421；239两药分前后桥段；225香苋3+海水1、Flock0水点须原Force direct引用；121两候选层1/0任选1次；东越122末线索原层1。各原奖励只在主Quest最终提交给，不能叠旧ForceQuestRewardTable。
+
+必须保留的主子/协议契约
+- 原QuestTable PostLoad4D156B0→4D14600→4D14A20→4D14C40展开真实桥段。主goal19按子runtime state4(COMMITTED)投影，不能用原主NPC/区域计数代替子提交。子组900000+原组，TEMP/SEQUENCE，autoAccept/autoCommit=true、零奖励；不继承主地图/等级/区域条件。
+- 首子要求主已接未交，后子要求前子已交；不能按ID+1补号或假设父+2一定采集。原Dialog请求1BEF用(子ID,ownedNpcRID,sourcearg)，1BE5/6C3用子local ordinal；不同索引不能混。
+- 唯一完整6C3 writer仍ForceQuick.snapshot，合并ordinary/Quick/1811；Quick清held并投影整棵主子完成树。原GroupManager从flat+90创建runtime，无须伪造额外GroupInst，synthetic900000+不能写固定256B committed-group mask。
+- 重复成功会重播原脚本：1B6D ret0重新2453E10初始化并2447B20执行acceptEvent(+5B8)；1B81 ret0对state4仍24473A0执行commitEvent(+5A8)。仅首次真实接/交回0；已接/已交回现有离线通用-1+完整6C3及状态说明。-1不是官方already枚举。
+- 非0自身不保证清pending或保留runtime，必须完整6C3；原2448290经71F2A0清pendingcommit(+20F0)/pendingaccept(+2108)，再恢复权威状态计数，不走上述脚本分派。详protocol_quest_event_contract.json/verify.py，3组离线原CPU短路径已实跑。
+- acceptEvent/commitEvent由原正常客户端成功消费者执行，不手工补发第二套NPC/自语。raw finishEvent+5B0执行侧未全面恢复，不能一概叫server-only；桥段finishEvent编译拷到子commitEvent已独立证明。q_字段原schema描述“一飞冲天”，不当client/server分界或9554049同义。
+- 同原group2100的231/232及其他父共享synthetic902100：4D14CD6/4D152D0先查组，非空4D14CE6跳过新建；4D15266→E84820在旧end append子行(end+=670)。GroupManager2F77C11..C52同ID实例直接返回，2F76FF1..2F7702D按QuestID去重后append成员，不覆盖旧列表。原loader会合并；如另建聚合模型必须按groupID并member IDs，不能父键最后覆盖。现每父steps/flat children模型无须改，不等于完整原自动接取UI已实测。证据protocol_quest_shared_group_addendum.json/md、protocol_quest_shared_group_code.txt，主agent已重读查组/跳过构造原指令。
+
+采集/装饰与持久化
+- 所有实体只在真实分配、未过期、正确public map/scene ready、非私有场景生成。显示和采集分别按原条件：空visible默认可在未接/子提交后显示，非空原visible仍须原子已接；实际开始/继续采集一律还须持有原主且正确子已接未交、owned新鲜坐标、原地形层、原3D<=200cm。AlignedLayer不是私有位面；不抹原layer1。
+- BCE为开始请求；服务端monotonic按原1000或3000ms计时为明确离线策略。正常ManPlayer只有0.5秒节流，不能误套PetNPC状态8/6秒。原SkillCfg900202/900213完整视觉仍待核。
+- 15F phases2/200/400为CHANT/INTERRUPT/FINISH，event2毫秒、目标真实EntityRID；17C原单字节00取消，不造finishRPC。移动/死亡/离开/新已接受自身技能/取消/过期/断线撤读条；成功保存后才finish、BD7event0、1BE5。BD7非0取消值-1明示本地，无官方枚举伪称；已满目标亦非0+快照。
+- Entity XYZ用原生terrain physical_z，不套NPC wire-z减半。835不是采集完成；原CanDisappearFALSE让v308返回。type11/RID prefix3/pos_type0/direction0为明确本地选择，原官方RID/PointDirection单位未恢复。
+- schema49 held.entity_ready_at原实例ID→wall-clock毫秒保存HideTime8秒；累加目标数/点deadline同事务，冷读不清、期满重显，写失败回滚计数/新冷却。只读迁移48保留子进度并加空映射；47重建未交raw目标/空子链，不追扣已得奖励；不自动写真实文件。
+- build_services按整个Task的采集+装饰模板总数判断，仅单模板且单点用旧Task键(保留117/120/115/118)；其他用task.instance，避免不同类型/单点互相覆盖。此运行时键不进存档，无schema增版。
+- 本轮构建器按原Force direct/群引用过滤匹配模板的点，不能把同模板全部点都生成给Task。232未引用的30502138克隆41345..41352排除。
+- DECORATION_TASKS有232/30502139八点、227/30120275一点、258/30502103四点及30502104六点。FALSE分支按原空条件显示/真实assignment，无held/child、冷却、计数、读条或存档写入，任何激活BD7本地非0；完成/期满/切图撤销。ALWAYS_HIDE只藏名称而非模型。
+- TRUE分支现支持原visible为空或与原child条件相同；m_szCondition仍严格原IsQuestAccepted(child)，不执行任意Lua。_scope()是显示、_scope(collection=True)是采集资格。未held/已交可见目标点击非0且无读条/进度；无held/旧period时不读取其冷却。pending另记实际采集scope，权威子状态已前进而显示scope未变时立即中断旧读条，防迟到回调。均内存字段，不改schema49；原缺visible字段保持未写，不补造成accepted可见。
+- 顾卿卿31120133/5542原hideCondition='return qs.IsQuestCommitted(45231)'保留。producer导出force_hide_after_quest45231；NPC selector仅精确允许该已接通条件，其他未知hide照旧排除。force_ordinary_state.is_committed供普通提交去重和NPC显示共用；不是目标计满就藏，必须实际子提交/Quick完成。WorldNpcs.interaction_point即时复核资格，旧可见缓存也不能在子提交/期满后继续对话。
+- 原默认/消费者证据protocol_entity_decoration_defaults_contract.json/findings/code.txt及verify.py：+140/+1B0由70C440字符串属性默认空；19E91F4空visible跳Lua、19E8F8B空visible同true恢复；+9C FALSE经19E9170→E38，22E242B交互入口拒绝；ALWAYS_HIDE enum2仅名称(1D0D7A4 cfg+1C>1跳名字面板)，不隐藏模型。6组离线验证已主agent复跑PASS；零长度memcmp一组记录了外部边界Hook，不能称完整游戏执行。
+- 原全服群人口调度/party分享未恢复；候选点为明示offline owned solo视图。NPC朝向不猜换算、动态NPC资格仅真实分配；252两群每群原10候选按actor+period SHA选1为明示本地策略。原Area沿float32 contains：圆严格<R/矩形含边、XY截断、Z不作边界。
+
+已接通231/232事实与证据
+- 原Task均group15周五count2/有效3天，Quest主组2100/子902100；真实双任务fixture actor281475032260663、lv150、day1794535200，两项都真实prepare分配，未注入；231单项actor281475032260660同day亦有效。
+- 231走访家属：46018→46019[source4朱小七31120220]→46020[source0姜婆婆31120164]→46021[source1/2]→46022[source3回姜]。首source4不能当0；子local0/采集local0,1。朱/5721=(65365,333488)，姜/5713=(57388,342771)，Area80340圆心67257,344415/r15000。
+- 231黄紫草30502128共15点(群60064)：41170..41179,41264..41268；野鸡蛋30502121共13点(60063)：41155..41163,41169,41269..41271。各3次、900213/1000ms/Hide8，须第二NPC已交且46021已接才出现。
+- 232巧夺天工：46024→46025[0谈柳老翁31120158/5715=(84972,320964)]→46027[1油石3]→46028[2回交]→46029[3木2]，没有46026。Area80341圆心87008,316558/r8000；木必须回交子提交后再接46029，不跳中间谈话。
+- 232油石30502110共16点(60065)：41184..41194,41257..41261；紫檀30502138仅8原direct目标41197/41201/41202/41277/41281/41282/41287/41288。另8 direct点41198/41199/41200/41278/41279/41280/41285/41286为非采集装饰30502139“木材”，不是目标、不加计数。未引用克隆41345..41352不投放。所有新63点(3NPC+52目标+8装饰)层0、Designer精确join。
+- 两主原奖均Force2 300+宋钱11 5000+active50+bound20261091x25，无天魁/碎银统计；所有子/采集零奖。原阶段道具/Buff、Entity pre/post/drop均无新增项，装饰无额外奖励。
+- 原Quest386424747、完整Dialog复用tables_force_collect229_230_dialog_2488740030.xml，SHA b14852634f9c19a359f5b9df2fe7cb52af670610a8913c53cf4f5893b063e720已复核。独立resources_force_collect231_232_audit.json、resources_force_collect231_232_quest_contract.json/md保留raw/来源/桥段/奖励。232原脚本仍有31120044(当前map10002无该模板点)，不改号/不造NPC；AddNpcTalkTime Lua实体依赖有界搜索未解，不称台词游戏已验。
+
+本轮227/258事实与证据
+- 227杜鹃花开：45229→45230[0谈31120133]→45231[1/2白/红杜鹃各3]→45232[3谈31120134]→45233[4上香1]。两NPC同名顾卿卿，原点5542=(314741,116989)、5541=(318066,107187)，前者在45231提交后隐藏，后者原无hide。Area80349圆心301474,103893/r25000。主原奖Force3 220+天魁100+active50+bound20261091x10，不是300/x25。
+- 227白杜鹃30120273十二direct点40940..40945/40948/40949/41329..41332；红30120272十点40937..40939/40946/40947/40950/40951/41336..41338；同模板40954/41333未引用排除。上香目标30120274/40953须原45233已接；40952为不可采集30120275。两花原未写visible，模型可先显示，采集仍须45231；提交后冷却期满模型重显但不能采。
+- 258美酒佳酿：45918→45919[0谈莫愁]→45920[1天南星3]→45921[2研磨1]→45922[4酒坛1]→45923[3最终回莫愁]，不能把request数组当桥段顺序。NPC31120166/4906=(250801,348741)，Area80547圆心252286,356692/r13000。天南星30120240为60022全21点40523..40534/40805..40813，原visible缺省；研磨30502102八direct点40522/40538/40839/40841/40886..40889(未引40890排除)；酒坛30502105六点40803/40804/40817/40819/40821/40823。另30502103四装饰40521/40537/40838/40840，30502104六装饰40535/40539/40816/40818/40820/40822。主原奖Force2 300+宋钱11 5000+active50+bound20261091x25。
+- 新72点(3NPC+58目标+11装饰)全部layer0、无天气/日夜/路径或附加怪，无阶段物品Buff/Entity prepostdrop。resources_force_collect227_258_audit.json及quest_contract.json/md保留所有raw/Designer/Cache/来源；原Quest1254908312/386635175，完整Dialog复用tables_force_dialog_45227.xml与tables_force_collect257_dialog_2488779882.xml，原chain数组顺序不替代桥段。真实unit fixture均actor281475032260664、lv150；227 day1794535200(周五)，258 day1794967200(周三)，均正式prepare不注入分配。
+
+其他已接通日历路径（深证据见归档）
+- 提醒6B09..6B13；周2018/2019/2012..2015真实领取、周期/锁定等级。Default4映射20771→1803102、20811→1803110、20831→1803582、20841→1803108，各80周活跃；不绕过iSGuhong gate。46非默认周任务仍未真实派发；原周奖励仅1..170，不把角色200偷套低档。
+- 安全押镖12路线实际finish分别记4276/4177；非SAFE8 GROUP4176/TEAM4178未辨；周15stat同步实际/0，不历史回填。4294只计实际碎银收入(Force个人、签到MoneyType2、周奖money1、escort bound_silver)，不计GM/初始化/退款/宋钱/钱包差。
+- 9554047/8真实XP池/物品；自然野怪真实死亡XP/池/7088与升级投影幂等journal；9554049按真实分配完成2任务、扣件/个人奖/冷却，共享每2真实Task一轮、北京时间10点每日最多3轮1811，不按子数计轮/不发帮派钱给个人。
+- 48A9完整13字段采用明示cur-only收入，不捏排名/周期；角色alliance/family=0时Task4无真实盟会资格。钓鱼plane_eligible已不把正plane误放group0，原bypass保留。签到/身份/旅行其他修复保留。
+
+实际验证与剩余工作
+- 本轮4项Entity测试1.211秒PASS：两任务未接可显示但无资格；用合法已提交子持久化快照模拟权威状态先前进时立即取消旧读条(不是游戏复现)；227采花提交才隐藏NPC、8秒重显不许再采、回交后上香及220原奖；258按[0,1,2,4,3]逐桥段/冷读/最终回NPC。两项正式Coordinator14.018秒PASS，覆盖11装饰、顾卿卿提交前可交互/提交后即时拒旧指针并leave、真实两主流程。
+- NPC/地图切换/入口策略23项2.855秒PASS，calendar_227_npc_predicate_v49_test_result.txt。首次仅2个过时固定数量断言(九华31→33、江南势力点21→27)，已对照原点/模板更新并加强模板集检查；未放松未知条件门。
+- 全日历exec96005已结束exit0，实际calendar_collect227_258_visibility_v49_test_result.txt为Ran 232 tests in 259.905s / OK。26主85子内存重建==保存JSON；573目标+19装饰、不把装饰放entity_ready_at；三类raw缺visible仍未写，NPC原hide保留。前轮226/220/215/208等结果在各calendar_collect*_test_result.txt。
+- 以前World catalog/runtime/日历世界经验48项26.527秒PASS。历史扩展world全70有4fail/5error(274.536秒)，见world_mob_boolean_v49_test_result.txt，未重跑整套/不得宣称已绿；两项用改前目录在内存复现，另7未逐项对照，详world_mob_boolean_legacy_comparison.json与resources_verify_wolf209_boolean_baseline.py。涉及共享职业/身份旧fixture接口，不覆盖其他聊天源码。
+- 114传家之宝未登记：公共晴儿10101844/937、淘淘10108106/748不应绑Task隐藏，均当前公共目录缺；淘淘有原DayTimeAction E_RWA_CLEAR和Path90158(10点循环/WalkSpeed169/偶数点Chat17271)，已保存完整Dialog/SeqPathFlock/SeqPathPoint与resources_force_collect114_audit.json。日夜阶段/阈值/巡路中断/Chat消费者未恢复，不能凭文本“白天”造全天NPC或省第二NPC。
+- 209采药通但12狼环境未通：conditional non-auto circle3000区域锚点，非固定生成点；bFighting=1误判已修，world目录候选550但历史native可生成仍530，新20仅10003/20117001且未验证不生成。狼技能5311仅引用已证，缺可消费独立技能/CD/伤害/掉落/区域算法。AdjustAttr工具明确是数值自动填写字符串，不二乘HP2.5称4600。见wolf209属性/技能合同，不重复45个SFC key/同源负搜索。
+- 227/258已按原默认空visible和独立采集门接通，不再列为未注册；仍需游戏内实际模型/台词/提示验收，不能把分离两个门的源码/CPU检查称完整游戏实测。
+- 继续212/256/263等未接普通玩法及其NPC/群/脚本；114还有公共NPC日夜/路径依赖；214原TransferActorExitPlane500412另需真实契约。206已由原停用配置证明不能启用，222前轮、265本轮已接入。其余Force怪物/事件、原群全服人口与团队共享、Skill900202/900213完整资源、11123追踪后处理仍未全。
+- 仍需非默认46周任务分配、默认内廷/论剑玩法、非SAFE押镖类别、更多真实收入源、导师Buff4130/QS/50001,100副作用、帮派/盟会；最后需全部日历/活动实际游戏验收。当前源修限制不变，目标active，不能局部未知全局blocked。
+
+本轮222与排程/212新增证据
+- 原84条Force中启用80，禁用恰Task1/9/10/206；1的group1配额0/概率0，9/10/206的group23概率0且不保证，206备注废弃。现有grant/validate已跳过/拒绝，不给206伪造测试分配。resources_force_disabled_schedule_addendum.json/md是当时26项注册快照，后续222增加见当前页，不回写旧证据。
+- 222博物趣闻：45206→45207[source0竹笋30120278×3]→45208[source1谈31120123]→45209[source2茜草30120280×3]→45210[source3最终谈31120123]；没有初始NPC谈话。group1940/子901940，map10002/Area80345圆心211574,209876/r9000。主原奖force3+300/tiankui100/active50/bound20261091×25。源acceptEvent仍原引用31120118台词+自身台词；该NPC无本图点且原索引未找到，不捏造改成31120123，不声称台词实际已演。
+- 222 NPC31120123/5536=(207427,212015,z1516),原dir187/layer0，Auto0/Ignoretrue，无Path/Weather/DayTime/BornBuff/hide。60040竹笋20点40788..40802,41305..41309；60041茜草19点40809..40818,41262,41263,41310..41316，均layer0/原accepted可见与采集条件/900213/1000ms，无额外装饰、怪、模板克隆、stage item/Buff或Entity pre/post/drop。resources_force_collect222_audit.json SHA1517c5ce931dd99df42b7e5dcf0f922fadad70d66e25ef118b3f0e7bbb2cb0de；Quest1254908312与完整Dialog45227来源复用不剪链。
+- 222在ENTITY_TASKS/原区域/普通Quest/编译桥段/NPCmetadata与地图目录登记；测试夹具按真实第一目标类型分支，不造intro目标。新Entity测试覆盖首段直接采、未交竹笋和中间对话时拒下段、原局部counter0、六采/最后回交/原奖/重领幂等；Coordinator正式分配+terrain+每次冷读均通过。fixture为原Friday1794535200、actor281475032260664，不注入任务。另resources_force_collect222_quest_contract.json/md实际纯prepare：150级/now1794542400，period1794535200/expires1794794400，分配[11,4,6,5,233,227,222]。曾有新测试枚举拼写错误已修复并重跑绿，不修改产品协议。
+- 222生成静态重建ordinary/world均与JSON完全一致，27主89子、612目标+19装饰、48NPC点；全部目标点在entity_ready_at白名单，装饰不在；1/9/10/206不注册。metadata62目标，22历史native×24字段仍全匹配。
+- NPC/地图切换/入口策略22项2.853秒PASS，calendar_222_npc_v49_test_result.txt。首次命令误写不存在static.test_entry_policy，17项本身通过而模块导入失败；已改实际static.dungeons.test_native_entry_npc_policy并重跑上面22项，不把首次错误称通过。
+- 全日历本轮exec44859已结束exit0，calendar_collect222_v49_test_result.txt实际Ran 234 tests in 283.160s / OK。源码生成后无产品行为变更；10个改动Python源文件AST解析通过。NPC22项2.853秒另见上行。
+- 212江畔渔女未注册：45018→45019老管家31120107→45020绿如31120108→45021针包30120259×1→45022回绿如；10个任务owned针包40960/41119..41124/41276..41278，排除16未引用克隆41464..41479，同坐标不同ID不合并。Area80429(214490,205324)/r10000，NPC3点均circle3000。原NPC2251管家有Path90283（三点401739→401740→401741，WalkSpeed150），2246小虎是猫avatar80000155、巡游800/速度63，非战斗虎；2245绿如无路径。完整Dialog/QS/所有原点/Designer在resources_force_collect212_audit.json（SHA bc9ad19ee6a8d90f342fc11149e986004d80d86550c7ba00c22c8a5f28c02c02）和quest_contract中。
+- 212猫BornEvent编译None条件→AddBuff EventSource到自身1016,persist0/layer1/ByLevel0/ResetTime1/DynamicLayerNone；None条件并非已证明Entity空串Lua默认true。shared_buff仅1016→group1016成员，无完整定义；原persist0语义未知，native_buff_protocol确需run_forever显式才能lifetime0，不能擅自当永久/造不可选状态。npc_protocol当前空Buff扩展，不能称已还原出生Buff。最终边界文件为resources_force212_birth_buff_contract.json/md，已保存并重新读取断言。
+- NPC移动可复用已有native_dungeon_packets.build_npc_move/stop/walk_speed：原BC_MOVE7地面模式与DA3type11；runtime用实际terrain端点和自有插值schedule。仅确定有编码能力，未恢复212非战斗路径/猫巡游调度；不套玩家技能移动、不声称游戏已验。
+
+本轮265、263场景与214传送调查
+- 265成仁取义：45516→45517[0谈林月娘31120193]→45518[1谈杨大爷31120194]→45519[2柴火30120276×3、3江水30120265×1，同一桥段无额外次序]→45520[4水缸30120266×1]→45521[5回杨大爷]。首段AddNpcTalkTime原样保留，其余事件空，零阶段物品/Buff。主原奖force1+300/tiankui100/active50/bound20261091×25。
+- map10011，林月娘4905=(118108,210800,z11259)/dir175，杨大爷4904=(118695,212248,z11267)/dir100。全28个任务点包括2NPC与26目标全部Designer精确join/layer0/Auto0/Ignoretrue，无Path/Weather/DayTime/hide/BornBuff/额外怪/装饰/Entity prepostdrop或Dialog非台词脚本。原Point均CIRCLE/LRange3000，保留raw，只称本地owned-view锚点，非原最终采样/全局群人口；操作距离仍200。
+- 265柴火仅60035群21点40776..40796，原群ratio70/80/1/80；江水direct40798/40799/40800，水缸direct40801/40802，原同模板13个Auto1克隆40900..40912不引用不登记。水缸只在45520 accepted显示/采集，柴/水只在45519 accepted。首点40776=(115727,211542,z11258)。
+- 接取Area80551原RECTANGLE(116548,215041)，halfX8000/halfY13000，inst301577/layer0/EnableRHfalse；LRange12000保留raw但不是判圆。新增独立检查实际accept：(125548,215041)在raw圆内却在矩形外拒绝且存档不变；(116548,227541)在矩形内raw圆外接取成功，0.410秒PASS。
+- resources_force_collect265_audit.json SHA b324b467eb2e9eb5c8b2a460c5e10dc611f803aa25b3486faea47bfda0dd891f。原Quest tables_force_quest_source_2349446138.xml；新完整Dialog tables_force_collect265_dialog_2336012718.xml，offset2336012718..2336024872/SHA1bc535728bf16f8c57710a60cb3a67b5a26aff275ab5cd742180ebdde5c4e7cb，三chain原arg5/1/0各4节点不剪。Entity原定义复用collect241_595425844。
+- 新三目标注册ENTITY_TASKS/区域/ordinary/qiaoduan/NPCmetadata和world，source/json重建ordinary/world完全相同，28主94子/638目标+19装饰/50NPC点，13克隆白名单外，metadata64目标仍22历史native×24字段全匹配。schema仍49，不改共享store/职业/身份。
+- 新Entity+真实Coordinator2项7.301秒PASS：两NPC前置、先水再柴仍同一child(局部counter1/0)、数量及cold-reload、未完成双目标/未提交禁止倒水、最后回交/原奖/重复拒。Coordinator反向交错柴水/真实terrain/冷读也通；fixture265 actor281475032260659/lv150/day1794967200，正式prepare[5,6,4,264,258,265]，不造分配。
+- NPC/地图切换/入口22项2.861秒PASS，calendar_265_npc_v49_test_result.txt。江南势力点断言按2个新原NPC精确从27→29并补模板集，不放松公共孟长风条件。
+- 全日历回归exec34385已结束exit0，calendar_collect265_v49_test_result.txt实际Ran 236 tests in 296.592s / OK；启动时236项，不含之后新增矩形区测试(单独0.410秒PASS)。11个改动Python源文件AST解析通过；Npc22项见上，未操作游戏或真实存档。
+- 已从三条原XML形成resources_force_collect256_263_265_quest_contract.json，逐目标/桥段/事件/阶段载体/奖励/SHA及纯prepare实际fixture。256 actor662/day1794967200分配[4,5,6,256,118,265]；263 actor659/day1794621600分配[4,6,5,263,266,102]；265见上。三项均零阶段物品/Buff，不据此删环境依赖。
+- 256半闲茶事45907→45908谈朱小九31120221/4821→45909谈公共陆清10105911/960→45910龙井30502123×3→45911回朱；公共陆清需按真实公共生命周期合并，不能只绑Task出现。本轮未登记。
+- 263例行公事45505→45506[0叶晚歌31120200]→45507[1验货30502133×2、4贴文30502134×2]→45508[2酒商31120204、3药商31120202]；末桥段双NPC需保留local0/1，不造单独桥段。60029是26不可采集货物装饰(30502131×15/30502132×11)，60032目标7点40752..40758，60033目标7点40759..40765；另direct30502142×8/30502143×13，共47装饰。6原NPC含3非目标商人也属场景，无Born/hide/Path/Weather-DayTime。resources_force_collect263_audit.json完整67点审计已完成，SHA ce3dd565e010dfbfda367c2ee79035224925c4dfd3b8ff2ca72bfda039a1f011，本轮未注册。另7个未引装饰克隆排除，Area80549圆心76521,259815/r4000/inst301575；完整Dialog同265来源、原263 args0/2/3各4/3/3节点。
+- 214传送调查代理进行中：原500412为E_PLANETYPE_SYSTEM，map10212/normal10001/region500212，active/passive cond19188(两份JN Cond仅71..200)，invite1/loginDoNotEnterNewTRUE。Transfer175仅XY198997/221673，Z/layer/dir未证不补猜。原Common_164135335.lua TransferActorExitPlane函数仅return0，不能把1B6D客户端执行acceptEvent当真正传送。
+- 214已核NPCfunc10101879→leaf1010187900 type50/eventGroup73，“进入位面”菜单；首cond type21[45402,4,0,0]原245D080/2542090明确quest runtime状态==4；先提交首子45402才可进。event73 type3[500412,0,0,0]其余0；当前type50消费者仅event41，需真实服务端动作桥/私有场景/返回。静态代码已存resources_force214_transfer_code.txt，完整合同resources_force214_transfer_contract.json/md已保存重读断言，尚未接入业务。原4子45402NPC→45403采药人30120246×1→45404官盐30120245×3→45405回NPC，最后子accept才ExitPlane；主奖force1+500/tiankui150/active50/bound20261091×50和140102×1。真实fixture actor660/lv150/now1794801600，period1794794400/expires1795053600。Travel.change_instance/loaded底座可复用，但65话本目录不含该SYSTEM类型、内部10212和Exit参数/返回位置未证。代理正继续有界恢复10212真实地图绑定，不大范围全库负搜。

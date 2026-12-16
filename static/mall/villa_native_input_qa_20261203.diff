@@ -1,0 +1,1214 @@
+--- a/static/mall/run_villa_client_verify_20261128.py
++++ b/static/mall/run_villa_client_verify_20261128.py
+@@ -67,7 +67,7 @@
+ 
+ 
+ def native_probe(offline, *, auto_enter, exercise, seconds, supervisor_pid, template=3021, mask=0, edit_count=1,
+-                 merge_fixture=None):
++                 merge_fixture=None, native_input=False):
+     import os
+     import native_gameplay as gameplay
+     import housing_villa_catalog as catalog
+@@ -87,6 +87,7 @@
+     finished = threading.Event()
+     synced_at = []
+     completed_at = []
++    native_inputs = []
+     merge_plan = (
+         (VILLA_CREATE, (0, 1, 2), 'after_cache_add_endpoint'),
+         (VILLA_MOVE, (2,), 'modify_endpoint_detach'),
+@@ -124,7 +125,27 @@
+ 
+         def request(mid, inner, **options):
+             nonlocal entered
++            live_create = native_input and entered and mid == VILLA_CREATE
++            if live_create:
++                from dataclasses import asdict
++                from housing_placement_protocol import decode_edit
++                decoded = decode_edit(mid, session.role['actor_id'], inner)
++                before = session.active[2].store.state.furniture[template]
+             packets = handle(mid, inner, **options)
++            if live_create:
++                reply = next(p for p in packets if int.from_bytes(p[4:8], 'big') == mid+1)
++                operation, error = struct.unpack_from('>ii', reply, 12)
++                saved = session.active[2].store.state
++                row = dict(kind='villa_verify_native_input', injected=False, mid=mid,
++                    operation=operation, error=error, request_hex=inner.hex(), reply_hex=reply.hex(),
++                    decoded=dict(entities=[dict(asdict(e), color=e.color.hex()) for e in decoded.entities],
++                        merged=decoded.merged, sources=decoded.sources, lands=decoded.lands,
++                        create_first=decoded.create_first, use_unbound_only=decoded.use_unbound_only),
++                    before_count=before, remaining=saved.furniture[template],
++                    version=saved.villa_furniture['version'],
++                    saved_entities=list(saved.villa_furniture['entities']), at=time.monotonic())
++                native_inputs.append(row)
++                observed(row.pop('kind'), **row)
+             if (auto_enter and not entered and mid == 0xd47 and session.scene_ready
+                     and session.travel.location['map_id'] != catalog.MAP):
+                 entered = True
+@@ -153,6 +174,31 @@
+             layout = store.state.villa_furniture
+             version = layout['version'] if layout else 0
+             land = next(iter(catalog.local_lands()))
++            if native_input and stage == 2:
++                # 先交付触发预览的7213；原输入回执消费后再回收本次QA全部物件。
++                if not native_inputs and now < synced_at[0]+120:
++                    return
++                if native_inputs and now < native_inputs[-1]['at']+3:
++                    return
++                from housing_villa_placement import entities
++                placed = entities(layout)
++                body = (struct.pack('>ii', 9, len(placed))
++                        +b''.join(struct.pack('>Q', rid) for rid in placed)+bytes(4)
++                        +struct.pack('>BQi', 1, land, version))
++                packets = handle(VILLA_RECYCLE, frame(VILLA_RECYCLE, body))
++                reply = next(p for p in packets if int.from_bytes(p[4:8], 'big') == VILLA_RECYCLE+1)
++                operation, error = struct.unpack_from('>ii', reply, 12)
++                assert error == 0, reply.hex()
++                assert store.state.furniture[template] == baseline
++                assert not entities(store.state.villa_furniture)
++                observed('villa_verify_native_input_cleanup', injected=True,
++                    recycled=[str(rid) for rid in placed], native_requests=len(native_inputs),
++                    timed_out=not native_inputs, remaining=baseline,
++                    version=store.state.villa_furniture['version'])
++                stage = return_stage
++                next_action = now+4
++                yield from packets
++                return
+             if merge_fixture is not None and stage < return_stage:
+                 mid, selected, name = merge_plan[stage]
+                 cases = {row['name']: row for row in merge_fixture['cases']}
+@@ -301,6 +347,7 @@
+         grounded = any(row['kind'] == 'travel_ground_saved'
+                        and row['location']['map_id'] == catalog.MAP for row in observations)
+         report = dict(auto_entry=auto_enter, exercise=exercise, template=template, mask=mask, edit_count=edit_count,
++                      native_input=native_input, native_inputs=native_inputs,
+                       retained_merge_consumption=merge_fixture is not None,
+                       native_scene_synced=bool(synced_at),
+                       native_player_grounded=grounded,
+--- a/static/mall/run_villa_ui_lifecycle_20261203.py
++++ b/static/mall/run_villa_ui_lifecycle_20261203.py
+@@ -13,7 +13,7 @@
+ import run_villa_client_verify_20261128 as verify
+ 
+ 
+-def main(supervisor_pid, deferred_ui=False, preview_entry=False):
++def main(supervisor_pid, deferred_ui=False, preview_entry=False, native_input=False):
+     import native_autoselect_selection as selection
+     import npc_terrain
+     import offline_prototype
+@@ -23,6 +23,27 @@
+     observer = Path(__file__).with_name('villa_ui_lifecycle_probe_20261203.js')
+     guards = [dict(site=va, bytes=native.rd(va, 16).hex()) for va in
+               (0x1C2D670, 0x3683E50, 0x3684670, 0x36D9EB0, 0x2E2B950, 0x3702B60, 0x3702B40)]
++    if native_input and not (preview_entry and deferred_ui):
++        raise ValueError('原输入QA必须使用原延迟编辑入口及预览选择')
++    input_files, input_guards, startup_files = [], [], []
++    if native_input:
++        input_files = [Path(__file__).with_name(name) for name in (
++            'villa_native_input_probe_20261203.js', 'inspect_villa_native_input_20261203.py',
++            'villa_native_input_contract_20261203.json',
++            'verify_villa_frida_nested_observation_20261203.py',
++            'villa_frida_nested_observation_20261203.json')]
++        input_contract = json.loads(input_files[2].read_bytes())
++        observer_check = json.loads(input_files[4].read_bytes())
++        assert observer_check['probe']['sha256'] == sha256(input_files[0].read_bytes()).hexdigest()
++        assert observer_check['producer']['sha256'] == sha256(input_files[3].read_bytes()).hexdigest()
++        input_guards = [dict(site=int(site, 16), bytes=native.rd(int(site, 16), 16).hex())
++                        for site in input_contract['guard_addresses']]
++        startup_files = [Path(__file__).with_name(name) for name in (
++            'villa_startup_observer_20261203.js', 'verify_villa_startup_observer_20261203.py',
++            'villa_startup_observer_check_20261203.json')]
++        startup_check = json.loads(startup_files[2].read_bytes())
++        assert startup_check['probe']['sha256'] == sha256(startup_files[0].read_bytes()).hexdigest()
++        assert startup_check['producer']['sha256'] == sha256(startup_files[1].read_bytes()).hexdigest()
+     preview_files, preview_guards, preview_arguments = [], [], []
+     if preview_entry:
+         from housing_villa_catalog import furniture
+@@ -33,6 +54,9 @@
+         preview_guards = [dict(site=int(site, 16), bytes=native.rd(int(site, 16), 16).hex())
+                           for site in contract['guard_addresses']]
+         preview_arguments = [801, int(furniture()[801]['initFengshuiValue']), 0, 2]
++        if native_input:
++            # 现有72C0仓库记录的风水槽为0；原key类型0才查询仓库数量。
++            preview_arguments = [801, 0, 0, 0]
+     original_selection, original_hook = selection.read_selection, npc_terrain.build_hook
+     frozen = HERE/'backups/villa_ui_lifecycle_20261203'/str(time.time_ns())
+     frozen.mkdir(parents=True)
+@@ -45,7 +69,7 @@
+             HERE/'native_local_server.py', HERE/'career_session.py', HERE/'housing_villa_scene.py',
+             Path(__file__).with_name('inspect_villa_ui_lifecycle_20261203.py'),
+             Path(__file__).with_name('inspect_villa_ui_sessions_20261203.py'),
+-            HERE/'housing_villa_catalog.py', *preview_files):
++            HERE/'housing_villa_catalog.py', *preview_files, *input_files, *startup_files):
+         relative = path.relative_to(HERE)
+         destination = frozen/relative
+         destination.parent.mkdir(parents=True, exist_ok=True)
+@@ -60,11 +84,16 @@
+         script += ('\nglobalThis.VILLA_PREVIEW_GUARDS='+json.dumps(preview_guards)+';\n'
+                    'globalThis.VILLA_PREVIEW_ARGUMENTS='+json.dumps(preview_arguments)+';\n'
+                    +preview_files[0].read_text(encoding='utf-8'))
++    if native_input:
++        script += ('\nglobalThis.VILLA_INPUT_GUARDS='+json.dumps(input_guards)+';\n'
++                   +input_files[0].read_text(encoding='utf-8'))
++        script += '\n'+startup_files[0].read_text(encoding='utf-8')
+     npc_terrain.build_hook = lambda: original_hook()+'\n'+script
+     started = time.time()
+     try:
+         report = verify.native_probe(offline_prototype, auto_enter=True, exercise=True,
+-            seconds=180, supervisor_pid=supervisor_pid, template=801, mask=3)
++            seconds=300 if native_input else 180, supervisor_pid=supervisor_pid,
++            template=801, mask=3, native_input=native_input)
+     finally:
+         selection.read_selection, npc_terrain.build_hook = original_selection, original_hook
+         sessions = [json.loads(path.read_bytes()) for path in offline_prototype.session_paths()]
+@@ -76,7 +105,8 @@
+                 session=owned[0]['token'], runtime=str(frozen), manifest=manifest, guards=guards,
+                 direct_cache_initialize_called=False, deferred_ui=deferred_ui,
+                 preview_entry=preview_entry, preview_arguments=preview_arguments,
+-                preview_guards=preview_guards),
++                preview_guards=preview_guards, native_input=native_input, input_guards=input_guards,
++                startup_observation_delays_ms=[20000,45000] if native_input else []),
+                 ensure_ascii=False, indent=2), encoding='utf-8')
+             print(json.dumps(dict(ui_lifecycle_session=owned[0]['token'], runtime=str(frozen))), flush=True)
+     if not all(report[key] for key in ('native_scene_synced', 'native_player_grounded', 'native_return_loaded')):
+@@ -95,6 +125,13 @@
+                     and row['payload'].get('kind') == 'villa_native_preview_entry']
+         if len(previews) != 1 or not previews[0]['completed'] or not previews[0]['caller_variant_released']:
+             raise SystemExit('原预览事件调用或调用方参数释放未通过')
++    if native_input:
++        inputs = [row['payload'] for row in hook if row.get('type') == 'send'
++                  and row['payload'].get('kind') == 'villa_native_input_attempt']
++        if len(inputs) != 1 or not inputs[0]['completed'] or len(report['native_inputs']) != 1:
++            raise SystemExit('原左键事件或真实网络提交验收未通过')
++        if report['native_inputs'][0]['error'] != 0:
++            raise SystemExit('原左键自动建造请求被服务端拒绝')
+ 
+ 
+ if __name__ == '__main__':
+@@ -102,5 +139,6 @@
+     parser.add_argument('--supervisor-pid', type=int, required=True)
+     parser.add_argument('--deferred-ui', action='store_true', help='调用原建造按钮任务，让原延迟回调进入编辑')
+     parser.add_argument('--preview-entry', action='store_true', help='隔离QA从原转换后事件入口选择仓库普通墙')
++    parser.add_argument('--native-input', action='store_true', help='原AlignMove线程合成原左键事件，等待真实客户端提交')
+     args = parser.parse_args()
+-    main(args.supervisor_pid, args.deferred_ui, args.preview_entry)
++    main(args.supervisor_pid, args.deferred_ui, args.preview_entry, args.native_input)
+--- a/static/mall/run_villa_ui_lifecycle_admin_20261203.ps1
++++ b/static/mall/run_villa_ui_lifecycle_admin_20261203.ps1
+@@ -1,9 +1,10 @@
+-param([switch]$DeferredUi, [switch]$PreviewEntry)
++param([switch]$DeferredUi, [switch]$PreviewEntry, [switch]$NativeInput)
+ $ErrorActionPreference = 'Stop'
+ $verifyRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+ Set-Location -LiteralPath $verifyRoot
+ $probeArguments = @('--supervisor-pid', $PID)
+ if ($DeferredUi) { $probeArguments += '--deferred-ui' }
+ if ($PreviewEntry) { $probeArguments += '--preview-entry' }
++if ($NativeInput) { $probeArguments += '--native-input' }
+ & 'E:/Python315/python.exe' -B 'static/mall/run_villa_ui_lifecycle_20261203.py' @probeArguments *> 'villa_client_verify_20261128/ui_lifecycle_launch.log'
+ exit $LASTEXITCODE
+--- a/static/mall/villa_preview_entry_probe_20261203.js
++++ b/static/mall/villa_preview_entry_probe_20261203.js
+@@ -1,4 +1,4 @@
+-// 隔离QA：从Flash参数转换后的原事件边界选择仓库墙体，不写预览坐标或调用融合分派器。
++// 隔离QA：从Flash参数转换后的原事件边界选择墙体，不写预览坐标或调用融合分派器。
+ (() => {
+   'use strict';
+   const module = Process.getModuleByName('WuXia_Client_dx12.exe');
+@@ -111,8 +111,11 @@
+       key.writeByteArray(new Uint8Array(8));
+       new NativeFunction(at(0x2749d90), 'pointer', ['pointer', 'pointer'])(key, event.add(8));
+       result.original_key = {template: key.readU16(), source_type: key.add(4).readS32()};
+-      if (result.original_key.template !== VILLA_PREVIEW_ARGUMENTS[0] || result.original_key.source_type !== 2)
+-        throw Error('native warehouse argument interpretation differs');
++      if (result.original_key.template !== VILLA_PREVIEW_ARGUMENTS[0] ||
++          result.original_key.source_type !== VILLA_PREVIEW_ARGUMENTS[3])
++        throw Error('native source argument interpretation differs');
++      if (typeof globalThis.readVillaNativeSourceCount === 'function')
++        result.original_source = globalThis.readVillaNativeSourceCount(key);
+       const pool = new NativeFunction(at(0x714900), 'pointer', [])();
+       const name = Memory.allocUtf8String('SWITCH_2_PLANE_MODEL');
+       const command = new NativeFunction(at(0x714ca0), 'pointer', ['pointer', 'pointer'])(pool, name);
+@@ -129,6 +132,8 @@
+       result.after_caller_release = state();
+       result.completed = true;
+       selected = true;
++      if (typeof globalThis.armVillaNativePlacementInput === 'function')
++        globalThis.armVillaNativePlacementInput();
+     } catch (error) {
+       result.stage = stage;
+       result.reason = String(error);
+@@ -142,6 +147,8 @@
+     send(result);
+   };
+   globalThis.observeVillaNativePreviewFrame = () => {
++    if (typeof globalThis.observeVillaNativeInputCounters === 'function')
++      globalThis.observeVillaNativeInputCounters();
+     if (!selected || frameSamples >= 16) return;
+     frameSamples++;
+     send({kind: 'villa_native_preview_frame_state', sample: frameSamples, at_ms: Date.now(), state: state()});
+--- /dev/null
++++ b/static/mall/villa_native_input_probe_20261203.js
+@@ -0,0 +1,302 @@
++// 隔离QA：原AlignMove返回线程上合成一次原生左键事件；不写落点/门控或直接执行融合。
++(() => {
++  'use strict';
++  const module = Process.getModuleByName('WuXia_Client_dx12.exe');
++  const at = va => module.base.add(va - 0x400000);
++  const va = p => p.isNull() ? null : p.sub(module.base).add(0x400000).toString();
++  const hex = (p, n) => Array.from(new Uint8Array(p.readByteArray(n)),
++    b => b.toString(16).padStart(2, '0')).join('');
++  const vector3 = p => [0, 4, 8].map(o => p.add(o).readFloat());
++  const frames = new Map();
++  let armed = false, attempted = false, tracking = false, samples = 0, lastSample = 0;
++  const counterStorage = Memory.alloc(128), capturedBytes = Memory.alloc(0x1000);
++  const originalUpdateSlot = Memory.alloc(8), inputPlane = Memory.alloc(8);
++  const counterPointers = Memory.alloc(16);
++  const inputResults = Memory.alloc(16), inputEvent = Memory.alloc(32);
++  counterStorage.writeByteArray(new Uint8Array(128));
++  capturedBytes.writeByteArray(new Uint8Array(0x1000));
++  let counterModule = null, inputCallbacks = null, pendingInput = null, lastCounters = '';
++  globalThis.readVillaNativeSourceCount = key => {
++    const guard = VILLA_INPUT_GUARDS.find(r => r.site === 0x274a0e0);
++    if (!guard || hex(at(guard.site), guard.bytes.length/2) !== guard.bytes)
++      throw Error('original source quantity getter guard differs');
++    return {key_raw: hex(key, 8),
++      count: new NativeFunction(at(0x274a0e0), 'uint16', ['pointer'])(key)};
++  };
++  const info = p => ({rid: p.readU64().toString(), template: p.add(8).readS32(),
++    parent: p.add(0x20).readU64().toString(), position: vector3(p.add(0x2c)),
++    quaternion: [0x3c, 0x40, 0x44, 0x48].map(o => p.add(o).readFloat()),
++    merged: p.add(0x4c).readS32(),
++    relative_quaternion: [0x50, 0x54, 0x58, 0x5c].map(o => p.add(o).readFloat()),
++    flags: [0x60, 0x61, 0x62, 0x63].map(o => p.add(o).readU8())});
++  function preview() {
++    const context = at(0x7166460).add(0x28).readPointer();
++    const control = at(0x7166460).add(0x48).readPointer();
++    if (context.isNull() || control.isNull() || control.add(4).readS32() !== 0) return null;
++    const count = context.add(0x20).readU32(), key = context.add(0x28).readU64();
++    const buckets = context.add(0x38).readPointer(), capacity = context.add(0x40).readU32();
++    const result = {context: context.toString(), count, key: key.toString(), capacity,
++      blocked: context.add(0x81).readU8(), raw_90: hex(context, 0x90)};
++    if (count !== 1 || !capacity || capacity > 65536) return result;
++    const bucket = Number(BigInt(key.toString()) % BigInt(capacity));
++    const sentinel = buckets.add(capacity*8).readPointer();
++    let node = buckets.add(bucket*8).readPointer(), visited = 0;
++    while (!node.isNull() && !node.equals(sentinel)) {
++      if (++visited > count) throw Error('preview hash chain exceeds original count');
++      if (node.readU64().compare(key) === 0) {
++        result.node = node.toString();
++        result.node_raw_b8 = hex(node, 0xb8);
++        result.basic = info(node.add(0x10));
++        return result;
++      }
++      node = node.add(0xb0).readPointer();
++    }
++    throw Error('original selected preview key not found');
++  }
++  function actions(vector) {
++    const begin = vector.readPointer(), end = vector.add(8).readPointer();
++    const size = end.sub(begin).toInt32();
++    if (size < 0 || size % 0xa8 || size > 500*0xa8) throw Error('original action vector outside bounds');
++    return Array.from({length: size/0xa8}, (_, i) => {
++      const row = begin.add(i*0xa8);
++      return {rid: row.readU64().toString(), kind: row.add(0x78).readS32(), basic: info(row.add(8))};
++    });
++  }
++  globalThis.armVillaNativePlacementInput = () => {
++    if (armed) throw Error('native input probe already armed');
++    const mismatches = VILLA_INPUT_GUARDS.map(r => ({...r, actual: hex(at(r.site), r.bytes.length/2)}))
++      .filter(r => r.actual !== r.bytes);
++    if (mismatches.length) {
++      send({kind: 'villa_native_input_error', stage: 'code-guards', mismatches});
++      throw Error('original input/ray/fusion code guards differ');
++    }
++    // 独立子进程已复现回调内JS及C计数均被抑制；输入必须在原生跳板执行。
++    inputCallbacks = {
++      begin: new NativeCallback(beginUpdate, 'void', ['pointer']),
++      prepare: new NativeCallback(prepareUpdate, 'int', ['pointer']),
++      finish: new NativeCallback(finishInput, 'void', []),
++    };
++    counterModule = new CModule(`
++      #include <gum/guminterceptor.h>
++      extern unsigned int probe_stats[];
++      extern unsigned char probe_bytes[];
++      extern unsigned int current_thread(void);
++      extern unsigned int get_last_error(void);
++      extern void set_last_error(unsigned int value);
++      extern void *original_update_slot[];
++      extern void *input_plane[];
++      extern unsigned char input_event[];
++      extern unsigned char input_results[];
++      extern void begin_update(void *tool);
++      extern int prepare_update(void *tool);
++      extern void finish_input(void);
++      extern unsigned char original_input(void *plane, void *event);
++      void update_wrapper(void *tool) {
++        unsigned int error=get_last_error();
++        void *plane;
++        begin_update(tool);
++        set_last_error(error);
++        ((void (*)(void *))original_update_slot[0])(tool);
++        error=get_last_error();
++        if (prepare_update(tool)) {
++          plane=input_plane[0];
++          input_results[0]=original_input(plane,input_event);
++          *(unsigned long long *)(input_results+8)=*(unsigned long long *)((unsigned char *)plane+0x88);
++          *(int *)(input_event+8)=1;
++          input_results[1]=original_input(plane,input_event);
++          finish_input();
++        }
++        set_last_error(error);
++      }
++      extern unsigned char *auto_arg;
++      extern unsigned char **fusion_vector;
++      static void copy(unsigned char *d, unsigned char *s, unsigned int n) {
++        unsigned int i; for (i=0;i<n;i++) d[i]=s[i];
++      }
++      static void snapshot(unsigned int offset, unsigned int index) {
++        unsigned long long bytes=(unsigned long long)(fusion_vector[1]-fusion_vector[0]);
++        probe_stats[index]=(unsigned int)bytes;
++        if (bytes <= 8*0xa8 && bytes%0xa8==0) copy(probe_bytes+offset, fusion_vector[0],bytes);
++      }
++      void auto_enter(GumInvocationContext *ic) {
++        if (!probe_stats[0]) return; probe_stats[1]++;
++        probe_stats[31]=current_thread();
++        auto_arg=gum_invocation_context_get_nth_argument(ic,1);
++        copy(probe_bytes,auto_arg,0x38);
++      }
++      void auto_leave(GumInvocationContext *ic) {
++        if (!probe_stats[0]) return; probe_stats[2]++;
++        probe_stats[3]=(unsigned long long)gum_invocation_context_get_return_value(ic)&255;
++        copy(probe_bytes+0x40,auto_arg,0x38);
++      }
++      void execute_enter(GumInvocationContext *ic) {
++        unsigned char *manager, *control, *pending;
++        if(!probe_stats[0])return; probe_stats[5]++;
++        manager=gum_invocation_context_get_nth_argument(ic,0);
++        control=*(unsigned char **)(manager+0x48);
++        probe_stats[20]=*(unsigned int *)(control+4);
++        pending=*(unsigned char **)(manager+0x68); probe_stats[21]=*(unsigned int *)(pending+0x28);
++        pending=*(unsigned char **)(manager+0x70); probe_stats[22]=*(unsigned int *)(pending+0x28);
++      }
++      void execute_leave(GumInvocationContext *ic) {
++        if(!probe_stats[0])return; probe_stats[6]++;
++        probe_stats[7]=(unsigned long long)gum_invocation_context_get_return_value(ic)&255;
++      }
++      void fusion_enter(GumInvocationContext *ic) {
++        if(!probe_stats[0])return; probe_stats[8]++;
++        fusion_vector=gum_invocation_context_get_nth_argument(ic,1); snapshot(0x80,9);
++      }
++      void fusion_leave(GumInvocationContext *ic) {
++        if(!probe_stats[0])return; probe_stats[10]++; snapshot(0x680,11);
++      }
++    `, {probe_stats: counterStorage, probe_bytes: capturedBytes,
++      auto_arg: counterPointers, fusion_vector: counterPointers.add(8),
++      current_thread: Process.getModuleByName('kernel32.dll').getExportByName('GetCurrentThreadId'),
++      get_last_error: Process.getModuleByName('kernel32.dll').getExportByName('GetLastError'),
++      set_last_error: Process.getModuleByName('kernel32.dll').getExportByName('SetLastError'),
++      original_update_slot: originalUpdateSlot, input_plane: inputPlane,
++      input_event: inputEvent, input_results: inputResults, original_input: at(0x36e4eb0),
++      begin_update: inputCallbacks.begin, prepare_update: inputCallbacks.prepare,
++      finish_input: inputCallbacks.finish});
++    for (const [site, label] of [[0x36dbce0, 'auto'], [0x36dae10, 'execute'], [0x2e26110, 'fusion']])
++      Interceptor.attach(at(site), {onEnter: counterModule[label+'_enter'], onLeave: counterModule[label+'_leave']});
++    for (const [site, caller, label] of [[0x1511480, 0x36e6317, 'projection'],
++        [0x36dcea0, 0x36e636e, 'ray'], [0x36d1a00, 0x36e6478, 'validation']]) {
++      Interceptor.attach(at(site), {
++        onEnter(args) {
++          this.frame = frames.get(Process.getCurrentThreadId());
++          if (!this.frame || !this.returnAddress.equals(at(caller))) { this.frame = null; return; }
++          if (label === 'projection') {
++            this.output = args[3];
++            this.frame.pixels = [args[1].toInt32(), args[2].toInt32()];
++          } else if (label === 'ray') {
++            this.output = args[3];
++            this.frame.ray_input = hex(args[1], 24);
++          } else this.frame.validation_kind = args[1].toInt32();
++        },
++        onLeave(retval) {
++          if (!this.frame) return;
++          this.frame[label] = retval.toInt32() & 255;
++          if (label === 'projection') this.frame.projected_ray = hex(this.output, 24);
++          if (label === 'ray') this.frame.ray_output_40 = hex(this.output, 0x40);
++        },
++      });
++    }
++    for (const [site, label] of [[0x36dbce0, 'automatic_command'], [0x36dae10, 'command_execute'],
++        [0x2e26110, 'fusion_dispatch']]) {
++      Interceptor.attach(at(site), {
++        onEnter(args) {
++          this.selected = tracking;
++          if (!this.selected) return;
++          this.row = {kind: 'villa_native_input_chain', event: label, phase: 'enter',
++            thread: Process.getCurrentThreadId(), caller: va(this.returnAddress)};
++          if (label === 'fusion_dispatch') { this.vector = args[1]; this.row.actions = actions(this.vector); }
++          send(this.row);
++        },
++        onLeave(retval) {
++          if (!this.selected) return;
++          const row = {...this.row, phase: 'leave', result_al: retval.toInt32() & 255};
++          if (label === 'fusion_dispatch') row.actions = actions(this.vector);
++          send(row);
++        },
++      });
++    }
++    function beginUpdate(tool) {
++      if (armed && !attempted && Date.now()-lastSample >= 250) {
++        lastSample = Date.now();
++        frames.set(Process.getCurrentThreadId(), {kind: 'villa_native_input_preview',
++          sample: ++samples, thread: Process.getCurrentThreadId()});
++      }
++    }
++    function prepareUpdate(tool) {
++        const thread = Process.getCurrentThreadId();
++        const row = frames.get(thread);
++        frames.delete(thread);
++        if (!row || attempted) return 0;
++        try {
++          row.preview = preview();
++          send(row);
++          if (!row.preview || row.preview.blocked !== 0 || !row.preview.basic ||
++              row.preview.basic.template !== VILLA_PREVIEW_ARGUMENTS[0] ||
++              row.projection !== 1 || row.ray !== 1 || row.validation !== 1) return 0;
++          const plane = at(0x6fb5e40).add(0xc0).readPointer();
++          row.input_state = {plane: plane.toString(), update_tool: tool.toString()};
++          if (!plane.isNull()) {
++            const table = plane.readPointer();
++            row.input_state.vtable = va(table);
++            row.input_state.slot = va(table.add(8).readPointer());
++            if (table.equals(at(0x57943a8)))
++              row.input_state.current_tool = plane.add(0x78).readPointer().toString();
++          }
++          send({kind: 'villa_native_input_state_check', thread, state: row.input_state});
++          if (plane.isNull() || !plane.readPointer().equals(at(0x57943a8)) ||
++              !plane.readPointer().add(8).readPointer().equals(at(0x36e4eb0)))
++            throw Error('original plane input virtual slot differs');
++          attempted = true;
++          tracking = true;
++          counterStorage.writeU32(1);
++          const result = {kind: 'villa_native_input_attempt', completed: false, thread,
++            native_boundary: '0x36e4eb0', invoked_after_original: '0x36e6220',
++            execution_mode: 'native_trampoline_after_original_update', input_state: row.input_state,
++            preview: row.preview, coordinates_written: false, blocked_flag_written: false,
++            direct_fusion_called: false, real_mouse_dispatch: false};
++          send({...result, kind: 'villa_native_input_started'});
++          inputEvent.writeByteArray(new Uint8Array(32));
++          inputEvent.add(4).writeS32(1);
++          inputEvent.add(12).writeS32(1);
++          result.press_raw = hex(inputEvent, 32);
++          inputPlane.writePointer(plane);
++          pendingInput = result;
++          return 1;
++        } catch (failure) {
++          attempted = true;
++          send({kind: 'villa_native_input_error', reason: String(failure), thread,
++            input_state: row.input_state});
++        }
++        return 0;
++    }
++    function finishInput() {
++      try {
++        const result = pendingInput;
++        result.press_result = inputResults.readU8();
++        result.original_press_clock = inputResults.add(8).readU64().toString();
++        result.release_raw = hex(inputEvent, 32);
++        result.release_result = inputResults.add(1).readU8();
++        result.preview_after_release = preview();
++        result.completed = true;
++        send(result);
++        globalThis.observeVillaNativeInputCounters();
++      } catch (failure) {
++        send({kind: 'villa_native_input_error', stage: 'native-result', reason: String(failure),
++          thread: Process.getCurrentThreadId()});
++      }
++    }
++    const originalUpdate = Interceptor.replaceFast(at(0x36e6220), counterModule.update_wrapper);
++    originalUpdateSlot.writePointer(originalUpdate);
++    Interceptor.flush();
++    armed = true;
++    send({kind: 'villa_native_input_armed', thread: Process.getCurrentThreadId(), guards: VILLA_INPUT_GUARDS});
++  };
++  globalThis.observeVillaNativeInputCounters = () => {
++    if (!attempted) return;
++    const counts = Array.from({length: 32}, (_, i) => counterStorage.add(i*4).readU32());
++    const key = JSON.stringify(counts);
++    if (key === lastCounters) return;
++    lastCounters = key;
++    const row = {kind: 'villa_native_input_native_counters', counts,
++      original_params_before: hex(capturedBytes, 0x38),
++      original_params_after: hex(capturedBytes.add(0x40), 0x38)};
++    for (const [label, offset, size] of [['fusion_before', 0x80, counts[9]],
++        ['fusion_after', 0x680, counts[11]]]) {
++      row[label+'_bytes'] = size;
++      if (size <= 8*0xa8 && size%0xa8 === 0) {
++        row[label+'_raw'] = hex(capturedBytes.add(offset), size);
++        const vector = Memory.alloc(24);
++        vector.writePointer(capturedBytes.add(offset));
++        vector.add(8).writePointer(capturedBytes.add(offset+size));
++        row[label+'_actions'] = actions(vector);
++      }
++    }
++    send(row);
++  };
++})();
+--- /dev/null
++++ b/static/mall/inspect_villa_native_input_20261203.py
+@@ -0,0 +1,88 @@
++"""保存原左键事件、预览容器及原动作字段契约，供隔离输入验收使用。"""
++from hashlib import sha256
++import json
++from pathlib import Path
++import struct
++import sys
++
++HERE = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(HERE))
++from static.mall.inspect_villa_entity_create_transform_20261130 import (
++    current_vtable_evidence, function_evidence, native)
++from static.mall.inspect_villa_building_resource_boundary_20261201 import window
++
++
++def main():
++    functions = [function_evidence(a) for a in (0x36E4EB0, 0x36E6220, 0x2E256F0,
++        0x274A0E0, 0x3686150)]
++    lookup = window(0x36D4090, 0x36D418A)
++    asm = {r['address']: r['asm'] for f in functions+[lookup] for r in f['instructions']}
++    checks = {
++        '0x36e4eda': 'mov eax, dword ptr [rdx + 4]',
++        '0x36e4edd': 'cmp eax, 1',
++        '0x36e4ee6': 'mov eax, dword ptr [rdx + 8]',
++        '0x36e4eeb': 'jne 0x36e4f87',
++        '0x36e4ef1': 'mov eax, dword ptr [rdx + 0xc]',
++        '0x36e4ef4': 'cmp eax, 1',
++        '0x36e4f26': 'mov qword ptr [r14 + 0x88], rax',
++        '0x36e4f87': 'cmp eax, 1',
++        '0x36e4f8c': 'mov eax, dword ptr [rdx + 0xc]',
++        '0x36e4f8f': 'cmp eax, 1',
++        '0x36e4fc3': 'sub rdx, qword ptr [r14 + 0x88]',
++        '0x36e4fe6': 'jbe 0x36e4f2d',
++        '0x36e5084': 'cmp byte ptr [rdi + 0x81], 0',
++        '0x36e517b': 'call 0x36dbce0',
++        '0x36d4094': 'mov eax, dword ptr [rcx + 0x20]',
++        '0x36d40a0': 'mov r8, qword ptr [rcx + 0x28]',
++        '0x36d40a6': 'mov r9d, dword ptr [rcx + 0x40]',
++        '0x36d40ad': 'mov r10, qword ptr [rcx + 0x38]',
++        '0x36d40c0': 'cmp r8, qword ptr [rcx]',
++        '0x36d40c5': 'mov rcx, qword ptr [rcx + 0xb0]',
++        '0x36d40df': 'add rcx, 0x10',
++        '0x2e25717': 'mov qword ptr [rcx], rax',
++        '0x2e2571d': 'mov dword ptr [rcx + 8], eax',
++        '0x2e25777': 'mov qword ptr [rdi + 0x20], rax',
++        '0x2e25786': 'mov dword ptr [rdi + 0x2c], eax',
++        '0x2e2578c': 'mov dword ptr [rdi + 0x30], eax',
++        '0x2e25792': 'mov dword ptr [rdi + 0x34], eax',
++        '0x274a0fc': 'cmp eax, 2',
++        '0x274a0ff': 'je 0x274a19b',
++        '0x274a123': 'test eax, eax',
++        '0x274a168': 'call 0x2748de0',
++        '0x274a18d': 'call 0x2748de0',
++        '0x274a19b': 'movzx eax, bp',
++        '0x36861a2': 'xor r14d, r14d',
++        '0x3686546': 'mov ecx, 2',
++        '0x368654e': 'cmovne ecx, r14d',
++    }
++    for a, expected in checks.items():
++        assert asm[a] == expected, (a, asm[a])
++    table = current_vtable_evidence(0x57943A8, 8)
++    assert table['entries'][1] == '0x36e4eb0'
++    # 原时间差单位与点击阈值来自对应RIP常量，不以QA延时替代。
++    constants = {}
++    for address in (0x582FAA8, 0x582F6A8):
++        constants[hex(address)] = struct.unpack('<d', native.rd(address, 8))[0]
++    guards = (0x36E4EB0, 0x36E6220, 0x1511480, 0x36DCEA0, 0x36D1A00,
++              0x36DBCE0, 0x36DAE10, 0x2E26110, 0x2E256F0, 0x274A0E0)
++    result = dict(schema='villa-original-input-contract-v1', as_of='2026-12-03',
++        producer=dict(path=str(Path(__file__)), sha256=sha256(Path(__file__).read_bytes()).hexdigest()),
++        exe_sha256=sha256(native.EXE_PATH.read_bytes()).hexdigest(),
++        historical_dump_sha256=sha256(native.DUMP).hexdigest(), functions=functions,
++        preview_lookup=lookup, plane_vtable=table, instruction_checks=checks,
++        guard_addresses=[hex(a) for a in guards], click_constants=constants,
++        source_correction=dict(warehouse_key_type=0, zero_quantity_key_type=2,
++            prior_qa_parameters=[801, 40, 0, 2], warehouse_qa_parameters=[801, 0, 0, 0],
++            note='此前QA将key类型2标为仓库不准确；类型0才经过原仓库数量查找。历史会话及冻结源保留。'),
++        event=dict(kind_offset=4, kind_mouse=1, action_offset=8, press=0, release=1,
++                   button_offset=12, left=1),
++        limits=['此为原生事件边界契约；QA合成事件不证明实体鼠标或Flash前端派发。',
++                '容器与字段由原指令定位；运行时仍需保留实际字节、真实线程及自然校验结果。'])
++    path = Path(__file__).with_name('villa_native_input_contract_20261203.json')
++    path.write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
++    assert json.loads(path.read_bytes())['producer']['sha256'] == sha256(Path(__file__).read_bytes()).hexdigest()
++    print(json.dumps(dict(report=str(path), instruction_checks=len(checks), constants=constants)))
++
++
++if __name__ == '__main__':
++    main()
+--- /dev/null
++++ b/static/mall/inspect_villa_native_input_sessions_20261203.py
+@@ -0,0 +1,275 @@
++"""核验原AlignMove线程合成左键、自动命令、原融合及真实网络请求。"""
++import argparse
++from hashlib import sha256
++import json
++from pathlib import Path
++import struct
++import sys
++
++HERE = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(HERE))
++from static.mall.inspect_villa_ui_sessions_20261203 import BASELINES, source
++from housing_placement_protocol import decode_edit, VILLA_CREATE
++
++
++def inspect(token, wrapper_exit):
++    root = HERE/'offline_sessions'/token
++    suffixes = ('.json', '.hook.jsonl', '.server.jsonl', '.villa_verification.json', '.ui_lifecycle.json')
++    paths = [root.with_suffix(s) for s in suffixes]
++    state, verification, metadata = [json.loads(p.read_bytes()) for p in (paths[0], paths[3], paths[4])]
++    startup_timeout = state.get('owner_error') == "RuntimeError('Client did not connect to the owned local responder.')"
++    assert state['state'] == 'complete' and not state['cleanup_errors']
++    assert state['replay_cleanup'] == 'restored' and state['firewall_cleanup'] == 'complete'
++    assert metadata['native_input'] and metadata['preview_entry'] and metadata['deferred_ui']
++    checked = []
++    for row in metadata['manifest']:
++        item = source(row['frozen'])
++        assert item['sha256'] == row['sha256'], (token, row['frozen'])
++        checked.append(item)
++    manifest = {Path(r['path']).name: r for r in metadata['manifest']}
++    startup_check = None
++    if metadata.get('startup_observation_delays_ms'):
++        assert metadata['startup_observation_delays_ms'] == [20000,45000]
++        startup_check = json.loads(Path(manifest['villa_startup_observer_check_20261203.json']['frozen']).read_bytes())
++        assert startup_check['producer']['sha256'] == manifest['verify_villa_startup_observer_20261203.py']['sha256']
++        assert startup_check['probe']['sha256'] == manifest['villa_startup_observer_20261203.js']['sha256']
++        assert startup_check['child_cleaned'] and startup_check['tested_delays_ms'] == [10,40]
++    contract = json.loads(Path(manifest['villa_native_input_contract_20261203.json']['frozen']).read_bytes())
++    observer_check = None
++    if 'villa_frida_nested_observation_20261203.json' in manifest:
++        observer_check = json.loads(Path(manifest['villa_frida_nested_observation_20261203.json']['frozen']).read_bytes())
++        assert observer_check['producer']['sha256'] == manifest['verify_villa_frida_nested_observation_20261203.py']['sha256']
++        assert observer_check['probe']['sha256'] == manifest['villa_native_input_probe_20261203.js']['sha256']
++        assert observer_check['native_wrapper']['submitted']['input_hook_entries'] == 2
++    assert contract['producer']['sha256'] == manifest['inspect_villa_native_input_20261203.py']['sha256']
++    assert {hex(r['site']) for r in metadata['input_guards']} == set(contract['guard_addresses'])
++    hook = [json.loads(l) for l in paths[1].read_text(encoding='utf-8').splitlines()]
++    payloads = [r['payload'] for r in hook if r['type'] == 'send']
++    script_errors = [r for r in hook if r['type'] == 'error']
++    startup_ready = [r for r in payloads if r.get('kind') == 'villa_startup_observer_ready']
++    startup_samples = [r for r in payloads if r.get('kind') == 'villa_startup_thread_sample']
++    startup_errors = [r for r in payloads if r.get('kind') == 'villa_startup_sample_error']
++    if startup_check is not None:
++        assert len(startup_ready) == 1
++        assert startup_ready[0]['pid'] == state['game']['pid'] and startup_ready[0]['read_only']
++        assert startup_ready[0]['delays_ms'] == metadata['startup_observation_delays_ms']
++        reported = [r['requested_delay_ms'] for r in startup_samples+startup_errors]
++        assert len(reported) == len(set(reported)) and set(reported) <= {20000,45000}
++        for sample in startup_samples:
++            assert sample['pid'] == state['game']['pid'] and sample['read_only']
++            assert sample['elapsed_ms'] >= sample['requested_delay_ms']
++            assert 1 <= len(sample['threads']) <= 160
++            assert sample['total_threads'] == len(sample['threads'])+sample['omitted_threads']
++            assert len({row['id'] for row in sample['threads']}) == len(sample['threads'])
++            for row in sample['threads']:
++                assert row['id'] > 0 and int(row['pc']['address'],16) != 0
++                for address in [row['pc'],*row.get('frames',[])]:
++                    if address['reference_va'] is not None:
++                        assert address['module'] == 'WuXia_Client_dx12.exe'
++                        assert int(address['reference_va'],16) == int(address['offset'],16)+0x400000
++    server = [json.loads(l) for l in paths[2].read_text(encoding='utf-8').splitlines()]
++    stop_path = Path(state['stop'])
++    stopped = stop_path.stat().st_mtime if stop_path.exists() else None
++    if stopped is None:
++        assert 'game_exit_code' in state or startup_timeout
++    connection_errors = [r for r in server if r['kind'] == 'connection_error']
++    premature_errors = [r for r in connection_errors if stopped is None or r['time'] < stopped]
++    selects = [r for r in payloads if r.get('kind') == 'villa_native_preview_entry']
++    samples = [r for r in payloads if r.get('kind') == 'villa_native_input_preview']
++    attempts = [r for r in payloads if r.get('kind') == 'villa_native_input_attempt']
++    starts = [r for r in payloads if r.get('kind') == 'villa_native_input_started']
++    state_checks = [r for r in payloads if r.get('kind') == 'villa_native_input_state_check']
++    probe_errors = [r for r in payloads if r.get('kind') == 'villa_native_input_error']
++    chain = [r for r in payloads if r.get('kind') == 'villa_native_input_chain']
++    counters = [r for r in payloads if r.get('kind') == 'villa_native_input_native_counters']
++    native_requests = verification['native_inputs']
++    cleanups = [r for r in verification['observations'] if r['kind'] == 'villa_verify_native_input_cleanup']
++    assert len(cleanups) <= 1
++    cleanup = cleanups[0] if cleanups else None
++    if cleanup is None:
++        assert ((state.get('game_exit_code') and int(state['game_exit_code'], 16) != 0)
++                or (startup_timeout and not verification['observations']))
++    else:
++        assert cleanup['remaining'] == 3
++    recovery_path = root.with_suffix('.fixture_recovery.json')
++    recovery = None
++    if recovery_path.exists():
++        recovery = json.loads(recovery_path.read_bytes())
++        assert recovery['session'] == token and recovery['game_validation'] is False
++        for phase in ('before', 'after'):
++            saved = source(recovery[phase]['path'])
++            assert saved['sha256'] == recovery[phase]['sha256']
++            inventory = json.loads(Path(saved['path']).read_bytes())
++            assert inventory['actor_id'] == recovery['actor']
++            assert inventory['villa_furniture']['version'] == recovery[phase]['version']
++            assert inventory['furniture']['801'] == recovery[phase]['remaining']
++        assert recovery['after']['remaining'] == 3 and not inventory['villa_furniture']['entities']
++    for selection in selects:
++        if 'original_source' in selection:
++            key = bytes.fromhex(selection['original_source']['key_raw'])
++            assert len(key) == 8
++            assert struct.unpack('<HHi', key) == tuple(
++                [selection['inputs'][0], selection['inputs'][1], selection['inputs'][3]])
++    for counter in counters:
++        counts = counter['counts']
++        assert len(counts) == 32 and counts[0] in (0, 1)
++        if counts[0] == 0:
++            assert not any(counts) and not attempts
++        assert len(bytes.fromhex(counter['original_params_before'])) == 0x38
++        assert len(bytes.fromhex(counter['original_params_after'])) == 0x38
++        for label, index in (('fusion_before', 9), ('fusion_after', 11)):
++            size = counter[label+'_bytes']
++            assert size == counts[index]
++            if label+'_raw' not in counter:
++                continue
++            raw = bytes.fromhex(counter[label+'_raw'])
++            actions = counter[label+'_actions']
++            assert len(raw) == size <= 8*0xa8 and size % 0xa8 == 0
++            assert len(actions) == size // 0xa8
++            for i, action in enumerate(actions):
++                offset = i*0xa8
++                assert int(action['rid']) == struct.unpack_from('<Q', raw, offset)[0]
++                assert action['kind'] == struct.unpack_from('<i', raw, offset+0x78)[0]
++                assert action['basic']['template'] == struct.unpack_from('<i', raw, offset+0x10)[0]
++                assert action['basic']['position'] == list(struct.unpack_from('<3f', raw, offset+0x34))
++    for sample in samples:
++        p = sample['preview']
++        if p is None:
++            continue
++        raw = bytes.fromhex(p['raw_90'])
++        assert p['count'] == struct.unpack_from('<I', raw, 0x20)[0]
++        assert int(p['key']) == struct.unpack_from('<Q', raw, 0x28)[0]
++        assert p['blocked'] == raw[0x81]
++        if 'node_raw_b8' in p:
++            node = bytes.fromhex(p['node_raw_b8'])
++            assert int(p['key']) == struct.unpack_from('<Q', node)[0]
++            assert p['basic']['template'] == struct.unpack_from('<i', node, 0x18)[0]
++            assert p['basic']['position'] == list(struct.unpack_from('<3f', node, 0x3c))
++    for attempt in attempts:
++        assert attempt['completed']
++        assert not any(attempt[k] for k in ('coordinates_written', 'blocked_flag_written',
++                                            'direct_fusion_called', 'real_mouse_dispatch'))
++        assert attempt['preview']['blocked'] == 0
++        assert attempt['preview']['basic']['template'] == 801
++        assert int(attempt['original_press_clock']) > 0
++        for action, name in ((0, 'press'), (1, 'release')):
++            raw = bytes.fromhex(attempt[name+'_raw'])
++            assert struct.unpack_from('<3i', raw, 4) == (1, action, 1)
++        assert attempt['thread'] in {s['thread'] for s in samples if s['preview'] == attempt['preview']}
++    for request in native_requests:
++        raw = bytes.fromhex(request['request_hex'])
++        actor = int.from_bytes(raw[16:24], 'big')
++        decoded = decode_edit(VILLA_CREATE, actor, raw)
++        assert request['injected'] is False and decoded.operation == request['operation']
++        assert len(decoded.entities) == len(request['decoded']['entities'])
++        assert list(decoded.entities[0].position) == request['decoded']['entities'][0]['position']
++        reply = bytes.fromhex(request['reply_hex'])
++        assert struct.unpack_from('>ii', reply, 12) == (decoded.operation, request['error'])
++    if startup_timeout:
++        assert not verification['observations'] and not native_requests and not attempts and not starts
++        assert [r['kind'] for r in server] == ['listening', 'stopped']
++        classification = 'client_connection_timeout'
++    elif state.get('game_exit_code') and int(state['game_exit_code'], 16) != 0:
++        classification = 'client_abnormal_exit'
++    elif not selects:
++        classification = 'qa_missing_preview_update'
++        assert not samples and not attempts and not native_requests
++    elif script_errors or probe_errors or any('reason' in r for r in selects):
++        classification = 'probe_failed'
++    elif not attempts:
++        classification = 'native_input_not_attempted'
++    elif not native_requests:
++        classification = 'qa_input_without_network_request'
++    elif any(r['error'] for r in native_requests):
++        classification = 'native_request_rejected'
++    else:
++        classification = 'native_input_submitted'
++        assert cleanup is not None
++        assert len(attempts) == len(native_requests) == 1
++        assert not premature_errors
++        assert all(verification[k] for k in ('native_scene_synced', 'native_player_grounded', 'native_return_loaded'))
++        assert native_requests[0]['before_count'] == 2 and native_requests[0]['remaining'] == 1
++        if counters:
++            assert attempts[0].get('execution_mode') == 'native_trampoline_after_original_update'
++            assert observer_check is not None
++            checked_counters = observer_check['native_wrapper']['native_counter']
++            assert checked_counters['enters'] == checked_counters['leaves'] == 2
++            assert checked_counters['execute'] == [1, 1, 1]
++            assert checked_counters['fusion'] == [1, 0xa8, 1, 0xa8]
++            counts = counters[-1]['counts']
++            assert all(counts[i] == 1 for i in (1, 2, 3, 5, 6, 7, 8, 10))
++            assert counts[31] == attempts[0]['thread']
++            assert counts[9] > 0 and counts[11] > 0
++            assert counts[20:23] == [0, 0, 0]
++        else:
++            for label in ('automatic_command', 'command_execute', 'fusion_dispatch'):
++                assert [r['phase'] for r in chain if r['event'] == label] == ['enter', 'leave']
++            assert all(r['thread'] == attempts[0]['thread'] for r in chain)
++        assert wrapper_exit == 0
++    if not attempts and starts:
++        assert len(starts) == 1
++        counter_scope = ('native_trampoline_incomplete'
++            if starts[0].get('execution_mode') == 'native_trampoline_after_original_update'
++            else 'nested_interceptor_incomplete')
++    elif not attempts:
++        counter_scope = 'not_exercised'
++    elif attempts[0].get('execution_mode') == 'native_trampoline_after_original_update':
++        counter_scope = 'native_trampoline'
++    else:
++        counter_scope = 'nested_interceptor_inconclusive'
++    return dict(token=token, classification=classification, wrapper_exit_observed=wrapper_exit,
++        cleanup=dict(state=state['state'], errors=state['cleanup_errors'],
++            replay=state['replay_cleanup'], firewall=state['firewall_cleanup'], fixture=cleanup,
++            subsequent_fixture_recovery=recovery),
++        verification=verification, preview_entries=selects, samples=samples, attempts=attempts,
++        source_correction=contract.get('source_correction'),
++        input_starts=starts, input_state_checks=state_checks,
++        client_requests_without_qa_input=native_requests if not starts else [],
++        stock_counter_template=verification['template'],
++        native_counter_scope=counter_scope, observer_check=observer_check,
++        startup_observation=dict(independent_check=startup_check, ready=startup_ready,
++            samples=startup_samples, errors=startup_errors, proves_ui_or_input=False),
++        game_exit_code=state.get('game_exit_code'),
++        owner_error=state.get('owner_error'),
++        chain=chain, native_counters=counters, script_errors=script_errors, probe_errors=probe_errors,
++        connection_errors=connection_errors, premature_connection_errors=premature_errors,
++        stop_requested_at=stopped, sources=[source(p) for p in paths], frozen_files_checked=checked)
++
++
++def main(tokens, exits):
++    assert len(tokens) == len(exits)
++    baselines = dict(BASELINES, **{'native_local_server.py':
++        '556fe88eb0a9bcd302f08f26f49e4da432a8f0c47aa13b71ea66ef449be9ae7e',
++        'native_travel.py':
++        'bc0163b9bcb62b90af6d44681d2a9b333ee74cf022467975a3094ee8a02316e9'})
++    current = []
++    for name, expected in baselines.items():
++        row = source(HERE/name)
++        assert row['sha256'] == expected, (name, row['sha256'])
++        current.append(row)
++    sessions = [inspect(t, e) for t, e in zip(tokens, exits)]
++    report = dict(schema='villa-native-input-progress-v1', as_of='2026-12-03',
++        classification='progress', overall_goal_complete=False, production_changed=[],
++        producer=source(__file__), production_baselines_checked=current, sessions=sessions,
++        shared_workspace_baseline_changes=[dict(path='native_travel.py',
++            previous_sha256=BASELINES['native_travel.py'], sha256=baselines['native_travel.py'],
++            scope='观察到共享工作区新增多人羽林宫加载/超时分支；本任务未修改或回滚',
++            regression_report=source(Path(__file__).with_name('villa_native_input_travel_regression_20261203.json')))],
++        limits=['QA从原事件边界合成输入，不代表实体鼠标或Flash派发。',
++                '客户端自动融合只有实测dispatcher及输出才能成立；GPU画面仍未验证。',
++                '其他墙族、旋转附着根、门框、水体及原记录剩余范围仍在总目标内。'])
++    path = Path(__file__).with_name('villa_native_input_progress_20261203.json')
++    path.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
++    assert json.loads(path.read_bytes())['producer']['sha256'] == sha256(Path(__file__).read_bytes()).hexdigest()
++    print(json.dumps(dict(report=str(path), sessions=[dict(token=r['token'], classification=r['classification'],
++        samples=len(r['samples']), attempts=len(r['attempts']), native_requests=len(r['verification']['native_inputs']))
++        for r in sessions], frozen_hashes_verified=sum(len(r['frozen_files_checked']) for r in sessions),
++        production_hashes_verified=len(current)), ensure_ascii=False))
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--sessions', nargs='+', required=True)
++    parser.add_argument('--wrapper-exits', nargs='+', type=int, required=True)
++    args = parser.parse_args()
++    main(args.sessions, args.wrapper_exits)
+--- /dev/null
++++ b/static/mall/verify_villa_frida_nested_observation_20261203.py
+@@ -0,0 +1,170 @@
++"""用独立子进程复现Frida回调嵌套观察盲区，并核验原生跳板。"""
++from hashlib import sha256
++import json
++from pathlib import Path
++import subprocess
++import sys
++
++import frida
++
++
++SOURCE = r'''
++const stats=Memory.alloc(16), slot=Memory.alloc(Process.pointerSize);
++stats.writeByteArray(new Uint8Array(16));
++const core=new CModule(`
++#include <gum/guminterceptor.h>
++extern unsigned int stats[];
++int inner(int x){volatile int v=x;int i;for(i=0;i<8;i++)v++;return v;}
++int outer(int x){volatile int v=x;int i;for(i=0;i<3;i++)v++;return v;}
++void entered(GumInvocationContext *ic){stats[0]++;}
++void left(GumInvocationContext *ic){stats[1]++;}
++`,{stats});
++let jsEntries=0, jsLeaves=0, nested;
++const inner=new NativeFunction(core.inner,'int',['int'],{traps:'all'});
++const outer=new NativeFunction(core.outer,'int',['int'],{traps:'all'});
++Interceptor.attach(core.inner,{onEnter:core.entered,onLeave:core.left});
++Interceptor.attach(core.inner,{onEnter(){jsEntries++;},onLeave(){jsLeaves++;}});
++const snapshot=()=>({native:[stats.readU32(),stats.add(4).readU32()],js:[jsEntries,jsLeaves]});
++const before=new NativeCallback(()=>{},'void',[]), after=new NativeCallback(()=>{},'void',[]);
++const fast=new CModule(`
++extern void *original_slot[];
++extern int inner(int);
++extern void before(void);
++extern void after(void);
++int wrapper(int x){int a;before();a=((int(*)(int))original_slot[0])(x);a+=inner(5);after();return a;}
++`,{original_slot:slot,inner:core.inner,before,after});
++rpc.exports.run=()=>{
++ Interceptor.flush();
++ const direct={value:inner(5),counts:snapshot()};
++ const listener=Interceptor.attach(core.outer,{onLeave(){nested=inner(5);}});
++ Interceptor.flush();
++ const attached={root:outer(5),nested,counts:snapshot()};
++ listener.detach();Interceptor.flush();
++ const original=Interceptor.replaceFast(core.outer,fast.wrapper);
++ slot.writePointer(original);Interceptor.flush();
++ const trampoline={value:outer(5),counts:snapshot()};
++ return {frida:Frida.version,direct,attached,trampoline};
++};
++rpc.exports.verifyProbe=code=>{
++ const trace=Memory.alloc(32), stats=Memory.alloc(128), bytes=Memory.alloc(0x1000);
++ const original=Memory.alloc(8), planeSlot=Memory.alloc(8), plane=Memory.alloc(0x100);
++ const pointers=Memory.alloc(16), manager=Memory.alloc(0x100), control=Memory.alloc(16);
++ const pendingA=Memory.alloc(0x30), pendingB=Memory.alloc(0x30);
++ const vector=Memory.alloc(24), action=Memory.alloc(0xa8);
++ const event=Memory.alloc(64), results=Memory.alloc(16);
++ trace.writeByteArray(new Uint8Array(32));
++ stats.writeByteArray(new Uint8Array(128));
++ event.writeByteArray(new Uint8Array(64));event.add(4).writeS32(1);event.add(12).writeS32(1);
++ action.writeByteArray(new Uint8Array(0xa8));action.add(0x78).writeS32(3);
++ vector.writePointer(action);vector.add(8).writePointer(action.add(0xa8));
++ control.add(4).writeU32(0);pendingA.add(0x28).writeU32(3);pendingB.add(0x28).writeU32(4);
++ manager.add(0x48).writePointer(control);manager.add(0x68).writePointer(pendingA);
++ manager.add(0x70).writePointer(pendingB);
++ const stub=new CModule(`
++ #include <gum/guminterceptor.h>
++ extern unsigned int trace[];
++ extern unsigned char manager[];
++ extern unsigned char *vector[];
++ unsigned char fusion(void *owner,unsigned char **items){
++   *(unsigned int *)(items[0]+0x78)=4;return 1;
++ }
++ unsigned char execute(void *owner){return fusion(owner,vector);}
++ void update(void *tool){trace[0]++;}
++ unsigned char input(void *plane,void *event){
++   unsigned int i=trace[1]++;
++   trace[2+i]=*(unsigned int *)((unsigned char *)event+8);
++   *(unsigned long long *)((unsigned char *)plane+0x88)=123456789;
++   if (*(unsigned int *)((unsigned char *)event+8)==1) execute(manager);
++   return *(unsigned int *)((unsigned char *)event+8)==1;
++ }
++ void seen(GumInvocationContext *ic){trace[4]++;}
++ `,{trace,manager,vector});
++ original.writePointer(stub.update);planeSlot.writePointer(plane);
++ const events=[];let submit=true;
++ const callbacks={
++  begin:new NativeCallback(()=>{events.push('begin');},'void',['pointer']),
++  prepare:new NativeCallback(()=>{events.push('prepare');return submit?1:0;},'int',['pointer']),
++  finish:new NativeCallback(()=>{events.push('finish');},'void',[])
++ };
++ const kernel=Process.getModuleByName('kernel32.dll');
++ const probe=new CModule(code,{probe_stats:stats,probe_bytes:bytes,
++  auto_arg:pointers,fusion_vector:pointers.add(8),
++  current_thread:kernel.getExportByName('GetCurrentThreadId'),
++  get_last_error:kernel.getExportByName('GetLastError'),set_last_error:kernel.getExportByName('SetLastError'),
++  original_update_slot:original,input_plane:planeSlot,input_event:event,input_results:results,
++  original_input:stub.input,begin_update:callbacks.begin,prepare_update:callbacks.prepare,finish_input:callbacks.finish});
++ Interceptor.attach(stub.input,{onEnter:stub.seen});
++ Interceptor.attach(stub.input,{onEnter:probe.auto_enter,onLeave:probe.auto_leave});
++ Interceptor.attach(stub.execute,{onEnter:probe.execute_enter,onLeave:probe.execute_leave});
++ Interceptor.attach(stub.fusion,{onEnter:probe.fusion_enter,onLeave:probe.fusion_leave});
++ original.writePointer(Interceptor.replaceFast(stub.update,probe.update_wrapper));
++ stats.writeU32(1);Interceptor.flush();
++ const update=new NativeFunction(stub.update,'void',['pointer'],{traps:'all'});
++ update(ptr(0));
++ const submitted={events:events.slice(),update_calls:trace.readU32(),input_calls:trace.add(4).readU32(),
++  actions:[trace.add(8).readU32(),trace.add(12).readU32()],input_hook_entries:trace.add(16).readU32(),
++  press:results.readU8(),release:results.add(1).readU8(),clock:results.add(8).readU64().toString()};
++ submit=false;update(ptr(0));
++ return {submitted,skipped:{events:events.slice(),update_calls:trace.readU32(),input_calls:trace.add(4).readU32()},
++  native_counter:{enters:stats.add(4).readU32(),leaves:stats.add(8).readU32(),
++    last_result:stats.add(12).readU32(),thread:stats.add(124).readU32(),
++    execute:[5,6,7].map(i=>stats.add(i*4).readU32()),
++    fusion:[8,9,10,11].map(i=>stats.add(i*4).readU32()),
++    manager:[20,21,22].map(i=>stats.add(i*4).readU32()),
++    snapshots:{auto_action_before:bytes.add(8).readU32(),auto_action_after:bytes.add(0x48).readU32(),
++      fusion_kind_before:bytes.add(0x80+0x78).readU32(),fusion_kind_after:bytes.add(0x680+0x78).readU32()}}};
++};
++'''
++
++
++def main():
++    child = subprocess.Popen([sys.executable, '-B', '-c', 'import time;time.sleep(20)'],
++                             creationflags=subprocess.CREATE_NO_WINDOW)
++    session = None
++    try:
++        session = frida.attach(child.pid)
++        script = session.create_script(SOURCE)
++        script.load()
++        result = script.exports_sync.run()
++        assert result['direct'] == dict(value=13, counts=dict(native=[1, 1], js=[1, 1]))
++        assert result['attached'] == dict(root=8, nested=13, counts=dict(native=[1, 1], js=[1, 1]))
++        assert result['trampoline'] == dict(value=21, counts=dict(native=[2, 2], js=[2, 2]))
++        probe = Path(__file__).with_name('villa_native_input_probe_20261203.js')
++        probe_text = probe.read_text(encoding='utf-8')
++        marker = 'counterModule = new CModule(`'
++        assert probe_text.count(marker) == 1
++        native_code = probe_text.split(marker, 1)[1].split('`, {probe_stats:', 1)[0]
++        native_wrapper = script.exports_sync.verify_probe(native_code)
++        assert native_wrapper['submitted'] == dict(events=['begin', 'prepare', 'finish'],
++            update_calls=1, input_calls=2, actions=[0, 1], input_hook_entries=2,
++            press=0, release=1, clock='123456789')
++        assert native_wrapper['skipped'] == dict(events=['begin', 'prepare', 'finish', 'begin', 'prepare'],
++            update_calls=2, input_calls=2)
++        assert native_wrapper['native_counter']['enters'] == native_wrapper['native_counter']['leaves'] == 2
++        assert native_wrapper['native_counter']['last_result'] == 1
++        assert native_wrapper['native_counter']['thread'] > 0
++        assert native_wrapper['native_counter']['execute'] == [1, 1, 1]
++        assert native_wrapper['native_counter']['fusion'] == [1, 0xa8, 1, 0xa8]
++        assert native_wrapper['native_counter']['manager'] == [0, 3, 4]
++        assert native_wrapper['native_counter']['snapshots'] == dict(auto_action_before=1,
++            auto_action_after=1, fusion_kind_before=3, fusion_kind_after=4)
++    finally:
++        if session is not None:
++            session.detach()
++        child.terminate()
++        child.wait(timeout=5)
++    assert child.poll() is not None
++    report = dict(schema='villa-frida-nested-observation-v1', as_of='2026-12-03',
++        producer=dict(path=str(Path(__file__)), sha256=sha256(Path(__file__).read_bytes()).hexdigest()),
++        javascript_sha256=sha256(SOURCE.encode()).hexdigest(), result=result, child_cleaned=True,
++        probe=dict(path=str(probe), sha256=sha256(probe.read_bytes()).hexdigest()),
++        native_code_sha256=sha256(native_code.encode()).hexdigest(), native_wrapper=native_wrapper,
++        conclusion='回调内再次调用原生函数会漏掉JS及C计数；原生跳板中调用可观察。',
++        limits=['这是独立探针验证，不是游戏放置或融合验收。'])
++    path = Path(__file__).with_name('villa_frida_nested_observation_20261203.json')
++    path.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
++    print(json.dumps(dict(report=str(path), **result, child_cleaned=True), ensure_ascii=False))
++
++
++if __name__ == '__main__':
++    main()
+--- /dev/null
++++ b/static/mall/villa_startup_observer_20261203.js
+@@ -0,0 +1,38 @@
++// Finite, read-only startup samples; API reference: https://frida.re/docs/javascript-api/
++(() => {
++    const started = Date.now();
++    const delays = globalThis.VILLA_STARTUP_SAMPLE_DELAYS_MS ?? [20000, 45000];
++    function addressInfo(address) {
++        const module = Process.findModuleByAddress(address);
++        return {address: String(address), module: module === null ? null : module.name,
++            offset: module === null ? null : String(address.sub(module.base)),
++            reference_va: module !== null && module.name === 'WuXia_Client_dx12.exe'
++                ? String(address.sub(module.base).add(0x400000)) : null};
++    }
++    function sample(delay) {
++        try {
++            const all = Process.enumerateThreads();
++            const threads = all.slice(0, 160).map((thread, index) => {
++                const row = {id: thread.id, name: thread.name ?? null, state: thread.state,
++                    pc: addressInfo(thread.context.pc), backtrace_sampled: index < 12};
++                if (index < 12) {
++                    try {
++                        row.frames = Thread.backtrace(thread.context, Backtracer.ACCURATE).slice(0, 16).map(addressInfo);
++                    } catch (error) {
++                        row.backtrace_error = String(error);
++                    }
++                }
++                return row;
++            });
++            send({kind: 'villa_startup_thread_sample', pid: Process.id, requested_delay_ms: delay,
++                elapsed_ms: Date.now()-started, total_threads: all.length,
++                omitted_threads: all.length-threads.length, backtrace_thread_limit: 12,
++                frame_limit: 16, read_only: true, threads});
++        } catch (error) {
++            send({kind: 'villa_startup_sample_error', pid: Process.id,
++                requested_delay_ms: delay, elapsed_ms: Date.now()-started, error: String(error)});
++        }
++    }
++    for (const delay of delays) setTimeout(() => sample(delay), delay);
++    send({kind: 'villa_startup_observer_ready', pid: Process.id, delays_ms: delays, read_only: true});
++})();
+--- /dev/null
++++ b/static/mall/verify_villa_startup_observer_20261203.py
+@@ -0,0 +1,74 @@
++"""在自有隐藏子进程中验证启动只读采样，不启动游戏。"""
++
++from hashlib import sha256
++import json
++from pathlib import Path
++import subprocess
++import sys
++import threading
++
++import frida
++
++
++HERE = Path(__file__).resolve().parent
++PROBE = HERE/'villa_startup_observer_20261203.js'
++REPORT = HERE/'villa_startup_observer_check_20261203.json'
++
++
++def main():
++    child = subprocess.Popen([sys.executable, '-B', '-c', 'import time;time.sleep(10)'],
++                             creationflags=subprocess.CREATE_NO_WINDOW)
++    session = None
++    messages = []
++    finished = threading.Event()
++    def received(message, _):
++        messages.append(message)
++        if message.get('type') == 'error' or sum(
++                item.get('payload', {}).get('kind') in ('villa_startup_thread_sample', 'villa_startup_sample_error')
++                for item in messages) == 2:
++            finished.set()
++    try:
++        session = frida.attach(child.pid)
++        script = session.create_script('globalThis.VILLA_STARTUP_SAMPLE_DELAYS_MS=[10,40];\n'+PROBE.read_text(encoding='utf-8'))
++        script.on('message', received)
++        script.load()
++        assert finished.wait(5), '启动观察器未在独立进程内按时返回'
++        assert not [message for message in messages if message.get('type') == 'error']
++        payloads = [message['payload'] for message in messages]
++        ready, *samples = payloads
++        assert ready == dict(kind='villa_startup_observer_ready', pid=child.pid, delays_ms=[10,40], read_only=True)
++        assert [sample['requested_delay_ms'] for sample in samples] == [10,40]
++        for sample in samples:
++            assert sample['kind'] == 'villa_startup_thread_sample' and sample['pid'] == child.pid
++            assert sample['read_only'] and sample['total_threads'] >= 1
++            assert sample['omitted_threads'] == sample['total_threads']-len(sample['threads'])
++            assert sample['elapsed_ms'] >= sample['requested_delay_ms']
++            assert 1 <= len(sample['threads']) <= 160
++            assert len({row['id'] for row in sample['threads']}) == len(sample['threads'])
++            for row in sample['threads']:
++                assert row['id'] > 0 and int(row['pc']['address'],16) != 0
++                assert row['state'] in ('running','stopped','waiting','uninterruptible','halted')
++                if row['backtrace_sampled']:
++                    assert 'frames' in row or 'backtrace_error' in row
++        assert child.poll() is None, '采样结束前独立进程已退出'
++    finally:
++        if session is not None:
++            session.detach()
++        child.terminate()
++        child.wait(timeout=5)
++    report = dict(schema='villa-startup-observer-check-v1', as_of='2026-12-03',
++        frida=frida.__version__, child_pid=child.pid, child_cleaned=child.poll() is not None,
++        producer=dict(path=str(Path(__file__).resolve()), sha256=sha256(Path(__file__).read_bytes()).hexdigest()),
++        probe=dict(path=str(PROBE), sha256=sha256(PROBE.read_bytes()).hexdigest()),
++        tested_delays_ms=[10,40], production_delays_ms=[20000,45000], messages=messages,
++        limits=['只验证独立进程采样和清理，不是游戏启动、UI、自动放置或融合验收。'])
++    REPORT.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
++    saved = json.loads(REPORT.read_bytes())
++    assert saved['child_cleaned'] and len(saved['messages']) == 3
++    print(json.dumps(dict(report=str(REPORT),sha256=sha256(REPORT.read_bytes()).hexdigest(),
++        child_cleaned=saved['child_cleaned'], samples=len(samples),
++        thread_counts=[sample['total_threads'] for sample in samples]),ensure_ascii=False))
++
++
++if __name__ == '__main__':
++    main()

@@ -1,0 +1,84 @@
+--- a/native_gameplay.py
++++ b/native_gameplay.py
+@@
+         if self.wudu_advanced and spell in self.wudu_entries:
+-            packets=self.wudu_advanced.handle_entry(spell,request['request_flow'],request['caster_direction'],request['selected_target_id'])
++            from native_career_dedicated_bridge import route_wudu
++            packets=route_wudu(self.entry_skills,self.wudu_advanced,spell,request['request_flow'],request['caster_direction'],request['selected_target_id'])
++            if packets is None:packets=self.wudu_advanced.handle_entry(spell,request['request_flow'],request['caster_direction'],request['selected_target_id'])
+             result=self.wudu_advanced.last_result
+             if result.get('accepted'):self._cancel_pending()
+-            self.seen[key]=packets
++            if not result.get('retryable'):self.seen[key]=packets
+@@
+         if self.entry_skills:due+=self.entry_skills.poll()
++        if self.entry_skills and self.wudu_advanced:
++            from native_career_dedicated_bridge import reconcile_wudu_marker
++            due+=reconcile_wudu_marker(self.entry_skills,self.wudu_advanced)
+         return due
+--- a/native_entry_runtime.py
++++ b/native_entry_runtime.py
+@@
+ def authority(r,action,proposal):
++    if action=='dedicated_wudu':
++        world=getattr(r.c,'world_mobs',None)
++        from native_career_dedicated_bridge import wudu_authority
++        return wudu_authority(world if r.context is None and world is not None and world.active()else r,proposal)
+     from native_entry_owned_authority import dispatch_owned_entry_authority,NOT_OWNED
+--- a/native_entry_world.py
++++ b/native_entry_world.py
+@@
+ def authority(w,action,proposal):
++    if action=='dedicated_wudu':
++        from native_career_dedicated_bridge import wudu_authority
++        return wudu_authority(w,proposal)
+     if action=='snapshot':return snapshot(w,proposal)
+--- a/native_dungeon_runtime.py
++++ b/native_dungeon_runtime.py
+@@
+         owned_recast=owned_recast or career_recast(entry,scope,req['spell_id'])
++        from native_career_dedicated_bridge import allows_recast as dedicated_recast
++        owned_recast=owned_recast or dedicated_recast(entry,req['spell_id'])
+--- a/native_world_mob_runtime.py
++++ b/native_world_mob_runtime.py
+@@
+         entry_owned=bool(entry and entry.handles(req['spell_id']))
++        from native_career_dedicated_bridge import enabled as dedicated_enabled,allows_recast as dedicated_recast
++        dedicated=dedicated_enabled(entry,req['spell_id'])
+@@
+-            if not entry_owned or self.casts[key].get('charged'):return []
++            if not(entry_owned or dedicated)or self.casts[key].get('charged'):return []
+@@
+-        if self.store.state.powers[0][0]<=0 or not entry_owned and (self.clock()<self.cooldowns.get(cd,0) or meta['mp_cost']>self.store.state.powers[1][0]):
++        if self.store.state.powers[0][0]<=0 or not entry_owned and (self.clock()<self.cooldowns.get(cd,0)and not dedicated_recast(entry,req['spell_id'])or meta['mp_cost']>self.store.state.powers[1][0]):
+             return [build_cast_failure(*key)]
+
+# Private original dedicated impact graft: insert at existing quote try block,
+# after quote_skill/caster/npc chosen (original source checks already ran).
+#
+#   import native_career_dedicated_bridge as dedicated_bridge
+#   import native_career_phase_bridge as career_phase_bridge
+#   dedicated_context=dedicated_bridge.snapshot(self,entry,key[0],key[1]) if dedicated_bridge.enabled(entry,key[0])else None
+#   dedicated_phase=dedicated_bridge.prepare_phase(self,entry,key,cast,packet,dedicated_context) if dedicated_context is not None else None
+#   quote_runtime=career_phase_bridge.quote_owner(dedicated_phase,self)
+#   quote_rng=career_phase_bridge.quote_rng(dedicated_phase,self)
+#   original event_arguments stay; add career_phase_bridge.quote_arguments(dedicated_phase)
+#   to quote_shenbing_hit(quote_runtime,...rng=quote_rng,...).
+#
+# Before existing self._commit(proposed), after original HP/reward draft:
+#   dedicated=dedicated_bridge.finish_phase(dedicated_phase,
+#       entry.fresh_state(dedicated_context['scope']),dedicated_context,plan,{},proposed,
+#       primary_deaths=(b['actor'],)if plan['killed']else()) if dedicated_phase else None
+#   if dedicated is not None:proposed=dedicated.store
+#   self._commit(proposed)
+#   dedicated_result=career_phase_bridge.installed(dedicated)
+#   if dedicated_result is not None:
+#       self.effect.powers.update(dedicated_result['changes'])
+#       result.extend(dedicated_result['packets'])
+#       if dedicated_result['changes']:result.append(build_unit_powers(entry.actor,powers=dedicated_result['changes']))
+#
+# Any original primary loot roll in this quote MUST use quote_rng, not self.rng.
+# The original gaibang_applied/driver status/feique_landed updates and actual HP
+# install remain after this shared commit. No e.issued child token is added.
+# Incoming install_after_store: append reconcile_wudu_marker after committed
+# namespace install to remove original171110 immediately after genuine hit.

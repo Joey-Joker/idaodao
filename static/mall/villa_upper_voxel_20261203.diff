@@ -1,0 +1,203 @@
+--- before/housing_villa_voxels.py
++++ after/housing_villa_voxels.py
+@@ -1,21 +1,21 @@
+-"""别业底层非水占用位；完整水体重置后使用原7216重放。"""
++"""别业三维非水占用位；完整水体重置后使用原7216重放。"""
+ import housing_villa_voxel_protocol as wire
+-from housing_villa_water import dimensions
++from housing_villa_water import DEPTH, dimensions
+ 
+ 
+-SAVE_VERSION = 272
++SAVE_VERSION = 276
+ 
+ 
+ def validate(rows, land):
+     width, height = dimensions(land)
+-    if (type(rows) is not list or len(rows) > width*height
++    if (type(rows) is not list or len(rows) > width*height*DEPTH
+             or any(type(row) is not list or len(row) != 3
+                    or any(type(v) is not int for v in row)
+-                   or not 0 <= row[0] < width or not 0 <= row[1] < height or row[2] != 0
++                   or not 0 <= row[0] < width or not 0 <= row[1] < height or not 0 <= row[2] < DEPTH
+                    for row in rows)):
+-        raise ValueError('别业底层占用坐标无效')
++        raise ValueError('别业三维占用坐标无效')
+     if len({tuple(row) for row in rows}) != len(rows):
+-        raise ValueError('别业底层占用坐标重复')
++        raise ValueError('别业三维占用坐标重复')
+ 
+ 
+ def edited(previous, command):
+--- before/housing_villa_water.py
++++ after/housing_villa_water.py
+@@ -7,6 +7,7 @@
+ 
+ SAVE_VERSION = 268
+ SIDE, STEP, CENTER = 47, 400, 200
++DEPTH = 15
+ BITMAP_BYTES = (SIDE*SIDE+7)//8
+ WATER_TEMPLATES = {1: 1054, 2: 1063}
+ EDGE_TEMPLATES = {1: (1055, 1056, 1062, 1057, 1058),
+@@ -151,14 +152,15 @@
+     width, height = dimensions(land)
+     seen = set()
+     for x, y, z, style in command.cubes:
+-        if not 0 <= x < width or not 0 <= y < height or z != 0 or (x, y) in seen:
+-            raise ValueError('别业水体格子坐标无效或重复')
+-        seen.add((x, y))
++        if (not 0 <= x < width or not 0 <= y < height or not 0 <= z < DEPTH
++                or command.cube_type == 1 and z != 0 or (x, y, z) in seen):
++            raise ValueError('别业体素或水体格子坐标无效或重复')
++        seen.add((x, y, z))
+         if command.cube_type == 1:
+             if style not in WATER_TEMPLATES:
+                 raise ValueError('别业水体样式无效')
+             cells[x, y] = style
+-        elif command.cube_type == 0:
++        elif command.cube_type == 0 and z == 0:
+             cells.pop((x, y), None)
+     return cells
+ 
+--- before/static/mall/test_housing_villa_base_voxel.py
++++ after/static/mall/test_housing_villa_base_voxel.py
+@@ -100,9 +100,9 @@
+             self.submit(cells=((*point, 0, 0),))
+             self.assertEqual(self.layout(self.public)['voxels'], [[*point, 0]])
+ 
+-    def test_invalid_coordinates_duplicates_and_nonzero_z_roll_back_mixed_batch(self):
+-        before = self.base.snapshot()
+-        for cells in (((47, 0, 0, 0),), ((0, 1, 0, 0),), ((3, 0, 1, 0),), ((3, 0, 0, 0),)*2):
++    def test_invalid_coordinates_duplicates_and_excess_z_roll_back_mixed_batch(self):
++        before = self.base.snapshot()
++        for cells in (((47, 0, 0, 0),), ((0, 1, 0, 0),), ((3, 0, 15, 0),), ((3, 0, 0, 0),)*2):
+             self.submit([self.home, self.public], cells=cells, error=-1)
+             self.assertEqual(self.base.snapshot(), before)
+ 
+@@ -226,8 +226,8 @@
+         clear = self.villa.clear_visible()
+         self.assertEqual(self.cubes(clear), [])
+ 
+-    def test_persistence_validator_rejects_unknown_dimensions_duplicate_and_upper_layers(self):
+-        for rows in ([[47, 0, 0]], [[0, 1, 0]], [[3, 0, 1]], [[3, 0, 0]]*2, [[True, 0, 0]]):
++    def test_persistence_validator_rejects_unknown_dimensions_duplicate_and_excess_layers(self):
++        for rows in ([[47, 0, 0]], [[0, 1, 0]], [[3, 0, 15]], [[3, 0, 0]]*2, [[True, 0, 0]]):
+             with self.assertRaises(ValueError):
+                 voxels.validate(rows, self.public)
+ 
+--- before/static/mall/test_housing_villa_voxel_furniture.py
++++ after/static/mall/test_housing_villa_voxel_furniture.py
+@@ -25,7 +25,8 @@
+         self.sources = (self.store, self.owner)
+         body = struct.pack('>i', 2)+b''.join(land_payload(
+             source.state.villa_furniture['land'], version=source.state.villa_furniture['version'],
+-            mode=2, cubes=((3, 4, 0, 0), (46, 46, 0, 0)), borders=()) for source in self.sources)
++            mode=2, cubes=((3, 4, 0, 0), (46, 46, 0, 0), (3, 4, 1, 0), (46, 46, 14, 0)),
++            borders=()) for source in self.sources)
+         packets = HousingFurniture.handle_request(self.housing, dig.REQUEST,
+             request(dig.REQUEST, body, actor=self.store.actor))
+         self.assertEqual(dig.decode_reply(packets[0][12:])[0], 0)
+--- before/static/test_mall_villa_template_application_20261126.py
++++ after/static/test_mall_villa_template_application_20261126.py
+@@ -803,8 +803,8 @@
+             dig_before = [(s.path.read_bytes(), deepcopy(s.state)) for s in (reloaded_store, partner)]
+             dig_queue = list(villa.edits), list(partner_villa.edits)
+             dig_body = (struct.pack('>i', 2)+land_payload(land, operation=73,
+-                version=partner.state.villa_furniture['version'], mode=2, cubes=((3,4,14,0),))
+-                +land_payload(new_land, operation=74, version=reloaded_store.state.villa_furniture['version'], mode=2, cubes=((3,4,14,0),)))
++                version=partner.state.villa_furniture['version'], mode=2, cubes=((3,4,15,0),))
++                +land_payload(new_land, operation=74, version=reloaded_store.state.villa_furniture['version'], mode=2, cubes=((3,4,15,0),)))
+             self.assertEqual(native_decode(0x71B9, dig_body), (0, len(dig_body)))
+             dig_command = frame(0x71B9, dig_body)
+             dig_replies = reloaded.handle_request(0x71B9, dig_command)
+@@ -825,7 +825,7 @@
+                 zero_repair_fields_not_aliased=True, malformed_request_ignored=True,
+                 repeat_has_no_side_effects=True, both_complete_states_and_save_bytes_unchanged=True,
+                 observer_queues_unchanged=True, real_career_session_dispatch=True,
+-                unsupported_upper_voxel_request_rejected=True)
++                out_of_range_layer_15_rejected=True)
+ 
+             from static.mall.test_housing_villa_water import boundary
+             water_inventory = [(deepcopy(s.state.items), deepcopy(s.state.furniture), deepcopy(s.state.wallets))
+@@ -1109,6 +1109,66 @@
+             partner_villa.poll(partner_travel)
+             OBSERVED['base_voxels'].update(furniture_move_preserves_private_voxels=True,
+                 private_reopen_preserves_bits=True,private_requery_replay_after_move=True)
++
++            # 同一XY的两层占用走真实会话，公摊与两名所有者共同提交并完整回收。
++            upper_lands = (new_land, land, public_land)
++            def upper_layout(target):
++                if target == public_land:
++                    return auction.world_state(reloaded_store)['shared_water'][str(target)]
++                return (reloaded_store if target == new_land else partner).state.villa_furniture
++            upper_before = {target: deepcopy(upper_layout(target)) for target in upper_lands}
++            upper_inventory = [(deepcopy(s.state.items), deepcopy(s.state.furniture),
++                                deepcopy(s.state.wallets), s.state.next_guid) for s in (reloaded_store, partner)]
++            upper_points = ((3,0,1,0),(3,0,14,0))
++            partner_villa.poll(partner_travel)
++            def upper_command(mode, operation):
++                body = struct.pack('>i',3)+b''.join(land_payload(target,
++                    operation=operation+i, version=upper_layout(target)['version'], mode=mode,
++                    cubes=upper_points, borders=()) for i,target in enumerate(upper_lands))
++                self.assertEqual(native_decode(0x71B9,body),(0,len(body)))
++                return frame(0x71B9,body)
++            upper_add = reloaded.handle_request(0x71B9,upper_command(2,96))
++            self.assertEqual(struct.unpack_from('>ii',upper_add[0],12),(0,3))
++            upper_rows = [row for p in upper_add if roles.op(p)==0x7216
++                          for row in voxel_wire.decode_sync(p[12:])[0]]
++            for target in upper_lands:
++                expected = sorted([*upper_before[target].get('voxels',()),[3,0,1],[3,0,14]],
++                                  key=lambda row:(row[2],row[1],row[0]))
++                self.assertEqual(upper_layout(target)['voxels'],expected)
++                self.assertEqual(upper_layout(target).get('water'),upper_before[target].get('water'))
++                applied = cube_apply_probe([r for r in upper_rows if r[0]==target],known_land=target)
++                self.assertEqual(applied['voxel_bits'],sorted((z*47+y)*47+x for x,y,z in expected))
++            observed = partner_villa.poll(partner_travel)
++            self.assertEqual([row for p in observed if roles.op(p)==0x7216
++                              for row in voxel_wire.decode_sync(p[12:])[0]],upper_rows)
++            self.assertEqual(partner_villa.poll(partner_travel),[])
++            for source in (reloaded_store,partner):
++                fresh = PurchaseStore(source.path,source.actor,source.policies)
++                self.assertEqual(fresh.state.villa_furniture,source.state.villa_furniture)
++            upper_clear_command = upper_command(0,100)
++            upper_clear = reloaded.handle_request(0x71B9,upper_clear_command)
++            self.assertEqual(struct.unpack_from('>ii',upper_clear[0],12),(0,3))
++            for target in upper_lands:
++                self.assertEqual(upper_layout(target).get('voxels'),upper_before[target].get('voxels'))
++                self.assertEqual(upper_layout(target).get('water'),upper_before[target].get('water'))
++            self.assertEqual([(s.state.items,s.state.furniture,s.state.wallets,s.state.next_guid)
++                              for s in (reloaded_store,partner)],upper_inventory)
++            partner_villa.poll(partner_travel)
++            upper_bytes = [s.path.read_bytes() for s in (reloaded_store,partner)]
++            upper_world = (reloaded_store.path.parent/auction.WORLD_FILE).read_bytes()
++            self.assertEqual(reloaded.handle_request(0x71B9,upper_clear_command),[upper_clear[0]])
++            self.assertEqual([s.path.read_bytes() for s in (reloaded_store,partner)],upper_bytes)
++            self.assertEqual((reloaded_store.path.parent/auction.WORLD_FILE).read_bytes(),upper_world)
++            self.assertEqual(partner_villa.poll(partner_travel),[])
++            for packet in [*upper_add,*upper_clear]:
++                self.assertEqual(native_decode(roles.op(packet),packet[12:]),(0,len(packet)-12))
++            OBSERVED['upper_voxels'] = dict(layers=[1,14],lands=3,private_owners=2,public_owner=0,
++                same_xy_distinct_z=True,real_career_session_dispatch=True,
++                native_request_reply_sync_decoded=True,original_7216_application=True,
++                persisted_and_reopened=True,water_and_lower_layers_preserved=True,
++                inventory_wallet_and_guid_unchanged=True,observer_once=True,
++                clear_recovers_prior_bits=True,replay_ack_only_without_writes=True,
++                game_started=False,gpu_verified=False)
+ 
+             # 临时角色夹具补两份原基础墙材料，再走真实会话的斜墙创建/回收。
+             draft = deepcopy(reloaded_store.state)
+--- before/static/mall/test_housing_villa_voxel_protocol.py
++++ after/static/mall/test_housing_villa_voxel_protocol.py
+@@ -118,10 +118,10 @@
+         for z in (0,1,14):
+             self.assertEqual(dirty_filter_probe(3,4,z)['geometry_group_branch'],z==0)
+ 
+-    def test_new_codec_does_not_enable_unfinished_incoming_3d_transactions(self):
++    def test_incoming_rejects_out_of_range_layers_and_nonplanar_water(self):
+         fixture=fixtures.VillaPublicWaterTests();fixture.setUp();self.addCleanup(fixture.doCleanups)
+         before=fixture.snapshot()
+-        for mode,z in ((2,14),(1,1),(0,14)):
++        for mode,z in ((2,15),(1,1),(0,15)):
+             packet=fixture.frame([(fixture.public,((3,0,z,1),),mode,0)])
+             fixture.submit(packet,error=-1)
+             self.assertEqual(fixture.snapshot(),before)

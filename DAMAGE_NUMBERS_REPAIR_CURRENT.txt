@@ -1,0 +1,43 @@
+伤害跳字分色与落点修复　2026-12-13
+
+已修正出伤与自身受击的会心样式。玩家打出的主伤害、灼魂和攻心诀都跟随受击目标。分色不增加扣血次数，也不改变本次结算总额。离线回放通过，客户端画面待验收。
+
+游戏内核对
+1. 从根目录「启动本地离线.cmd」进入新会话。普通入口启动时读取当前脚本，无需另装补丁。
+2. 打开「设置 → 战斗信息」，核对「目标头顶提示 → 伤害提示」「显示灼魂伤害跳字」「显示攻心诀伤害跳字」。本次未改动角色设置。
+3. 用不会反击的「傀儡·御·初级」观察普通命中和会心。没有破伤时分别为白色和金黄。自身受到普通攻击为浅红，受到会心为红色。
+4. 施放镇派「天焰之灼」，对同一目标攻击。产生灼魂伤害时，目标另跳紫色数字。本人有破伤且目标支持伤害加深时，主数字变为浅青。关闭某项独立显示后，该分量并回主数字。
+5. 等待 45 秒增益到期。无其他灼魂或破伤来源时，紫字消失，主数字恢复普通或会心颜色。连续多段和多目标还需在画面上确认是否漏字、重叠或重复。
+
+原始样式与颜色
+编号  FightHintConfig 字段    主色 RGB   色名    作用对象    (X, Y) 配置偏移
+ 1    hintEnemy               #FFFFFF    白色    目标普通    (0, 60)
+ 2    ourCritical             #FFD861    金黄    目标会心    (-25, 60)
+ 9    hintOur                 #FF908C    浅红    自身普通受击    (50, 250)
+11    enemyCritical           #FF0000    红色    自身会心受击    (50, 250)
+29    mExtraLostHp            #E6A9FF    紫色    目标灼魂    (0, 60)
+30    ourExtraLostHp          #E6A9FF    紫色    自身灼魂受击    (150, 450)
+31    mDamageEnhance          #C8FFFF    浅青    目标破伤普通    (-5, 60)
+32    mDamageEnhanceCritical  #C8FFFF    浅青    目标破伤会心    (-25, 60)
+33    mDamageWeather          #E4E4FF    浅蓝紫    目标攻心诀    (25, 60)
+34    ourDamageWeather        #E4E4FF    浅蓝紫    自身攻心诀受击    (250, 400)
+
+配置与显示规则
+- 颜色和偏移直接取自本地 data_dyn.sfc 中的 FightHintConfig.xml，已与 data_org_dyn.sfc、data_org_dyn_base.sfc 的同名配置核对。上表取 m_kDrawColorT，描边与动画沿用客户端。原始配置每目标数量参数为 4，最短显示时间为 0.18 秒。
+- FightHintConfig.xml 的 SHA256 为 4e1dd3852c1da90061f3b3bc48f831105892d2c13ba28cfe18655eef60696147。本地 DX12 客户端 SHA256 为 e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063，已保存的 client_text_nr2.bin SHA256 为 f7659d1b76cd17a0d6c860668d17c8db182eecbb15921ae413545bc16895e061。
+- 本地动态配置和 static/config_SystemSettingConfig_1.xml 中 bExtraDamage、bweatherdamage、目标及自身伤害提示均为 true。SFC/UI.sfc 的 FightInfoOptions 确认两项开关分别控制灼魂和攻心诀。画面按当前客户端设置读取，未强制开启。
+- static/zhenpai/current_descriptions.json 与 native_zhenpai_combat.py 对应「天焰之灼」的 20 阶属性。各阶均提供灼魂攻击。1 至 3 阶不额外提供破伤，4 至 5 阶加 300，6 至 7 阶加 450，8 阶加 550，9 阶加 650，10 至 20 阶加 750。判断主色时使用角色实际合计等级。
+- 原生 0x2A00AE0 至 0x2A00CCC 按本地施法者、目标类型、伤害加深等级、NPC 的 bSufferDmgEnhance 和会心状态选择主样式。「傀儡·御·初级」10112320 支持加深，「天芒之塔·外」201120720 不支持。召唤物自行施法的直接跳字仍归玩家显示，通过 other_caster 标记排除本人的破伤样式。补字保留真实 source 配对。孔雀翎按玩家结算，保留本人样式。
+- 0x2A013C1 和 0x2A014AD 按受击目标区分灼魂与攻心诀的方向。0x2A00DBC 和 0x2A012F9 所在分支从主数字扣除单列分量。显示入口 0x19E5D80 把受击角色编号传给绘制函数 0x19E2D80，后者查找角色位置。0x19E3202 按样式号选择配置。
+- native_dungeon_damage.py 按减免后占比分摊每段实际扣血，考虑单击护盾吸收、残血截断和固定机制扣血。native_dungeon_packets.py 在同一条伤害记录内传递独立分量，保留四字段输入。npc_terrain.py 与 static/npc/terrain_bridge.js 同步处理直接跳字、逐段补字和合计记录展开。原生已有记录时不重复补发。
+
+离线验证
+- 修改前备份与验证文件均在 tmp/damage_color_20261213_before/。post_source_python.log 中 Python 执行 131 次，去除被两个入口加载的 8 项重复用例后共 123 项，全部通过。renderer.log 中 JS 显示桥接 45 项通过。完整组合脚本 VIP 19 项、别墅高度 7 项和角色采样检查通过。生产桥接与 build_hook 组合脚本均通过 node --check。
+- selector_cases.json 记录四组原始分支。verify_enhancement_selector.py 与 verify_color_receipts.js 对照 64 组条件，样式全部一致。增强对照中的临时 750 为控制变量，实际阶数以 rank_receipts.json 为准。
+- verify_rank_jobs.py 在离线副本中逐阶施放，读取各阶属性增量包、普攻、孔雀翎和到期后的实际扣血。verify_rank_receipts.js 将同一批 60 条命中分别用支持和不支持加深的 NPC 模板回放，120 组共 200 个显示调用，目标与金额全部对齐。测试角色初始破伤为 0，一阶普攻为金黄 115 加紫色 196。满阶普攻在支持加深的模板上为浅青 143 加紫色 1464，另一模板主色为金黄。到期后 20 阶均不再产生灼魂分量。
+- display_receipts.jsonl 与 heart_sword_receipts.jsonl 合计 65 条基准命中，73 个显示调用。旧会话 f1961266535941a0ac8e2ffd3d0fdfc6 的 54 条直接跳字涉及 10 个目标，8 次普通、46 次会心，0 次转给自己。心剑放大属性用例中两击各扣 101193，分别显示 94868 加 6325 和 89288 加 11905，附加数字样式为 33。护盾用例中 1129 经吸收 700 后扣血 429，显示主数字 104、灼魂 325。
+- 扩展回归的四组用例分别为 175、162、177、215 项，分别出现 2、4、10、5 条失败或错误记录。按用例名和具体断言或错误逐条比对，改动前版本均出现同样结果。详见 related.log、related_more.log、secondary_routes.log、player_routes.log 与 preexisting.log、image_baseline.log、secondary_routes_baseline.log、player_routes_baseline.log。旧孔雀翎入口测试另有 social.lock 初始化错误，镇派回放用的是可运行的离线施法与孔雀翎伤害路径。
+
+待实机核对
+- 2026-12-13 20:43 未发现运行中的客户端，最近战斗会话结束于 13:53。上述结果覆盖显示调用及原始配置，尚无修复后实机画面。
+- 新会话可核对 offline_sessions/*.hook.jsonl 中的 npc_damage_numbers_dispatched。hits 保留命中，numbers 列出每次显示调用的 target、style、amount。此日志只覆盖直接显示和补字，原生自行绘制的命中不要求有该日志。若完全未观察到原生事件，仅凭超时无法区分已绘制和漏字。

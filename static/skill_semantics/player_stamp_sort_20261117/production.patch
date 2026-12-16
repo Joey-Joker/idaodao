@@ -1,0 +1,13 @@
+--- before/native_player_combat_transfer.py
++++ native_player_combat_transfer.py
+@@ -24,7 +24,9 @@
+     if type(value)in(tuple,list):return(type(value).__name__,tuple(_plain(v)for v in value))
+     if type(value)is dict:
+         if any(type(k)not in(str,int)for k in value):raise ValueError('玩家事务数据键必须为文字或整数')
+-        return tuple(sorted(((type(k).__name__,k,_plain(v))for k,v in value.items()),key=repr))
++        # 唯一文字/整数键已决定旧三元组repr次序；保留逗号前缀，避免展开嵌套值。
++        return tuple(sorted(((type(k).__name__,k,_plain(v))for k,v in value.items()),
++                            key=lambda item:repr(item[:2])[:-1]+', '))
+     raise ValueError('玩家事务只接受独立数据，不接受Entry/Store/回调/来源对象')
+ 
+ 

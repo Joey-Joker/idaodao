@@ -1,0 +1,46 @@
+2026-11-02 五毒野外杀意/翻滚收尾修复
+
+人类明确：五毒，野外小怪；杀意无伤害，翻滚结束动作卡顿。
+当前阶段：97ee经唯一启停owner正常停止并由话本确认complete/cleanup[]及旧113源一致后，已移交3+2文件并正式接入。production 29新增+69既有相关检查通过；尚待统一freeze/启动/实机验收。本聊天没有输入/RPM/重启或真实Store写。
+
+杀意已证根因
+- 97ee原始请求17120001 flow60未选中，XP1000→500，8阶段reason=null却零world_mob_hit。
+- native_entry_world.accept仅context.target有值时结算，范围选区缺接线。
+- 原始8段中2/3/4/5/6/8有原系数，1/7零伤；SM_AREA_ORIENT/SMT_ROUND/SD_CAMERA已由原反射枚举确认。
+- 候选按原range800，末段中心camera offset300；height300与原有3D scalar reach保守相交。中心点碰撞/高度解释仍是离线规则，不能声称官方碰撞引擎。
+- snapshot对该单一五毒范围根不锁selected；选中服务/已死怪不会偏转范围或取消后续。逐段原系数、当前可见敌对/同场景/代次锁，全部feedback编码和CAS后一次安装。一次500XP，flow/phase/RID去重，无伤段保留原动作。
+- static/combat/wudu_xp_area_candidate.py：纯范围/报价/CAS候选。
+- static/combat/build_wudu_xp_world_candidate.py：只生成独立adapter副本，3处最小接线供窗口owner审查，不写生产。
+- test_wudu_xp_area_candidate 9项；test_wudu_xp_world_integration_candidate.WuduXPWorldCandidateTests 8项通过（新增选中怪死亡后其它目标继续、499XP拒绝）。
+
+翻滚已证问题及候选
+- 无原cast时长时通用FALLBACK_HOLD=.8；同方向新flow在.2/.6/.799被拒，.801通过，换方向.6可放，属于任意同根阻塞。
+- completed_single_roll仅有效当前gen、单阶段、last/default/done、charged/hit、当前controller且无pending terrain job时豁免通用hold；未提交/IO失败/无效token不豁免。公图无cast.accepted字段，私图才额外检查。
+- native_entry_motion对原Common roll再次追加59/58会覆盖原行为/水中strike1并导致模板拒绝。候选只追加31路径，保留原FullSkill behavior/原PreCast override；地形失败保持原visual。
+- test_roll_hold_candidate_20261102 9项；test_roll_motion_candidate_20261102 3项通过，共29项独立新增检查（不重复计算导入fixture自带测试）。
+- 未取得原11060..11063动画end timeline，不猜FINISH时刻；当前候选解决已证衔接/覆盖错误，视觉收尾是否完全恢复仍须实机观察。
+
+交接
+- 人类既有协调授权用于话本聊天的限定协调；向身份聊天的新同步被自动审批拒绝（当前授权未确认），已询问人类，未绕过。
+- 已将候选/根因/测试路径交给现窗口owner，要求统一正常停机后窄合并并统一部署，禁止多写者/单独重启。
+- 本文不是实机通过声明，后续结果需补录。
+
+正式接入记录（2026-11-02，停机后）
+- 窗口owner明确移交本聊天仅native_entry_world.py/native_entry_runtime.py/native_entry_motion.py及新增native_wudu_xp_area.py/native_roll_completion.py。骑乘/buff/Entry主引擎由其负责，未编辑其负责文件。
+- 修改前备份deployment_backups/wudu_xp_roll_before_20261102_193740。
+- 正式生产模块不导入static.*candidate。area helper保留已说明离线几何边界；roll helper另加plan.scope==e.scope校验。未加未经证明的FINISH。
+- 29项新检查使用正式生产函数，不再调整模拟deadline或打补丁替换motion。文件：test_wudu_xp_area_repair、test_wudu_xp_world_repair.WuduXPWorldRepairTests、test_roll_completion_repair、test_roll_motion_repair。
+- 既有test_entry_world/test_entry_families/test_entry_motion/test_entry_reset_flow_revision/test_common_skills/test_common_motion/test_world_mob_runtime共69检查通过，34.267秒。
+- 5文件编译及准确SHA见static/combat/wudu_xp_roll_production_release_20261102.json；已交话本与身份启停owner统一freeze，不另启动。
+- 人类已明确回复允许向身份功能修复聊天协调同步；已按新授权完成同步，前次自动审批拒绝未被绕过。
+
+统一冻结与待验收
+- 话本统一freeze SHA18c43324c7db76e0741989eb1d5c9202ffd49ca328a1c3722add3c82e17e1512，116 sources；本聊天独立确认5文件全部纳入且与上述production结果完全一致。5生产源已停笔，不能单独编辑/重启。
+- 人类进一步明确翻滚问题是“翻滚末尾动作停顿，走路衔接也不顺”。这超出仅重复同根hold的结论，必须实机roll→走路观察；29+69不等于视觉收尾已验收。
+- 新会话由话本独占：先乘骑/跳跃，再同会话五毒野外杀意及翻滚。此聊天不并行输入/RPM，不额外补发XP或调整怪物血量。
+
+已加载，等待解锁（2026-11-02）
+- identity唯一普通启动f885eed33a044a09b05394f800e79e86，game53052/created134380938807432860，owner118728/134380938692531801，port61487，116源18c433...一致，备份194930_d23d7d15/1582文件。CURRENT window_owner=dungeon_joint_mount_xp_roll_qa，仍禁止本聊天并行输入/RPM/重启。
+- 话本报告乘骑模型/下马清理已验证，但电脑锁屏，已暂停继续UI实测并请人类解锁。本聊天亦发出同目的解锁询问；不是申请额外改源或补发资源。
+- 截至本聊天最新只读日志检查，f885五毒17120001还没有accepted请求；不能把候选/production29+69或乘骑通过冒充杀意实伤/翻滚视觉通过。
+- 后续人类回复已解锁时，先通知当前话本window owner在同会话继续其串行QA，本聊天只读核日志。不要自行再启动或绕过独占窗口。

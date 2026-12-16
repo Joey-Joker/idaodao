@@ -1,0 +1,20 @@
+--- before
++++ after
+@@ -34,7 +34,7 @@
+ import re
+ 
+ 
+-_LEVEL_RETURN = re.compile(r'return CheckActorMinLevel\(\s*([0-9]+)\s*\)\s*;?')
++_LEVEL_RETURN = re.compile(r'return CheckActorMinLevel\(\s*([0-9]+)\s*\)\s*;?', re.ASCII)
+ _LEVEL_IF = re.compile(
+     r'if CheckActorMinLevel\(([1-9][0-9]*)\) then return true else '
+     r'LuaSendNotice\("\1级以上才能购买"\) end'
+@@ -72,7 +72,7 @@
+     """返回白名单规则 dict 或 None；整段匹配，尾随脚本不会被忽略。"""
+     if not isinstance(condition, str):
+         return None
+-    text = re.sub(r'\s+', ' ', condition.strip())
++    text = re.sub(r'\s+', ' ', condition, flags=re.ASCII).strip(' ')
+     if not text:
+         return {'kind': 'empty'}
+     match = _LEVEL_RETURN.fullmatch(text) or _LEVEL_IF.fullmatch(text)

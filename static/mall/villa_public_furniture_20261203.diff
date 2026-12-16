@@ -1,0 +1,1124 @@
+--- before/housing_villa_placement.py
++++ after/housing_villa_placement.py
+@@ -56,7 +56,7 @@
+ 
+ 
+ def floor_entity(land, surface_z, *, union_surface=False):
+-    attributes = catalog.lands()[catalog.local_lands()[land][2]]
++    attributes = catalog.lands()[catalog.local_areas()[land][2]]
+     x = int(attributes['iPosX'])+int(attributes['iLengthX'])/2
+     y = int(attributes['iPosY'])+int(attributes['iLengthY'])/2
+     template = int(attributes['iUnionSurfaceEntityID'] if union_surface
+@@ -92,7 +92,7 @@
+ 
+ 
+ def in_land(row, land):
+-    attributes = catalog.lands()[catalog.local_lands()[land][2]]
++    attributes = catalog.lands()[catalog.local_areas()[land][2]]
+     if not all(isfinite(value) for value in (*row.position, *row.rotation)):
+         return False
+     x, y, _ = row.position
+@@ -101,7 +101,7 @@
+             and bottom <= y <= bottom+int(attributes['iLengthY']))
+ 
+ 
+-def validate(layout, warehouse):
++def validate(layout, warehouse, *, public=False):
+     if layout == {}:
+         return
+     if (type(layout) is not dict
+@@ -109,11 +109,11 @@
+             or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'warehouse_sources', 'merged', 'statuses', 'water', 'grass', 'ground', 'voxels'}):
+         raise ValueError('别业家具存档结构无效')
+     land, version = layout['land'], layout['version']
+-    if (type(land) is not int or land not in catalog.local_lands()
++    if (type(land) is not int or land not in (catalog.local_areas() if public else catalog.local_lands())
+             or type(version) is not int or not 0 <= version < 2**31):
+         raise ValueError('别业土地或操作版本无效')
+     rows, receipts = layout['entities'], layout['receipts']
+-    maximum = int(catalog.lands()[catalog.local_lands()[land][2]]['iPutMaxNum'])
++    maximum = int(catalog.lands()[catalog.local_areas()[land][2]]['iPutMaxNum'])
+     if (type(rows) is not list or len(rows) > maximum
+             or any(type(row) is not str or re.fullmatch('[0-9a-f]{'+str(CREATE_ROW.size*2)+'}', row) is None
+                    for row in rows)):
+@@ -127,9 +127,9 @@
+         from housing_villa_water import validate as validate_water
+         validate_water(layout['water'], land, placed)
+     if 'grass' in layout:
+-        grass_wire.validate(layout['grass'])
++        grass_wire.validate(layout['grass'], grass_wire.dimensions(land))
+     if 'ground' in layout:
+-        ground_wire.validate(layout['ground'])
++        ground_wire.validate(layout['ground'], ground_wire.dimensions(land))
+     if 'voxels' in layout:
+         from housing_villa_voxels import validate as validate_voxels
+         validate_voxels(layout['voxels'], land)
+@@ -178,7 +178,7 @@
+         raise ValueError('别业编辑回执数量无效')
+     for token, encoded in receipts.items():
+         if (type(token) is not str or re.fullmatch('[0-9a-f]{64}', token) is None
+-                or type(encoded) is not str or not 50 <= len(encoded) <= 76908
++                or type(encoded) is not str or not 50 <= len(encoded) <= (220000 if public else 76908)
+                 or len(encoded) % 2 or re.fullmatch('[0-9a-f]+', encoded) is None):
+             raise ValueError('别业编辑回执无效')
+         packet = bytes.fromhex(encoded)
+@@ -231,7 +231,7 @@
+         lands = [struct.unpack_from('>Qi', packet, position+1+index*12) for index in range(count)]
+         versions = dict(lands)
+         if (len(versions) != count or land not in versions or not 1 <= versions[land] <= version
+-                or any(rid not in catalog.local_lands() or not 1 <= value < 2**31 for rid, value in lands)):
++                or any(rid not in catalog.local_areas() or not 1 <= value < 2**31 for rid, value in lands)):
+             raise ValueError('别业编辑回执土地版本无效')
+ 
+ 
+@@ -266,21 +266,30 @@
+                    if str(row.rid) not in sources)
+ 
+ 
+-def warehouse_snapshot(state, *, updated=None):
++def warehouse_snapshot(state, *, updated=None, store=None, world=None):
+     from housing_furniture import warehouse_packet
+ 
+     placed = warehouse_counts(state.villa_furniture)
++    if store is not None:
++        from housing_villa_auction import world_state
++        from housing_villa_shared_water import contributed
++
++        world = world_state(store) if world is None else world
++        if world is not None:
++            for layout in world.get('shared_water', {}).values():
++                placed.update(warehouse_counts(contributed(layout, store.actor)))
+     return warehouse_packet(state.furniture if updated is None else updated, full=updated is None,
+                             land_placements=placed)
+ 
+ 
+-def recycle(store, draft, rids):
++def recycle(store, draft, rids, *, layout=None):
+     from housing_furniture import MAX_COUNT
+     from native_purchase_store import Offer, PurchaseError
+ 
+-    placed = entities(draft.villa_furniture)
+-    sources = draft.villa_furniture.get('bag_sources', {})
+-    materials = draft.villa_furniture.get('warehouse_sources', {})
++    layout = draft.villa_furniture if layout is None else layout
++    placed = entities(layout)
++    sources = layout.get('bag_sources', {})
++    materials = layout.get('warehouse_sources', {})
+     counts = Counter(materials.get(str(rid), placed[rid].template) for rid in rids if str(rid) not in sources)
+     if any(draft.furniture[tid]+count > MAX_COUNT for tid, count in counts.items()):
+         raise PurchaseError('家具仓库容量不足')
+@@ -314,7 +323,9 @@
+     from housing_villa_auction import NO_LAND, SAVE_FAILED
+     from native_purchase_store import (FamilySavePending, PurchaseError, PurchaseStore, commit_family_saves,
+                                        purchase_save_guard, transaction_lock)
+-    from housing_villa_scene import edit_observers, sent_updates, visitable
++    from housing_villa_scene import area_access, edit_observers, sent_updates
++    from housing_villa_auction import world_state
++    import housing_villa_shared_water as shared
+     from native_system_chat import build_system_chat
+     from housing_villa_protocol import version_sync
+ 
+@@ -340,15 +351,14 @@
+                 return [single_wire.reply(single_command, current_version, error)]
+             return [edit_reply(mid, operation=command.operation, error=error)]
+ 
+-        owners = visitable(store)
++        owners = area_access(store)
+         owned_lands = {land for land, actor in owners.items() if actor == store.actor}
+         if not owned_lands:
+             return reject(NO_LAND)
+         context = store.state.travel['instance']
+         if (context is None or context['phase'] != 'active' or store.state.travel['pending']
+                 or (context['plane_id'], context['map_id']) != (catalog.PLANE, catalog.MAP)
+-                or context['id'] not in owners
+-                or (mid != VILLA_MOVE and context['id'] not in owned_lands)):
++                or context['id'] not in owners):
+             return reject(NOT_LOADED)
+         land = context['id']
+         if single_entity:
+@@ -359,20 +369,27 @@
+                          if target in owners and view.owners.get(target) == owners[target]}
+         else:
+             requested = dict(command.lands)
+-        if ((not single_entity and len(requested) != len(command.lands)) or land not in requested
++        if ((not single_entity and len(requested) != len(command.lands)) or not requested
+                 or not requested.keys() <= owners.keys()):
+             return reject(VERSION_MISMATCH)
+-        if mid in (VILLA_CREATE, VILLA_MOVE):
+-            command = replace(command, entities=tuple(
+-                replace(row, parent=land if row.parent == floor_rid(land) else row.parent)
+-                for row in command.entities))
++        if (mid != VILLA_MOVE and context['id'] not in owned_lands
++                and not any(owners[target] == 0 for target in requested)):
++            return reject(NOT_LOADED)
++        if any(owners[target] == 0 and (target not in housing.villa.surfaces
++                or housing.villa.owners.get(target) != 0) for target in requested):
++            return reject(NOT_LOADED)
+         try:
+             store.assert_current_save()
+             from role_appearance_store import store_path
+ 
++            world = world_state(store)
++            holders = shared.eligible(world, store.actor)
+             layouts = {}
+             for target in requested:
+                 actor = owners[target]
++                if actor == 0:
++                    layouts[target] = None, shared.layout(world, target, holders[target])
++                    continue
+                 source = store if actor == store.actor else PurchaseStore(
+                     store_path(store.path.parent, actor), actor, store.policies,
+                     wall_clock=store.wall_clock, mono_clock=store.mono_clock)
+@@ -390,6 +407,31 @@
+                 land = matches[0]
+                 requested = {land: single_command.version}
+                 layouts = {land: layouts[land]}
++            elif command.entities:
++                if mid == VILLA_CREATE:
++                    candidates = []
++                    for target, (_, current) in layouts.items():
++                        rows = tuple(replace(row, parent=target if row.parent == floor_rid(target) else row.parent)
++                                     for row in command.entities)
++                        combined = entities(current) | {row.rid: row for row in rows}
++                        if all(in_land(row, target) and _valid_parent(combined, row.rid, row.parent, target)
++                               for row in rows):
++                            candidates.append(target)
++                else:
++                    seen = {row if mid == VILLA_RECYCLE else row.rid for row in command.entities}
++                    candidates = [target for target, (_, current) in layouts.items() if seen <= entities(current).keys()]
++                if len(candidates) == 1 and owners[candidates[0]] == 0:
++                    land = candidates[0]
++                elif land not in requested:
++                    public_targets = [target for target in requested if owners[target] == 0]
++                    if len(public_targets) != 1:
++                        return reject(VERSION_MISMATCH)
++                    land = public_targets[0]
++            elif land not in requested:
++                public_targets = [target for target in requested if owners[target] == 0]
++                if not public_targets:
++                    return reject(VERSION_MISMATCH)
++                land = public_targets[0]
+             owner_store, layout = layouts[land]
+         except (PurchaseError, OSError) as error:
+             return [*reject(SAVE_FAILED), build_system_chat(str(error), server_time=int(store.wall_clock()))]
+@@ -398,6 +440,12 @@
+         old = layout.get('receipts', {}).get(token)
+         if old is not None:
+             return [bytes.fromhex(old)]
++        if mid != VILLA_MOVE and owners[land] not in (0, store.actor):
++            return reject(NOT_LOADED)
++        if mid in (VILLA_CREATE, VILLA_MOVE):
++            command = replace(command, entities=tuple(
++                replace(row, parent=land if row.parent == floor_rid(land) else row.parent)
++                for row in command.entities))
+         versions = {target: current.get('version', 0) for target, (_, current) in layouts.items()}
+         if requested != versions:
+             return reject(VERSION_MISMATCH)
+@@ -448,9 +496,14 @@
+         if (0 in seen or land in seen or floor_rid(land) in seen
+                 or len(seen) != len(command.entities)):
+             return reject(ENTITY_NOT_FOUND)
+-        draft = deepcopy(owner_store.state)
++        public = owners[land] == 0
++        material_store = store if public else owner_store
++        draft = deepcopy(material_store.state)
++        role_changes = {material_store.actor: (material_store, draft)}
+         sources = deepcopy(layout.get('bag_sources', {}))
+         materials = deepcopy(layout.get('warehouse_sources', {}))
++        contributors = deepcopy(layout.get('contributors', {}))
++        candidate = deepcopy(layout)
+         mappings = []
+         if setting_status:
+             row, = command.entities
+@@ -498,13 +551,17 @@
+             if any(not in_land(row, land) for row in command.entities):
+                 return reject(INVALID_POSITION)
+             counts = Counter(row.template for row in placed.values())+Counter(row.template for row in command.entities)
+-            maximum = int(catalog.lands()[catalog.local_lands()[land][2]]['iPutMaxNum'])
++            maximum = int(catalog.lands()[catalog.local_areas()[land][2]]['iPutMaxNum'])
+             if (len(placed)+len(seen) > maximum
+                     or any(count > int(catalog.furniture()[tid]['iPutMaxNum']) for tid, count in counts.items())):
+                 return reject(WAREHOUSE_SHORTAGE)
+-            used = store.inventory_guids(draft) | placed.keys() | seen | {land, floor_rid(land)}
++            used = material_store.inventory_guids(draft) | existing_ids | seen | {land, floor_rid(land)}
++            if public:
++                used.update(housing.villa.entities)
++            used.update(row[1] for _, current in layouts.values() for row in current.get('water', {}).get('borders', ()))
+             for row in command.entities:
+-                rid = allocate_entity_guid(store, draft, land, used)
++                rid = (shared.allocate(candidate, land, used) if public else
++                       allocate_entity_guid(material_store, draft, land, used))
+                 used.add(rid)
+                 mappings.append((row.rid, rid))
+             identities = dict(mappings)
+@@ -513,6 +570,8 @@
+             for row in command.entities:
+                 rid = identities[row.rid]
+                 placed[rid] = replace(row, rid=rid, parent=identities.get(row.parent, row.parent))
++                if public:
++                    contributors[str(rid)] = store.actor
+                 if row.rid in bag_sources:
+                     sources[str(rid)] = bag_sources[row.rid]
+                 elif catalog.furniture_material(row.template) != row.template:
+@@ -571,60 +630,89 @@
+             if any(row.parent in seen and row.rid not in seen for row in placed.values()):
+                 return reject(INVALID_PARENT)
+             try:
+-                recycle(store, draft, seen)
+-            except PurchaseError:
++                if public:
++                    for actor in {contributors[str(rid)] for rid in seen}:
++                        if actor not in role_changes:
++                            source = PurchaseStore(store_path(store.path.parent, actor), actor, store.policies,
++                                wall_clock=store.wall_clock, mono_clock=store.mono_clock)
++                            if source.persisted_sha256 is None:
++                                raise PurchaseError('公摊家具材料提供者存档缺失')
++                            role_changes[actor] = source, deepcopy(source.state)
++                        source, returned = role_changes[actor]
++                        recycle(source, returned, {rid for rid in seen if contributors[str(rid)] == actor}, layout=layout)
++                else:
++                    recycle(material_store, draft, seen)
++            except (PurchaseError, OSError):
+                 return reject(WAREHOUSE_SHORTAGE)
+             removal = _parent_first(placed, (placed[rid] for rid in command.entities))
+             for rid in seen:
+                 del placed[rid]
+                 sources.pop(str(rid), None)
+                 materials.pop(str(rid), None)
++                contributors.pop(str(rid), None)
+             update = entity_update(ENTITY_REMOVE, tuple(row.rid for row in reversed(removal)),
+                                    merged=command.merged)
+         reply = (single_wire.reply(single_command, version+1) if single_entity else
+                  edit_reply(mid, operation=command.operation, mappings=mappings,
+                             lands=tuple((target, value+1) for target, value in versions.items())))
+-        draft.villa_furniture = dict(land=land, version=version+1,
++        candidate.update(version=version+1,
+             entities=[pack_create_entity(row).hex() for row in placed.values()], receipts={})
++        if not public:
++            candidate['land'] = land
+         if materials:
+-            draft.villa_furniture['warehouse_sources'] = materials
+-        for field in ('water', 'grass', 'ground', 'voxels'):
+-            if field in layout:
+-                draft.villa_furniture[field] = deepcopy(layout[field])
++            candidate['warehouse_sources'] = materials
++        else:
++            candidate.pop('warehouse_sources', None)
+         if sources:
+-            draft.villa_furniture['bag_sources'] = sources
++            candidate['bag_sources'] = sources
++        else:
++            candidate.pop('bag_sources', None)
++        if public:
++            candidate['contributors'] = contributors
+         saved_statuses = [[rid, *values] for rid, values in statuses.items() if rid in placed]
+         if saved_statuses:
+-            draft.villa_furniture['statuses'] = saved_statuses
++            candidate['statuses'] = saved_statuses
++        else:
++            candidate.pop('statuses', None)
+         merged.update((row[0], list(row)) for row in merge_updates)
+         saved_merged = [row for rid, row in merged.items() if rid in placed]
+         if saved_merged:
+-            draft.villa_furniture['merged'] = saved_merged
+-        bag_changed = draft.items != owner_store.state.items
++            candidate['merged'] = saved_merged
++        else:
++            candidate.pop('merged', None)
++        bag_changed = draft.items != material_store.state.items
+         changes, notifications, response_updates = [], [], []
++        proposed_world = deepcopy(world)
++        world_changed = False
+         notice = []
+         try:
+             from native_raid_team import MAX_OUTBOX
+ 
+             queued_counts = Counter()
+             for target, (source, current) in layouts.items():
+-                target_draft = draft if target == land else deepcopy(source.state)
+                 if target == land:
++                    target_layout = candidate
+                     updates = [update, version_sync(target, versions[target]+1)]
+                 else:
+-                    target_draft.villa_furniture = deepcopy(current)
+-                    target_draft.villa_furniture['version'] = versions[target]+1
++                    target_layout = deepcopy(current)
++                    target_layout['version'] = versions[target]+1
+                     target_merged = {row[0]: list(row) for row in current.get('merged', ())}
+                     target_merged.update((row[0], list(row)) for row in merge_by_land[target])
+-                    target_draft.villa_furniture['merged'] = list(target_merged.values())
++                    target_layout['merged'] = list(target_merged.values())
+                     updates = [entity_update(ENTITY_MOVE, (), merged=merge_by_land[target]),
+                                version_sync(target, versions[target]+1)]
+                 receipts = dict(current.get('receipts', {}))
+                 receipts[token] = reply.hex()
+                 if len(receipts) > EDIT_HISTORY:
+                     del receipts[next(iter(receipts))]
+-                target_draft.villa_furniture['receipts'] = receipts
+-                changes.append((source, target_draft))
++                target_layout['receipts'] = receipts
++                if source is None:
++                    proposed_world.setdefault('shared_water', {})[str(target)] = target_layout
++                    world_changed = True
++                else:
++                    if source.actor not in role_changes:
++                        role_changes[source.actor] = source, deepcopy(source.state)
++                    role_changes[source.actor][1].villa_furniture = target_layout
+                 observers = edit_observers(housing, target, set(owners.values()))
+                 for view in observers:
+                     if view.housing is not housing:
+@@ -634,10 +722,12 @@
+                 if target == land or any(view.housing is housing for view in observers):
+                     response_updates.extend(updates)
+                 notifications.append((updates, observers))
+-            if len(changes) == 1 and owner_store is store:
++            changes = [(source, proposed) for source, proposed in role_changes.values() if proposed != source.state]
++            if not world_changed and len(changes) == 1 and owner_store is store:
+                 store._commit(draft)
+             else:
+-                commit_family_saves(store.path.parent, changes)
++                commit_family_saves(store.path.parent, changes,
++                                    villa_state=proposed_world if world_changed else None)
+         except FamilySavePending:
+             notice = [build_system_chat('别业编辑已登记，存档恢复后将自动刷新。', server_time=int(store.wall_clock()))]
+         except (PurchaseError, OSError) as error:
+@@ -654,4 +744,6 @@
+         if bag_changed:
+             housing.mall._restore()
+             bag_packets = housing.mall.snapshot_packets()
+-        return sent_updates(housing, [reply, *pending, *response_updates, *bag_packets, warehouse_snapshot(store.state), *notice])
++        return sent_updates(housing, [reply, *pending, *response_updates, *bag_packets,
++                                     warehouse_snapshot(store.state, store=store,
++                                                        world=proposed_world if world_changed else world), *notice])
+--- before/housing_villa_shared_water.py
++++ after/housing_villa_shared_water.py
+@@ -1,8 +1,21 @@
+-"""公摊水体、草皮和地面由世界账本保存；正式共建共同编辑。"""
++"""公摊地形和家具由世界账本保存；材料归原摆放者，正式共建共同编辑。"""
+ from copy import deepcopy
+ import re
+ 
+ import housing_villa_catalog as catalog
++
++FURNITURE_FIELDS = ('entities', 'bag_sources', 'warehouse_sources', 'merged', 'statuses', 'contributors')
++
++
++def contributed(layout, actor):
++    """按提供者提取材料账，供仓库计数和方案净额结算使用。"""
++    from housing_villa_placement import entities, pack_create_entity
++
++    owned = {str(rid) for rid, contributor in layout.get('contributors', {}).items() if contributor == actor}
++    result = dict(entities=[pack_create_entity(row).hex() for row in entities(layout).values() if str(row.rid) in owned])
++    for field in ('bag_sources', 'warehouse_sources'):
++        result[field] = {rid: value for rid, value in layout.get(field, {}).items() if rid in owned}
++    return result
+ 
+ 
+ def eligible(world, actor):
+@@ -33,8 +46,12 @@
+         return deepcopy(saved)
+     # 换所有者时从空白开始；版本与编号不倒退，旧请求不能命中新一代公摊。
+     version = 0 if saved is None else min(saved['version']+1, 2**31-1)
+-    return dict(holders=deepcopy(holders), version=version,
+-                next_guid=1 if saved is None else saved['next_guid'], receipts={})
++    current = dict(holders=deepcopy(holders), version=version,
++                   next_guid=1 if saved is None else saved['next_guid'], receipts={})
++    # 家具仍占用提供者材料；换权属只失效旧回执，不得无偿丢弃已出材料的实体。
++    if saved is not None:
++        current.update((field, deepcopy(saved[field])) for field in FURNITURE_FIELDS if field in saved)
++    return current
+ 
+ 
+ def allocate(record, land, used):
+@@ -45,7 +62,7 @@
+         record['next_guid'] += 1
+         if rid not in used:
+             return rid
+-    raise ValueError('公摊水体实体编号已用完')
++    raise ValueError('公摊实体编号已用完')
+ 
+ 
+ def validate(records):
+@@ -54,6 +71,7 @@
+     import housing_villa_grass as grass
+     import housing_villa_ground as ground
+     import housing_villa_voxels as voxels
++    import housing_villa_placement as placement
+ 
+     public = [rid for rid in catalog.local_areas() if rid not in catalog.local_lands()]
+     if type(records) is not dict or len(records) > len(public):
+@@ -63,7 +81,7 @@
+         if (type(key) is not str or not key.isascii() or not key.isdecimal()
+                 or str(int(key)) != key or int(key) not in public
+                 or type(saved) is not dict or not {'holders', 'version', 'next_guid', 'receipts'} <= saved.keys()
+-                or saved.keys()-{'holders', 'version', 'next_guid', 'receipts', 'water', 'grass', 'ground', 'voxels'}):
++                or saved.keys()-{'holders', 'version', 'next_guid', 'receipts', 'water', 'grass', 'ground', 'voxels', *FURNITURE_FIELDS}):
+             raise ValueError('公摊水体记录无效')
+         land = int(key)
+         grand, sub, tid = catalog.local_areas()[land]
+@@ -79,6 +97,20 @@
+         if (type(saved['version']) is not int or not 1 <= saved['version'] < 2**31
+                 or type(saved['next_guid']) is not int or not 1 <= saved['next_guid'] <= 2**48):
+             raise ValueError('公摊水体版本或编号无效')
++        furniture_layout = dict(land=land, version=saved['version'], entities=saved.get('entities', []), receipts={})
++        furniture_layout.update((field, saved[field]) for field in FURNITURE_FIELDS[1:-1] if field in saved)
++        placement.validate(furniture_layout, catalog.furniture(), public=True)
++        placed = placement.entities(furniture_layout)
++        contributors = saved.get('contributors', {})
++        if (type(contributors) is not dict or contributors.keys() != {str(rid) for rid in placed}
++                or any(type(actor) is not int or not 1 <= actor < 2**64 for actor in contributors.values())):
++            raise ValueError('公摊家具材料提供者无效')
++        namespace = 0x7D00000000000000 | (public.index(land) << 48)
++        for rid in placed:
++            if (rid in identities or rid >> 48 != namespace >> 48
++                    or not 1 <= (rid & (2**48-1)) < saved['next_guid']):
++                raise ValueError('公摊家具编号与账本不符')
++            identities.add(rid)
+         receipts = saved['receipts']
+         if type(receipts) is not dict or len(receipts) > 128:
+             raise ValueError('公摊水体回执记录无效')
+@@ -90,9 +122,14 @@
+             packet = bytes.fromhex(encoded)
+             if (len(packet) < 12 or int.from_bytes(packet[:4], 'big') != len(packet)
+                     or packet[4:8] != packet[8:12]
+-                    or int.from_bytes(packet[4:8], 'big') not in (0x71BA, grass.REPLY, ground.REPLY)):
++                    or int.from_bytes(packet[4:8], 'big') not in (0x71BA, grass.REPLY, ground.REPLY,
++                        placement.VILLA_CREATE+1, placement.VILLA_MOVE+1, placement.VILLA_RECYCLE+1,
++                        placement.scale_wire.REPLY, placement.status_wire.REPLY)):
+                 raise ValueError('公摊水体回执协议无效')
+             mid = int.from_bytes(packet[4:8], 'big')
++            if mid not in (0x71BA, grass.REPLY, ground.REPLY):
++                placement.validate(dict(furniture_layout, receipts={token: encoded}), catalog.furniture(), public=True)
++                continue
+             if mid == 0x71BA:
+                 error, rows = decode_reply(packet[12:])
+                 versions = {row.land: row.version for row in rows}
+@@ -105,7 +142,7 @@
+                            for rid, version in versions.items())):
+                 raise ValueError('公摊水体回执与土地版本不符')
+         if 'water' in saved:
+-            validate_water(saved['water'], land, ())
++            validate_water(saved['water'], land, placed)
+             namespace = 0x7D00000000000000 | (public.index(land) << 48)
+             for border in saved['water']['borders']:
+                 rid = border[1]
+--- before/housing_villa_water_state.py
++++ after/housing_villa_water_state.py
+@@ -51,6 +51,7 @@
+     used = set(layouts)
+     for land, layout in layouts.items():
+         used.update(row[1] for row in layout.get('water', {}).get('borders', ()))
++        used.update(entities(layout))
+         if owners[land]:
+             source = sources[land]
+             used.update(source.inventory_guids(source.state))
+@@ -86,7 +87,7 @@
+                 continue
+         if previous.get('version', 0) == 2**31-1:
+             raise PurchaseError('别业水体土地版本已达上限')
+-        water.validate(desired, land, () if source is None else entities(candidate))
++        water.validate(desired, land, entities(candidate))
+         candidate['version'] = previous.get('version', 0)+1
+         if desired['cells'] or desired['borders']:
+             candidate['water'] = desired
+--- before/housing_villa_scene.py
++++ after/housing_villa_scene.py
+@@ -74,7 +74,7 @@
+     return owners
+ 
+ 
+-def repair_scene_entity_ids(housing, sources, *, shared_surface):
++def repair_scene_entity_ids(housing, sources, *, shared_surface, reserved=()):
+     from housing_placement_protocol import pack_create_entity
+     import housing_villa_placement as placement
+     from housing_villa_scheme_apply import layout_notifications
+@@ -84,6 +84,7 @@
+     rows_by_land = {land: placement.entities(source.state.villa_furniture)
+                     for land, source in sources.items()}
+     counts = Counter(rid for rows in rows_by_land.values() for rid in rows)
++    counts.update(reserved)
+     conflicts = {rid for rid, count in counts.items() if count > 1}
+     if not conflicts:
+         return []
+@@ -121,7 +122,9 @@
+         # 原映射回执已引用旧RID；增版后旧请求只能重新同步，不能再次扣料。
+         layout['receipts'] = {}
+         changes.append((source, draft))
+-        updates = layout_notifications(current, layout, union_surface=shared_surface, owner=source.actor)
++        visible_previous = dict(current, entities=[pack_create_entity(row).hex() for row in rows.values()
++                                                  if row.rid not in reserved])
++        updates = layout_notifications(visible_previous, layout, union_surface=shared_surface, owner=source.actor)
+         observers = [view for view in edit_observers(housing, land, actors) if view.housing is not housing]
+         for view in observers:
+             queued_counts[id(view)] += len(updates)
+@@ -369,7 +372,7 @@
+             if pending:
+                 from housing_villa_placement import warehouse_snapshot
+ 
+-                packets.append(warehouse_snapshot(store.state))
++                packets.append(warehouse_snapshot(store.state, store=store, world=world))
+             packets.extend(notices)
+             self.remember(packets)
+             self.water_topology_pending = False
+@@ -413,7 +416,7 @@
+                 self.remember(packets)
+                 from housing_villa_placement import warehouse_snapshot
+ 
+-                return [*packets, warehouse_snapshot(store.state)]
++                return [*packets, warehouse_snapshot(store.state, store=store)]
+         if scope[0] not in visitable(store):
+             self.loaded(None)
+             return []
+@@ -463,12 +466,18 @@
+                         sources[rid] = owner_store
+                     shared_surface = union_surface(store)
+                     world = auction.world_state(store)
+-                    notices = repair_scene_entity_ids(self.housing, sources, shared_surface=shared_surface)
++                    from housing_villa_shared_water import eligible, layout as shared_layout
++                    from housing_villa_placement import entities, floor_rid
++                    holders = eligible(world, store.actor)
++                    public_layouts = {rid: shared_layout(world, rid, holders[rid]) for rid in lands if owners[rid] == 0}
++                    reserved = {floor_rid(rid) for rid in lands}
++                    for layout in public_layouts.values():
++                        reserved.update(entities(layout))
++                        reserved.update(row[1] for row in layout.get('water', {}).get('borders', ()))
++                    notices = repair_scene_entity_ids(self.housing, sources, shared_surface=shared_surface, reserved=reserved)
+                     from housing_villa_water_state import refresh
+                     notices.extend(refresh(self.housing, world, owners, sources))
+                     layouts = {rid: source.state.villa_furniture for rid, source in sources.items()}
+-                    from housing_villa_shared_water import eligible, layout as shared_layout
+-                    holders = eligible(world, store.actor)
+                     layouts.update((rid, shared_layout(world, rid, holders[rid]))
+                                    for rid in lands if owners[rid] == 0)
+                     self.edits.clear()
+@@ -497,10 +506,9 @@
+                     packets.append(grass_wire.snapshot(rid, land_layout['grass']))
+                 if land_layout.get('ground'):
+                     packets.append(ground_wire.snapshot(rid, land_layout['ground']))
+-                if land_owner:
+-                    packets.extend(scene_snapshot(land_layout, height, land=rid,
+-                                                  union_surface=shared_surface))
+-            packets.append(warehouse_snapshot(store.state))
++                packets.extend(scene_snapshot(land_layout, height, land=rid,
++                                              union_surface=shared_surface))
++            packets.append(warehouse_snapshot(store.state, store=store, world=world))
+             permissions = []
+             for rid, slot, land_owner, height in scene_rows:
+                 attributes = lands[rid][0]
+--- before/housing_furniture.py
++++ after/housing_furniture.py
+@@ -112,7 +112,7 @@
+     def snapshot(self):
+         from housing_villa_placement import warehouse_snapshot
+ 
+-        return warehouse_snapshot(self.store.state)
++        return warehouse_snapshot(self.store.state, store=self.store)
+ 
+     def _owned_room_is_loaded(self):
+         context = self.store.state.travel['instance']
+@@ -402,4 +402,4 @@
+         if vitality_cost:
+             vitality = [build_sync(**proposed.identity['vitality']),build_change(-vitality_cost)]
+         return [*self.mall.snapshot_packets(), self.mall.money(), *vitality,
+-                warehouse_snapshot(proposed, updated=modified), create_result(0, lines)]
++                warehouse_snapshot(proposed, updated=modified, store=self.store), create_result(0, lines)]
+--- before/housing_villa_scheme_terrain.py
++++ after/housing_villa_scheme_terrain.py
+@@ -1,4 +1,4 @@
+-"""共建方案自动包含原形状内的公摊地形；无公摊家具或角色代管。"""
++"""共建方案包含形状内的公摊；新摆家具由应用者出材料，旧家具返原提供者。"""
+ from copy import deepcopy
+ 
+ import housing_villa_catalog as catalog
+@@ -18,7 +18,7 @@
+                   and set(required) <= slots)
+ 
+ 
+-def capture(store, lands):
++def capture(store, lands, *, surfaces=None):
+     from housing_villa_auction import world_state
+     from native_purchase_store import PurchaseError
+ 
+@@ -30,6 +30,10 @@
+             raise PurchaseError('方案关联公摊的共同权属已变化，请重新选择地块。')
+         layout = shared.layout(world, land, holders[land])
+         saved = {field: deepcopy(layout[field]) for field in ('grass', 'ground', 'voxels') if field in layout}
++        if layout.get('entities'):
++            saved.update((field, deepcopy(layout[field])) for field in shared.FURNITURE_FIELDS if field in layout)
++            if surfaces is not None and land in surfaces:
++                saved['surface_z'] = surfaces[land]
+         if 'water' in layout:
+             # 包边编号属于当前世界账本，方案只冻结水格和实测高度。
+             saved['water'] = {field: deepcopy(layout['water'][field]) for field in ('height', 'cells')}
+@@ -42,8 +46,20 @@
+         raise ValueError('共建方案公摊范围与原形状不符')
+     for key, saved in records.items():
+         land = int(key)
+-        if type(saved) is not dict or saved.keys()-{'water', 'grass', 'ground', 'voxels'}:
++        if type(saved) is not dict or saved.keys()-{'water', 'grass', 'ground', 'voxels', 'surface_z', *shared.FURNITURE_FIELDS}:
+             raise ValueError('共建方案公摊地形字段无效')
++        from housing_villa_placement import entities, validate as validate_layout
++        from housing_villa_schemes import valid_surface
++
++        layout = dict(land=land, version=0, entities=saved.get('entities', []), receipts={})
++        layout.update((field, saved[field]) for field in shared.FURNITURE_FIELDS[1:-1] if field in saved)
++        validate_layout(layout, catalog.furniture(), public=True)
++        contributors = saved.get('contributors', {})
++        if (type(contributors) is not dict or contributors.keys() != {str(rid) for rid in entities(layout)}
++                or any(type(actor) is not int or not 1 <= actor < 2**64 for actor in contributors.values())):
++            raise ValueError('共建方案公摊材料来源无效')
++        if 'surface_z' in saved and not valid_surface(saved['surface_z']):
++            raise ValueError('共建方案公摊实测地表高度无效')
+         if 'water' in saved:
+             value = saved['water']
+             if type(value) is not dict or value.keys() != {'height', 'cells'}:
+@@ -79,9 +95,13 @@
+ 
+ def prepare(housing, record, mapped, world, owners, sources, previous, changes, rotation, heights):
+     from housing_villa_placement import allocate_entity_guid, entities, floor_rid
++    from housing_villa_scheme_apply import transformed_layout
+     from native_purchase_store import PurchaseError
+ 
+-    drafts = {draft.villa_furniture['land']: (source, draft) for source, draft in changes}
++    store = housing.store
++    role_drafts = {source.actor: (source, draft) for source, draft in changes}
++    drafts = {draft.villa_furniture['land']: (source, draft) for source, draft in changes
++              if draft.villa_furniture != source.state.villa_furniture}
+     layouts = deepcopy(previous)
+     layouts.update((land, draft.villa_furniture) for land, (_, draft) in drafts.items())
+     changed_public = set()
+@@ -93,6 +113,22 @@
+         layout = layouts[target]
+         layout['version'] = current['version']+1
+         layout['receipts'] = {}
++        saved_furniture = dict(land=land, version=0, entities=saved.get('entities', []), receipts={})
++        saved_furniture.update((field, deepcopy(saved[field])) for field in shared.FURNITURE_FIELDS[1:-1] if field in saved)
++        height_delta = 0.
++        if land != target and saved_furniture['entities']:
++            if 'surface_z' not in saved or target not in heights:
++                raise PurchaseError('请先加载并保存公摊实测地表高度，再跨地块应用家具方案。')
++            height_delta = heights[target]-saved['surface_z']
++        actor_draft = role_drafts[store.actor][1]
++        changed = transformed_layout(store, actor_draft, saved_furniture, target, rotation,
++            layout['version'], height_delta,
++            allocator=lambda used: shared.allocate(layout, target, used | housing.villa.entities.keys()), public=True)
++        for field in shared.FURNITURE_FIELDS:
++            layout.pop(field, None)
++        if changed['entities'] or current.get('entities'):
++            layout.update((field, changed[field]) for field in shared.FURNITURE_FIELDS[:-1] if field in changed)
++            layout['contributors'] = {str(rid): store.actor for rid in entities(changed)}
+         for field, codec in (('grass', grass), ('ground', ground)):
+             if field in saved:
+                 layout[field] = codec.rotated(saved[field], rotation, codec.dimensions(land))
+@@ -127,15 +163,14 @@
+     for group in (previous, layouts):
+         for land, layout in group.items():
+             used.update(row[1] for row in layout.get('water', {}).get('borders', ()))
+-            if owners[land]:
+-                used.update(entities(layout));used.add(floor_rid(land))
++            used.update(entities(layout));used.add(floor_rid(land))
+     for source in sources.values():
+         used.update(source.inventory_guids(source.state))
+     for land, layout in layouts.items():
+         if not layout.get('water'):
+             continue
+         source = sources.get(land)
+-        draft = drafts[land][1] if land in drafts else deepcopy(source.state) if source is not None else None
++        draft = role_drafts[source.actor][1] if source is not None and source.actor in role_drafts else deepcopy(source.state) if source is not None else None
+         def allocate():
+             rid = (allocate_entity_guid(source, draft, land, used) if source is not None
+                    else shared.allocate(layout, land, used))
+@@ -151,34 +186,23 @@
+             if version == 2**31-1:
+                 raise PurchaseError('相邻土地水体版本达到上限。')
+             layout['version'] = version+1
+-        water.validate(desired, land, entities(layout) if source is not None else ())
++        water.validate(desired, land, entities(layout))
+         layout['water'] = desired
+         if source is None:
+             changed_public.add(land)
+         else:
+             draft.villa_furniture = layout
+             drafts[land] = source, draft
++            role_drafts[source.actor] = source, draft
+     proposed_world = deepcopy(world)
+     public_changes = []
+     for land in sorted(changed_public):
+         proposed_world.setdefault('shared_water', {})[str(land)] = layouts[land]
+         public_changes.append((land, previous[land], layouts[land]))
+-    return proposed_world, list(drafts.values()), layouts, public_changes
++    return proposed_world, list(role_drafts.values()), layouts, public_changes
+ 
+ 
+ def notifications(land, previous, desired):
+-    from housing_villa_protocol import building, version_sync
+-
+-    packets = []
+-    if 'water' in previous or 'water' in desired:
+-        value = desired.get('water')
+-        height = (value if value is not None else previous['water'])['height']
+-        slot = int(catalog.lands()[catalog.local_areas()[land][2]]['iSlotID'])
+-        packets.append(building(land, 0, desired['version'], slot, height, water=value))
+-    packets.extend(voxels.notifications(land, previous.get('voxels', ()), desired.get('voxels', ()),
+-                                       reset='water' in previous or 'water' in desired))
+-    for field, codec in (('grass', grass), ('ground', ground)):
+-        if field in previous or field in desired:
+-            packets.append(codec.snapshot(land, desired.get(field)))
+-    packets.append(version_sync(land, desired['version']))
+-    return packets
++    from housing_villa_scheme_apply import layout_notifications
++
++    return layout_notifications(dict(previous, land=land), dict(desired, land=land), owner=0, union_surface=True)
+--- before/housing_villa_scheme_apply.py
++++ after/housing_villa_scheme_apply.py
+@@ -23,6 +23,12 @@
+ 
+ 
+ def source_counts(layout):
++    if type(layout) is list:
++        stock, bag = Counter(), Counter()
++        for entry in layout:
++            counts, items = source_counts(entry)
++            stock.update(counts);bag.update(items)
++        return stock, bag
+     sources = layout.get('bag_sources', {})
+     warehouse = placement.warehouse_counts(layout)
+     bag = Counter(tuple(source) for source in sources.values())
+@@ -66,11 +72,11 @@
+                        villa_furniture=extension, furniture_fs=base_fs)
+ 
+ 
+-def transformed_layout(store, draft, saved, land, rotation, version, height_delta):
+-    attributes = catalog.lands()[catalog.local_lands()[saved['land']][2]]
++def transformed_layout(store, draft, saved, land, rotation, version, height_delta, *, allocator=None, public=False):
++    attributes = catalog.lands()[catalog.local_areas()[saved['land']][2]]
+     cx = int(attributes['iPosX'])+int(attributes['iLengthX'])/2
+     cy = int(attributes['iPosY'])+int(attributes['iLengthY'])/2
+-    target = catalog.lands()[catalog.local_lands()[land][2]]
++    target = catalog.lands()[catalog.local_areas()[land][2]]
+     tx = int(target['iPosX'])+int(target['iLengthX'])/2
+     ty = int(target['iPosY'])+int(target['iLengthY'])/2
+     rows = placement.entities(saved)
+@@ -78,9 +84,10 @@
+             | rows.keys() | {land, saved['land']})
+     used.update(row[1] for layout in (store.state.villa_furniture, saved)
+                 for row in layout.get('water', {}).get('borders', ()))
+-    identities = {saved['land']: land}
++    identities = {0: 0, saved['land']: land}
+     for rid in rows:
+-        identities[rid] = placement.allocate_entity_guid(store, draft, land, used)
++        identities[rid] = (placement.allocate_entity_guid(store, draft, land, used) if allocator is None
++                           else allocator(used))
+         used.add(identities[rid])
+     half = sqrt(.5)
+     # 原按钮按南/西/北/东排列；本地绕原地块中心旋转后平移到目标中心。
+@@ -143,7 +150,7 @@
+         from housing_villa_voxels import rotated as rotate_voxels
+ 
+         layout['voxels'] = rotate_voxels(saved['voxels'], rotation, saved['land'])
+-    placement.validate(layout, draft.furniture)
++    placement.validate(layout, draft.furniture, public=public)
+     return layout
+ 
+ 
+@@ -160,7 +167,7 @@
+             raise ValueError('别业水体方案同步缺少土地所有者')
+         water = desired.get('water')
+         height = (water if water is not None else previous['water'])['height']
+-        slot = int(catalog.lands()[catalog.local_lands()[desired['land']][2]]['iSlotID'])
++        slot = int(catalog.lands()[catalog.local_areas()[desired['land']][2]]['iSlotID'])
+         packets.insert(0, building(desired['land'], owner, desired['version'], slot, height, water=water))
+     from housing_villa_voxels import notifications as voxel_notifications
+     # 完整水体包会清空所有占用位，必须在其后重放；无水方案只发送真实差量。
+@@ -209,6 +216,7 @@
+ 
+ 
+ def restore_multi(housing, record, lands, rotation, packet, pid):
++    from housing_villa_auction import world_state
+     from housing_villa_scene import edit_observers, sent_updates, union_surface, visitable
+     from housing_villa_schemes import HISTORY, pattern_type
+     from native_purchase_store import FamilySavePending, PurchaseError, PurchaseStore, commit_family_saves
+@@ -217,6 +225,7 @@
+     from role_appearance_store import store_path
+ 
+     store = housing.store
++    world = world_state(store)
+     saved_lands = [layout['land'] for layout in record['layouts']]
+     owners = visitable(store)
+     if (len(lands) != len(saved_lands) or any(land not in owners for land in lands)
+@@ -274,26 +283,53 @@
+         world, owners, terrain_sources, terrain_previous, public_mapped = terrain_state
+         current_scope = [previous, [terrain_previous[land] for land in public_mapped]]
+         geometry.extend([record['public_terrain'], public_mapped,
+-                         [heights.get(target) if int(key) != target and 'water' in saved else None
++                         [heights.get(target) if int(key) != target and ('water' in saved or saved.get('entities')) else None
+                           for (key, saved), target in zip(record['public_terrain'].items(), public_mapped)]])
+     token = sha256(housing.nonce.encode()+packet+bytes.fromhex(layout_digest(geometry))).hexdigest()
+     reply = response(APPLY_REPLY, struct.pack('>iiQ', 0, 0, pid))
+     if store.state.villa_schemes.get('applications', {}).get(token) == [home, version, layout_digest(current_scope)]:
+         return [reply]
++    role_drafts = {}
++    if terrain_state is not None:
++        from collections import defaultdict
++        from housing_villa_shared_water import contributed
++
++        old_materials, new_materials = defaultdict(list), defaultdict(list)
++        for source, current, saved in zip(sources, previous, record['layouts']):
++            role_drafts[source.actor] = source, deepcopy(source.state)
++            old_materials[source.actor].append(current)
++            new_materials[source.actor].append(saved)
++        for (_, saved), target in zip(record['public_terrain'].items(), public_mapped):
++            current = terrain_previous[target]
++            for actor in set(current.get('contributors', {}).values()):
++                if actor not in role_drafts:
++                    source = store if actor == store.actor else PurchaseStore(
++                        store_path(store.path.parent, actor), actor, store.policies,
++                        wall_clock=store.wall_clock, mono_clock=store.mono_clock)
++                    if source.persisted_sha256 is None:
++                        raise PurchaseError('公摊家具材料提供者存档缺失')
++                    role_drafts[actor] = source, deepcopy(source.state)
++                old_materials[actor].append(contributed(current, actor))
++            new_materials[store.actor].append(saved)
++        for actor, (source, draft) in role_drafts.items():
++            settle_inventory(source, draft, old_materials[actor], new_materials[actor])
+     changes = []
+     for source, current, saved, target, height_delta in zip(
+             sources, previous, record['layouts'], mapped_lands, deltas):
+         current_version = current.get('version', 0)
+         if current_version == 2**31-1:
+             raise PurchaseError('别业土地操作版本达到上限。')
+-        draft = deepcopy(source.state)
+-        settle_inventory(source, draft, current, saved)
++        draft = role_drafts[source.actor][1] if terrain_state is not None else deepcopy(source.state)
++        if terrain_state is None:
++            settle_inventory(source, draft, current, saved)
+         try:
+             draft.villa_furniture = transformed_layout(
+                 source, draft, saved, target, rotation, current_version+1, height_delta)
+         except OverflowError as error:
+             raise PurchaseError('方案旋转后的家具坐标或朝向超出原协议范围。') from error
+         changes.append((source, draft))
++    if terrain_state is not None:
++        changes = list(role_drafts.values())
+     proposed_world = None
+     public_changes = []
+     before_by_land = dict(zip(mapped_lands, previous))
+@@ -310,7 +346,8 @@
+     queued_counts = Counter()
+     packets_by_land = [(draft.villa_furniture['land'], layout_notifications(
+         before_by_land[draft.villa_furniture['land']], draft.villa_furniture,
+-        union_surface=union_surface(housing.store), owner=source.actor)) for source, draft in changes]
++        union_surface=union_surface(housing.store), owner=source.actor)) for source, draft in changes
++        if draft.villa_furniture != source.state.villa_furniture]
+     packets_by_land.extend((target, public_terrain.notifications(target, before, after))
+                            for target, before, after in public_changes)
+     for target, updates in packets_by_land:
+@@ -328,6 +365,7 @@
+     applications[token] = [home, version+1, layout_digest(final_scope)]
+     while len(applications) > HISTORY:
+         del applications[next(iter(applications))]
++    actor_bag_changed = actor_draft.items != store.state.items
+     notice = []
+     try:
+         commit_family_saves(store.path.parent, changes, villa_state=proposed_world)
+@@ -341,7 +379,13 @@
+                 view.edits.clear()
+             else:
+                 view.edits.extend(updates)
+-    return sent_updates(housing, [reply, *pending, *response_updates, placement.warehouse_snapshot(store.state), *notice])
++    bag_packets = []
++    if actor_bag_changed:
++        housing.mall._restore()
++        bag_packets = housing.mall.snapshot_packets()
++    return sent_updates(housing, [reply, *pending, *response_updates, *bag_packets,
++                                 placement.warehouse_snapshot(store.state, store=store,
++                                                              world=proposed_world if proposed_world is not None else world), *notice])
+ 
+ 
+ def handle(housing, packet):
+@@ -452,4 +496,5 @@
+         if bag_changed:
+             housing.mall._restore()
+             bag_packets = housing.mall.snapshot_packets()
+-        return sent_updates(housing, [reply(), *pending, *notifications, *bag_packets, placement.warehouse_snapshot(store.state)])
++        return sent_updates(housing, [reply(), *pending, *notifications, *bag_packets,
++                                     placement.warehouse_snapshot(store.state, store=store)])
+--- before/housing_villa_schemes.py
++++ after/housing_villa_schemes.py
+@@ -16,6 +16,7 @@
+ MERGE_SAVE_VERSION = 264
+ CROSS_MERGE_SAVE_VERSION = 265
+ PUBLIC_TERRAIN_SAVE_VERSION = 271
++PUBLIC_FURNITURE_SAVE_VERSION = 277
+ RENAME, RENAME_REPLY = 0x728B, 0x728C
+ DETAIL, DETAIL_REPLY = 0x728D, 0x728E
+ SAVE, SAVE_REPLY = 0x728F, 0x7290
+@@ -168,6 +169,8 @@
+ 
+     layouts = record_layouts(record)
+     counts = Counter(row.template for layout in layouts for row in entities(layout).values())
++    counts.update(row.template for layout in record.get('public_terrain', {}).values()
++                  for row in entities(layout).values())
+     lands = [layout['land'] for layout in layouts]
+     # detail_array在本地引用所捕获的实际地块，几何单独保存在各布局中。
+     base = struct.pack('>iQiii', 0, actor, catalog.MAP, record.get('pattern_type', 0), len(lands))
+@@ -285,7 +288,7 @@
+                 if len(lands) > 1:
+                     from housing_villa_scheme_terrain import capture
+ 
+-                    record['public_terrain'] = capture(store, lands)
++                    record['public_terrain'] = capture(store, lands, surfaces=housing.villa.surfaces)
+                 if (housing.villa.ready is not None and housing.villa.ready[0] == context['id']
+                         and housing.villa.surface_z is not None):
+                     if len(lands) == 1:
+--- before/native_purchase_store.py
++++ after/native_purchase_store.py
+@@ -72,8 +72,9 @@
+                                   MULTI_SAVE_VERSION as VILLA_SCHEME_MULTI_SAVE_VERSION,
+                                   MERGE_SAVE_VERSION as VILLA_MERGE_SAVE_VERSION,
+                                   CROSS_MERGE_SAVE_VERSION as VILLA_CROSS_MERGE_SAVE_VERSION,
+-                                  PUBLIC_TERRAIN_SAVE_VERSION as VILLA_PUBLIC_TERRAIN_SAVE_VERSION)
+-SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCALE_SAVE_VERSION,VILLA_STATUS_SAVE_VERSION,VILLA_WATER_SAVE_VERSION,VILLA_GRASS_SAVE_VERSION,VILLA_GROUND_SAVE_VERSION,VILLA_VOXEL_SAVE_VERSION,VILLA_MATERIAL_SAVE_VERSION,VILLA_CRAFT_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,VILLA_PUBLIC_TERRAIN_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
++                                  PUBLIC_TERRAIN_SAVE_VERSION as VILLA_PUBLIC_TERRAIN_SAVE_VERSION,
++                                  PUBLIC_FURNITURE_SAVE_VERSION as VILLA_PUBLIC_FURNITURE_SAVE_VERSION)
++SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCALE_SAVE_VERSION,VILLA_STATUS_SAVE_VERSION,VILLA_WATER_SAVE_VERSION,VILLA_GRASS_SAVE_VERSION,VILLA_GROUND_SAVE_VERSION,VILLA_VOXEL_SAVE_VERSION,VILLA_MATERIAL_SAVE_VERSION,VILLA_CRAFT_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,VILLA_PUBLIC_TERRAIN_SAVE_VERSION,VILLA_PUBLIC_FURNITURE_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
+ MAX_BYTES=2*1024*1024;MAX_RECEIPTS=4096
+ MAX_LINES=450  # Native cart50: up to7 main grants + first-price split + first bonus.
+ RANKING_MONEY={'MONEY_BANGYIN':'bound_silver','MONEY_BANGYUAN':'bound_points'}
+--- before/housing_villa_dig.py
++++ after/housing_villa_dig.py
+@@ -67,5 +67,5 @@
+         except (PurchaseError, OSError) as error:
+             return [*reject(), build_system_chat(str(error), server_time=int(store.wall_clock()))]
+         pending, view.edits = view.edits, []
+-        warehouse_packets = [warehouse_snapshot(store.state)] if pending else []
++        warehouse_packets = [warehouse_snapshot(store.state, store=store, world=world)] if pending else []
+         return sent_updates(housing, [packets[0], *pending, *packets[1:], *warehouse_packets, *notice])
+--- before/housing_villa_paint.py
++++ after/housing_villa_paint.py
+@@ -116,5 +116,5 @@
+         for packets, observers in notifications:
+             for observer in observers:
+                 observer.edits.extend(packets)
+-        warehouse_packets = [warehouse_snapshot(store.state)] if pending else []
++        warehouse_packets = [warehouse_snapshot(store.state, store=store, world=proposed_world)] if pending else []
+         return sent_updates(housing, [result, *pending, *updates, *warehouse_packets, *notice])
+--- before/housing_template_books.py
++++ after/housing_template_books.py
+@@ -304,7 +304,7 @@
+     notice = build_system_chat(f'已应用本地重建别业模板：{TEMPLATE_RULES[template]["name"]}。',
+                                server_time=int(store.wall_clock()))
+     return sent_updates(housing, [reply(), *pending, *notifications, *bag_packets,
+-                                  placement.warehouse_snapshot(store.state), notice])
++                                  placement.warehouse_snapshot(store.state, store=store), notice])
+ 
+ 
+ def reconstructed_request(store, housing, mid, inner):
+--- before/native_gifts.py
++++ after/native_gifts.py
+@@ -156,7 +156,7 @@
+             extra.append(villa_snapshot(store.state))
+         if 'villa_furniture' in replay_rule:
+             from housing_villa_placement import warehouse_snapshot
+-            extra.extend((self.mall.money(),warehouse_snapshot(store.state)))
++            extra.extend((self.mall.money(),warehouse_snapshot(store.state,store=store)))
+         if 'hair_palette' in replay_rule:
+             from native_hair_palette import snapshot
+             extra.append(snapshot(store.state))
+@@ -514,7 +514,7 @@
+             extra.extend((villa_snapshot(store.state),build_system_chat(row['villa_notice'],server_time=int(store.wall_clock()))))
+         if 'villa_furniture' in row:
+             from housing_villa_placement import warehouse_snapshot
+-            extra.append(warehouse_snapshot(store.state,updated=modified))
++            extra.append(warehouse_snapshot(store.state,updated=modified,store=store))
+         if 'wallpaper' in row:
+             from housing_wallpaper import notification
+             extra.append(notification(store.state))
+--- before/static/test_mall_villa_template_application_20261126.py
++++ after/static/test_mall_villa_template_application_20261126.py
+@@ -1266,6 +1266,85 @@
+                 real_career_session_dispatch=True)
+             OBSERVED['base_voxels']['scheme_capture_and_atomic_restore'] = True
+ 
++            # 公摊家具走真实CareerSession请求；伙伴仍用同一HousingFurniture入口和独立场景。
++            from housing_furniture import HousingFurniture
++            partner_housing.villa = partner_villa
++            actor_stock = reloaded_store.state.furniture[3021]
++            partner_stock = partner.state.furniture[3021]
++            self.assertGreater(actor_stock, 0)
++            public_attributes = villa_catalog.lands()[villa_catalog.local_areas()[public_land][2]]
++            public_entity = replace(row, rid=0x7500000000000101, template=3021,
++                parent=placement.floor_rid(public_land), mask=0, fengshui=0,
++                position=(int(public_attributes['iPosX'])+800.,int(public_attributes['iPosY'])+200.,50117.75))
++            def public_furniture_frame(mid, payload, who=actor):
++                return struct.pack('>IIQQI',28+len(payload),mid,1,who,mid)+payload
++            def public_furniture_version():
++                return auction.world_state(reloaded_store)['shared_water'][str(public_land)]['version']
++            payload = (struct.pack('>ii',101,1)+pack_create_entity(public_entity)
++                +struct.pack('>BHBH',2,3021,0,1)+struct.pack('>iBBBQi',0,0,0,1,public_land,public_furniture_version()))
++            public_create_command = public_furniture_frame(0x71AD,payload)
++            public_created = reloaded.handle_request(0x71AD,public_create_command)
++            self.assertEqual(struct.unpack_from('>ii',public_created[0],12),(101,0))
++            public_rid = struct.unpack_from('>Q',public_created[0],32)[0]
++            self.assertEqual((reloaded_store.state.furniture[3021],partner.state.furniture[3021]),(actor_stock-1,partner_stock))
++            public_record = auction.world_state(reloaded_store)['shared_water'][str(public_land)]
++            self.assertEqual(public_record['contributors'],{str(public_rid):actor})
++            partner_villa.poll(partner_travel);self.assertIn(public_rid,partner_villa.entities)
++            self.assertEqual(reloaded.handle_request(0x71AD,public_create_command),[public_created[0]])
++            desc = b'public furniture validation\0'
++            client = struct.pack('>II',0,len(desc))+desc+struct.pack('>ii',now[0],0)
++            payload = struct.pack('>iii2Q',0,7,2,new_land,land)+client
++            frozen_public = reloaded.handle_request(schemes.SAVE,frame(schemes.SAVE,payload))
++            self.assertEqual(struct.unpack_from('>i',frozen_public[0],12)[0],0)
++            self.assertEqual(reloaded_store.state.villa_schemes['slots']['7']['public_terrain'][str(public_land)]['contributors'],
++                             {str(public_rid):actor})
++            moved_public = replace(placement.entities(public_record)[public_rid],
++                position=(public_entity.position[0]+40.,*public_entity.position[1:]))
++            from housing_placement_protocol import MOVE_ROW
++            payload = (struct.pack('>ii',102,1)+MOVE_ROW.pack(moved_public.rid,*moved_public.position,
++                *moved_public.rotation,placement.floor_rid(public_land),moved_public.mask,moved_public.scale,
++                moved_public.attach_index,moved_public.mirror,moved_public.color)+struct.pack('>iBQi',0,1,public_land,public_furniture_version()))
++            public_moved = HousingFurniture.handle_request(partner_housing,0x71AF,public_furniture_frame(0x71AF,payload,partner_actor))
++            self.assertEqual(struct.unpack_from('>ii',public_moved[0],12),(102,0))
++            villa.poll(target_travel);self.assertEqual(villa.entities[public_rid].position,moved_public.position)
++            def partner_recycle_public(rid, operation):
++                payload = struct.pack('>iiQiBQi',operation,1,rid,0,1,public_land,public_furniture_version())
++                packets = HousingFurniture.handle_request(partner_housing,0x71B1,public_furniture_frame(0x71B1,payload,partner_actor))
++                self.assertEqual(struct.unpack_from('>ii',packets[0],12),(operation,0))
++                return packets
++            public_recycled = partner_recycle_public(public_rid,103)
++            villa.poll(target_travel)
++            self.assertEqual((reloaded_store.state.furniture[3021],partner.state.furniture[3021]),(actor_stock,partner_stock))
++            payload = struct.pack('>iQi2QI',0,8,2,new_land,land,1)+bytes(1)+struct.pack('>i',0)
++            restore_public_command = frame(scheme_apply.APPLY,payload)
++            public_restored = reloaded.handle_request(scheme_apply.APPLY,restore_public_command)
++            self.assertEqual(struct.unpack_from('>iiQ',public_restored[0],12),(0,0,8))
++            public_record = auction.world_state(reloaded_store)['shared_water'][str(public_land)]
++            restored_entity, = placement.entities(public_record).values()
++            self.assertEqual(restored_entity.position,public_entity.position)
++            self.assertEqual(public_record['contributors'],{str(restored_entity.rid):actor})
++            self.assertEqual((reloaded_store.state.furniture[3021],partner.state.furniture[3021]),(actor_stock-1,partner_stock))
++            partner_villa.poll(partner_travel);self.assertEqual(partner_villa.poll(partner_travel),[])
++            durable = [s.path.read_bytes() for s in (reloaded_store,partner)]+[(reloaded_store.path.parent/auction.WORLD_FILE).read_bytes()]
++            self.assertEqual(reloaded.handle_request(scheme_apply.APPLY,restore_public_command),[public_restored[0]])
++            self.assertEqual([s.path.read_bytes() for s in (reloaded_store,partner)]+[(reloaded_store.path.parent/auction.WORLD_FILE).read_bytes()],durable)
++            villa.loaded(None);self.assertEqual(villa.poll(target_travel),[]);public_reload = villa.poll(target_travel)
++            self.assertIn(restored_entity.rid,villa.entities)
++            self.assertEqual([s.path.read_bytes() for s in (reloaded_store,partner)]+[(reloaded_store.path.parent/auction.WORLD_FILE).read_bytes()],durable)
++            public_final_recycle = partner_recycle_public(restored_entity.rid,104)
++            villa.poll(target_travel)
++            self.assertEqual((reloaded_store.state.furniture[3021],partner.state.furniture[3021]),(actor_stock,partner_stock))
++            for packet in public_created+public_moved+public_recycled+public_restored+public_final_recycle+public_reload:
++                mid = roles.op(packet)
++                if mid in (0x71AE,0x71B0,0x71B2,0x7211,0x7212,0x7213,0x7303,0x72C0):
++                    self.assertEqual(native_decode(mid,packet[12:]),(0,len(packet)-12))
++            shared_saved = deepcopy(auction.world_state(reloaded_store)['shared_water'][str(public_land)])
++            OBSERVED['public_furniture'] = dict(real_career_session_create_and_scheme_apply=True,
++                partner_housing_entry_move_and_recycle=True,contributor_materials=[actor_stock,actor_stock-1,actor_stock],
++                partner_stock_unchanged=True,source_saved=True,scheme_source_saved=True,
++                reload_without_writes=True,ack_replay_without_writes=True,native_packets_fully_decoded=True,
++                returned_to_original_contributor=True,game_started=False,gpu_verified=False)
++
+             visible_before = set(villa.entities)
+             unchanged = reloaded_store.path.read_bytes(), partner.path.read_bytes()
+             world = auction.world_state(reloaded_store)

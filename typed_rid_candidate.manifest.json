@@ -1,0 +1,173 @@
+{
+  "candidate_sha256": "6a8154e1871e46e36740e5fdc1e90be58e350d3c3d70813c7418313fd50562b8",
+  "candidate_bytes": 6575,
+  "source_sha256": "5a05244f5b4e02001b34713991180888ddeba658b2c56ba69ac82722c561a827",
+  "actor_id": 281475032260657,
+  "actor_hex": "0x10000034fa031",
+  "changes": [
+    {
+      "record": 3,
+      "opcode": "0x303",
+      "field": "303 ActorInfo.ullActor_id",
+      "inner_offset": 16,
+      "before": 55550001,
+      "after": 281475032260657,
+      "changed_byte_offsets": [
+        17
+      ]
+    },
+    {
+      "record": 4,
+      "opcode": "0x320",
+      "field": "320 body.ullActor_id",
+      "inner_offset": 32,
+      "before": 55550001,
+      "after": 281475032260657,
+      "changed_byte_offsets": [
+        33
+      ]
+    },
+    {
+      "record": 5,
+      "opcode": "0x32b",
+      "field": "32b body.ullActor_id",
+      "inner_offset": 16,
+      "before": 55550001,
+      "after": 281475032260657,
+      "changed_byte_offsets": [
+        17
+      ]
+    },
+    {
+      "record": 6,
+      "opcode": "0x3fd",
+      "field": "3fd Base.ullActor_id",
+      "inner_offset": 24,
+      "before": 55550001,
+      "after": 281475032260657,
+      "changed_byte_offsets": [
+        25
+      ]
+    },
+    {
+      "record": 9,
+      "opcode": "0xdad",
+      "field": "dad body.ullRid",
+      "inner_offset": 12,
+      "before": 55550001,
+      "after": 281475032260657,
+      "changed_byte_offsets": [
+        13
+      ]
+    },
+    {
+      "record": 10,
+      "opcode": "0x320",
+      "field": "320 EOF boundary body.ullActor_id",
+      "inner_offset": 32,
+      "before": 55550001,
+      "after": 281475032260657,
+      "changed_byte_offsets": [
+        33
+      ]
+    }
+  ],
+  "scene_decoded": {
+    "uid": 5555,
+    "actor": 281475032260657,
+    "name": "qs5555",
+    "career": 2,
+    "level": 1,
+    "model_bytes": 1304,
+    "model_count": 26,
+    "base_bytes": 1633,
+    "map_id": 10001,
+    "x": 269200,
+    "y": 362800,
+    "z": 0,
+    "layer": 0,
+    "direction": 0.0,
+    "power_points": [
+      280,
+      500,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "nonzero_fight": {
+      "0": 280,
+      "1": 500,
+      "2": 2,
+      "3": 2,
+      "5": 5,
+      "7": 9,
+      "8": 9,
+      "10": 5,
+      "49": 100,
+      "50": 100,
+      "55": 10000,
+      "56": 50,
+      "57": 500,
+      "58": 500,
+      "62": 50,
+      "63": 4,
+      "64": 1000,
+      "65": 1,
+      "67": 1000,
+      "72": 100,
+      "74": 326,
+      "75": 11,
+      "80": 999999,
+      "82": 1,
+      "83": 10,
+      "87": 2000,
+      "92": 500,
+      "124": 50000000,
+      "131": 7000,
+      "133": 2,
+      "139": 2,
+      "145": 2,
+      "162": 604800,
+      "163": 1
+    },
+    "weather": [
+      0,
+      0,
+      0
+    ],
+    "initial_name": "qs5555",
+    "extra": [
+      0,
+      1793206647
+    ]
+  },
+  "evidence": {
+    "visual_lookup": "265d780 masks RID with000f000000000000; type1 or8 ->265da19 world+130 player lookup",
+    "zero_type": "Type0 skips all manager lookup branches and returnsnull unless preexisting6edcf70 cache happens to match",
+    "dad": "1d17d20 typed actor-data lookup then type6 calls265d780; no visual entity means no speed setter",
+    "integer_schema": "303/320/32b/3fd/dad use complete64-bit actor ID without low32-bit truncation"
+  },
+  "assumptions": [
+    "High-bit classification is proved; complete production RID generation and server/shard allocation are not recovered",
+    "Low48-bit synthetic55550001 retained; this probe solely selects the native player lookup route",
+    "320 replay request bodies become synthetic schema templates, not untouched captures; native replay matches opcode",
+    "Message timing is unchanged to isolate RID correction; runtime must confirm lookups and actual movement"
+  ],
+  "checks": [
+    "six explicit schema fields only; all changed bytes whitelist checked",
+    "full303 and3fd schema validation",
+    "320/32b/dad identity consistency",
+    "original320 header preserved",
+    "SavedPacket roundtrip and EOF grouping"
+  ]
+}

@@ -1,0 +1,650 @@
+--- before/run_villa_client_verify_20261128.py
++++ static/mall/run_villa_client_verify_20261128.py
+@@ -66,14 +66,15 @@
+     print(json.dumps(dict(save_root=str(QA), actor=role['actor_id'], land=next(iter(catalog.local_lands()))), ensure_ascii=False), flush=True)
+ 
+ 
+-def native_probe(offline, *, auto_enter, exercise, seconds, supervisor_pid, template=3021, mask=0, edit_count=1):
++def native_probe(offline, *, auto_enter, exercise, seconds, supervisor_pid, template=3021, mask=0, edit_count=1,
++                 merge_fixture=None):
+     import os
+     import native_gameplay as gameplay
+     import housing_villa_catalog as catalog
+     from dataclasses import replace
+     from housing_placement_protocol import (
+         VILLA_ENTER, VILLA_CREATE, VILLA_MOVE, VILLA_RECYCLE,
+-        MOVE_ROW, EntityCreate, pack_create_entity,
++        MOVE_ROW, MERGE_ROW, EntityCreate, pack_create_entity,
+     )
+ 
+     original = gameplay.create_handlers
+@@ -86,6 +87,15 @@
+     finished = threading.Event()
+     synced_at = []
+     completed_at = []
++    merge_plan = (
++        (VILLA_CREATE, (0, 1, 2), 'after_cache_add_endpoint'),
++        (VILLA_MOVE, (2,), 'modify_endpoint_detach'),
++        (VILLA_RECYCLE, (0, 1, 2), 'delete_all'),
++        (VILLA_CREATE, (0, 1, 2), 'after_cache_add_endpoint'),
++        (VILLA_RECYCLE, (2,), 'delete_endpoint'),
++        (VILLA_RECYCLE, (0, 1), 'delete_all'),
++    )
++    return_stage = len(merge_plan) if merge_fixture is not None else 3
+ 
+     def factory(candidate, emit, **kwargs):
+         def observed(kind, **fields):
+@@ -107,6 +117,7 @@
+         item = None
+         items = []
+         baseline = None
++        slots = []
+ 
+         def frame(mid, body):
+             return struct.pack('>IIQQI', 28+len(body), mid, 1, session.role['actor_id'], mid)+body
+@@ -123,7 +134,7 @@
+                 frame = struct.pack('>IIQQI', 28+len(body), VILLA_ENTER, 1, actor, VILLA_ENTER)+body
+                 observed('villa_verify_auto_entry', actor=actor, land=land)
+                 packets = [*(packets or []), *handle(VILLA_ENTER, frame)]
+-            elif (exercise and entered and stage == 4 and mid == 0xd47 and session.scene_ready
++            elif (exercise and entered and stage == return_stage+1 and mid == 0xd47 and session.scene_ready
+                     and session.travel.location['map_id'] != catalog.MAP and not completed_at):
+                 assert session.active[2].store.state.travel['instance'] is None
+                 observed('villa_verify_return_loaded', map_id=session.travel.location['map_id'])
+@@ -131,9 +142,9 @@
+             return packets
+ 
+         def replies():
+-            nonlocal stage, next_action, item, items, baseline
++            nonlocal stage, next_action, item, items, baseline, slots
+             yield from poll()
+-            if not exercise or not synced_at or stage >= 4:
++            if not exercise or not synced_at or stage > return_stage:
+                 return
+             now = time.monotonic()
+             if now < max(synced_at[0]+3, next_action):
+@@ -142,7 +153,73 @@
+             layout = store.state.villa_furniture
+             version = layout['version'] if layout else 0
+             land = next(iter(catalog.local_lands()))
+-            if stage == 3:
++            if merge_fixture is not None and stage < return_stage:
++                mid, selected, name = merge_plan[stage]
++                cases = {row['name']: row for row in merge_fixture['cases']}
++                case = cases[name]
++                if mid == VILLA_CREATE:
++                    assert not layout or not layout['entities'], '融合消费QA地块应为空'
++                    if baseline is None:
++                        baseline = store.state.furniture[template]
++                    height = next(row['surface_z'] for row in observations if row['kind'] == 'villa_scene_synced')
++                    source_rows = cases['delete_all']['inputs']
++                    assert all(row['position'][2] == height for row in source_rows), '测高与保留原生输入不同'
++                    slots = [EntityCreate(0x7500000000000001+index, row['template'], land,
++                        tuple(row['position']), tuple(row['quaternion']), mask, 10, 0, 0, 0, bytes(4))
++                        for index, row in enumerate(source_rows)]
++                    items = list(slots)
++                    body = (struct.pack('>ii', 7+stage, 3)+b''.join(pack_create_entity(row) for row in slots)
++                            +struct.pack('>BHBH', 2, template, 0, 1)*3)
++                elif mid == VILLA_MOVE:
++                    index, = selected
++                    slots[index] = replace(slots[index], position=tuple(case['inputs'][0]['position']))
++                    items = list(slots)
++                    moved = slots[index]
++                    body = struct.pack('>ii', 7+stage, 1)+MOVE_ROW.pack(moved.rid, *moved.position,
++                        *moved.rotation, moved.parent, moved.mask, moved.scale, moved.attach_index, moved.mirror, moved.color)
++                else:
++                    body = struct.pack('>ii', 7+stage, len(selected))+b''.join(
++                        struct.pack('>Q', slots[index].rid) for index in selected)
++                    removed = {slots[index].rid for index in selected}
++                    items = [row for row in items if row.rid not in removed]
++                identities = dict(zip(merge_fixture['sources'], (row.rid for row in slots)))
++                merged = tuple((identities[row['rid']], row['merged'], *row['relative_quaternion'])
++                    for row in case['actions'] if row['kind'] != 2)
++                body += struct.pack('>i', len(merged))+b''.join(MERGE_ROW.pack(*row) for row in merged)
++                if mid == VILLA_CREATE:
++                    body += bytes(2)
++                body += struct.pack('>BQi', 1, land, version)
++                packets = handle(mid, frame(mid, body))
++                reply = next(p for p in packets if int.from_bytes(p[4:8], 'big') == mid+1)
++                operation, error = struct.unpack_from('>ii', reply, 12)
++                assert error == 0, reply.hex()
++                if mid == VILLA_CREATE:
++                    count, = struct.unpack_from('>i', reply, 20)
++                    assert count == 3
++                    mappings = dict(struct.unpack_from('>QQ', reply, 24+16*index) for index in range(count))
++                    slots = [replace(row, rid=mappings[row.rid]) for row in slots]
++                    items = list(slots)
++                    merged = tuple((mappings.get(row[0], row[0]), *row[1:]) for row in merged)
++                from housing_villa_placement import entities
++
++                placed = entities(store.state.villa_furniture)
++                expected_count = baseline-len(items)
++                assert store.state.furniture[template] == expected_count
++                assert set(placed) == {row.rid for row in items}
++                assert all(placed[row.rid].position == row.position for row in items)
++                saved = {row[0]: row for row in store.state.villa_furniture.get('merged', ())}
++                assert all(tuple(saved[row[0]]) == row for row in merged)
++                observed('villa_verify_merged_edit', injected=True, mid=mid, operation=operation, step=stage,
++                    native_case=name, version=store.state.villa_furniture['version'], remaining=expected_count,
++                    expected=[dict(entity=str(row.rid), position=row.position,
++                        merged=saved.get(row.rid, [row.rid, 0])[1],
++                        relative_quaternion=saved[row.rid][2:] if row.rid in saved else None) for row in items],
++                    merged=merged, source_entities=[str(row.rid) for row in slots])
++                stage += 1
++                next_action = now+4
++                yield from packets
++                return
++            if stage == return_stage:
+                 packets = handle(0x4e2f, frame(0x4e2f, bytes(4)))
+                 reply = next(p for p in packets if int.from_bytes(p[4:8], 'big') == 0x4e30)
+                 assert reply[12:] == bytes(4), reply.hex()
+@@ -224,6 +301,7 @@
+         grounded = any(row['kind'] == 'travel_ground_saved'
+                        and row['location']['map_id'] == catalog.MAP for row in observations)
+         report = dict(auto_entry=auto_enter, exercise=exercise, template=template, mask=mask, edit_count=edit_count,
++                      retained_merge_consumption=merge_fixture is not None,
+                       native_scene_synced=bool(synced_at),
+                       native_player_grounded=grounded,
+                       native_return_loaded=bool(completed_at), observations=observations)
+--- before/run_villa_ground_probe_20261202.py
++++ static/mall/run_villa_ground_probe_20261202.py
+@@ -10,7 +10,7 @@
+ import run_villa_client_verify_20261128 as verify
+ 
+ 
+-def main(supervisor_pid, merge_batch_probe=False):
++def main(supervisor_pid, merge_batch_probe=False, merged_consumption_probe=False, position_correction_probe=False):
+     import native_gameplay as gameplay
+     import native_autoselect_selection as selection
+     import npc_terrain
+@@ -26,6 +26,18 @@
+     math_samples = Path(__file__).with_name('villa_native_math_samples_20261202.js').read_text(encoding='utf-8')
+     cache_observer = Path(__file__).with_name('villa_cache_lifecycle_observer_20261202.js').read_text(encoding='utf-8')
+     batch_probe = Path(__file__).with_name('villa_native_edit_matrix_20261202.js').read_text(encoding='utf-8')
++    consumption_observer = (Path(__file__).with_name('villa_merged_consumption_observer_20261202.js')
++                            .read_text(encoding='utf-8') if merged_consumption_probe else '')
++    controller_observer = (Path(__file__).with_name('villa_ground_controller_observer_20261202.js')
++                           .read_text(encoding='utf-8') if merged_consumption_probe else '')
++    merge_fixture = None
++    if merged_consumption_probe:
++        from hashlib import sha256
++
++        data = Path(__file__).with_name('villa_native_edit_matrix_contract_20261202.json').read_bytes()
++        if sha256(data).hexdigest() != '36584e64c84baca551cc4649974948e1840207581be03a984ee9dde48761635e':
++            raise ValueError('保留原DX12融合矩阵身份变化')
++        merge_fixture = json.loads(data)['result']
+     binding = json.loads(Path(__file__).with_name('villa_math_binding_contract_20261202.json').read_bytes())
+     calls = [(int(row['current_call_site'], 16), int(row['current_slot'], 16),
+               row['inferred_export_names'][0]) for row in binding['import_correspondence']]
+@@ -77,12 +89,29 @@
+                           if row['va'] <= site and site+16 <= row['va']+row['size'])
+             source.seek(region['off']+site-region['va'])
+             cache_guards.append(dict(site=site, bytes=source.read(16).hex()))
++        consumption_guards = []
++        for site in (0x36D5290, 0x36D4630, 0x36D497D, 0x36D4BBD):
++            region = next(row for row in regions
++                          if row['va'] <= site and site+16 <= row['va']+row['size'])
++            source.seek(region['off']+site-region['va'])
++            consumption_guards.append(dict(site=site, bytes=source.read(16).hex()))
++        controller_guards = []
++        for site in (0x1A34500, 0x1D156D3, 0x36EB0C0, 0x1A29DB0, 0x36EC0E0, 0x36EC176, 0x36EC3BB):
++            region = next(row for row in regions
++                          if row['va'] <= site and site+16 <= row['va']+row['size'])
++            source.seek(region['off']+site-region['va'])
++            controller_guards.append(dict(site=site, bytes=source.read(16).hex()))
+     math_observer = ('globalThis.VILLA_MATH_CALLS='+json.dumps(config)+';\n'
+                      'globalThis.VILLA_MERGE_ENTRIES='+json.dumps(batches)+';\n'+math_observer)
+     batch_probe = ('globalThis.VILLA_MERGE_PROBE_GUARDS='+json.dumps(probe_guards)+';\n'+batch_probe
+                    if merge_batch_probe else '')
+     cache_observer = ('globalThis.VILLA_CACHE_LIFECYCLE_GUARDS='+json.dumps(cache_guards)+';\n'
+                       +cache_observer)
++    if merged_consumption_probe:
++        consumption_observer = ('globalThis.VILLA_MERGED_CONSUMPTION_GUARDS='
++                                +json.dumps(consumption_guards)+';\n'+consumption_observer)
++        controller_observer = ('globalThis.VILLA_GROUND_CONTROLLER_GUARDS='
++                               +json.dumps(controller_guards)+';\n'+controller_observer)
+     verify.prepare(template=801)
+     install = r'''
+ (() => {
+@@ -103,7 +132,8 @@
+ })();
+ '''
+     npc_terrain.build_hook = lambda: (original_hook()+'\n'+trace+'\n'+install+'\n'+math_observer
+-                                    +'\n'+math_samples+'\n'+batch_probe+'\n'+cache_observer)
++                                    +'\n'+math_samples+'\n'+batch_probe+'\n'+cache_observer
++                                    +'\n'+consumption_observer+'\n'+controller_observer)
+     original_factory = gameplay.create_handlers
+     observations = []
+ 
+@@ -122,15 +152,18 @@
+             nonlocal sent
+             yield from original_poll()
+             travel = session.travel
+-            if (not sent and travel is not None and travel.location['map_id'] == MAP
+-                    and travel.ground_pending and travel.correction_at is not None):
++            if (position_correction_probe and not sent and travel is not None and travel.location['map_id'] == MAP
++                    and travel.ground is not None and
++                    (merged_consumption_probe or travel.ground_pending and travel.correction_at is not None)):
+                 ground = travel.ground
+                 packet = build_physical_correction(travel.actor, ground['x'], ground['y'],
+                                                    int(ground['physical_z']), travel.location['layer'])
+                 sent = True
+-                row = dict(kind='villa_ground_probe_sent', scene=travel.scene, ground=ground)
++                row = dict(kind='villa_ground_probe_sent', scene=travel.scene, ground=ground,
++                           already_grounded=not travel.ground_pending)
+                 observations.append(row)
+-                emit('villa_ground_probe_sent', scene=travel.scene, ground=ground)
++                emit('villa_ground_probe_sent', scene=travel.scene, ground=ground,
++                     already_grounded=not travel.ground_pending)
+                 yield packet
+ 
+         session.iter_replies = replies
+@@ -140,7 +173,8 @@
+     try:
+         report = verify.native_probe(offline_prototype, auto_enter=True, exercise=True,
+                                      seconds=180, supervisor_pid=supervisor_pid, template=801, mask=3,
+-                                     edit_count=3 if merge_batch_probe else 1)
++                                     edit_count=3 if merge_batch_probe or merged_consumption_probe else 1,
++                                     merge_fixture=merge_fixture)
+         if not all(report[key] for key in ('native_scene_synced', 'native_player_grounded',
+                                            'native_return_loaded')):
+             raise SystemExit('隔离别业场景、落地或返回验收未通过')
+@@ -154,6 +188,9 @@
+ if __name__ == '__main__':
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument('--supervisor-pid', type=int, required=True)
+-    parser.add_argument('--merge-batch-probe', action='store_true', help='额外执行临时原生融合动作，仅用于隔离调查')
++    modes = parser.add_mutually_exclusive_group()
++    modes.add_argument('--merge-batch-probe', action='store_true', help='额外执行临时原生融合动作，仅用于隔离调查')
++    modes.add_argument('--merged-consumption-probe', action='store_true', help='保留原生结果经响应同步并读取客户端实体')
++    parser.add_argument('--position-correction-probe', action='store_true', help='额外测试原0xF候选；已证类型218门控拒绝，不用于正式修复')
+     args = parser.parse_args()
+-    main(args.supervisor_pid, args.merge_batch_probe)
++    main(args.supervisor_pid, args.merge_batch_probe, args.merged_consumption_probe, args.position_correction_probe)
+--- before/villa_native_observer_20261128.js
++++ static/mall/villa_native_observer_20261128.js
+@@ -36,6 +36,8 @@
+             emit({event: 'handler_returned', mid, count: this.count});
+             if (typeof globalThis.observeVillaCacheLifecycle === 'function')
+               globalThis.observeVillaCacheLifecycle('handler_' + mid.toString(16) + '_returned');
++            if (typeof globalThis.observeVillaMergedEntities === 'function')
++              globalThis.observeVillaMergedEntities(mid, Array.from(known));
+             if (mid === 0x7211 && typeof globalThis.runVillaNativeMathSamples === 'function')
+               globalThis.runVillaNativeMathSamples();
+             if (mid === 0x7211 && typeof globalThis.runVillaNativeMergeBatch === 'function')
+--- /dev/null
++++ static/mall/villa_merged_consumption_observer_20261202.js
+@@ -0,0 +1,38 @@
++// 隔离验收只读原实体BasicInfo；不初始化缓存或写入场景。
++(() => {
++  'use strict';
++  const module = Process.getModuleByName('WuXia_Client_dx12.exe');
++  const at = va => module.base.add(va - 0x400000);
++  const started = Date.now();
++  let lookup = null, sequence = 0;
++  const hex = (p, n) => Array.from(new Uint8Array(p.readByteArray(n)),
++    b => b.toString(16).padStart(2, '0')).join('');
++  globalThis.observeVillaMergedEntities = (mid, known) => {
++    if (lookup === null || !known.length) return;
++    const info = Memory.alloc(0x70);
++    const rows = known.map(entity => {
++      const found = lookup(at(0x7166460).add(0x18).readPointer(), uint64(entity), info) !== 0;
++      if (!found) return {entity, found};
++      return {entity, found, template: info.add(8).readS32(),
++        parent: info.add(0x20).readU64().toString(),
++        position: [0x2c, 0x30, 0x34].map(offset => info.add(offset).readFloat()),
++        merged: info.add(0x4c).readS32(),
++        relative_quaternion: [0x50, 0x54, 0x58, 0x5c].map(offset => info.add(offset).readFloat())};
++    });
++    send({kind: 'villa_merged_consumption', mid, sequence: sequence++,
++      thread: Process.getCurrentThreadId(), rows});
++  };
++  const timer = setInterval(() => {
++    if (!VILLA_MERGED_CONSUMPTION_GUARDS.every(row =>
++        hex(at(row.site), row.bytes.length / 2) === row.bytes)) {
++      if (Date.now() - started > 120000) {
++        clearInterval(timer);
++        send({kind: 'villa_merged_consumption_unavailable', reason: 'code guard timeout'});
++      }
++      return;
++    }
++    clearInterval(timer);
++    lookup = new NativeFunction(at(0x36d5290), 'uchar', ['pointer', 'uint64', 'pointer']);
++    send({kind: 'villa_merged_consumption_ready', guards: VILLA_MERGED_CONSUMPTION_GUARDS});
++  }, 500);
++})();
+--- /dev/null
++++ static/mall/villa_ground_controller_observer_20261202.js
+@@ -0,0 +1,82 @@
++// 只读角色控制器身份与0xF真实虚调用目标，不调用坐标设置函数。
++(() => {
++  'use strict';
++  const module = Process.getModuleByName('WuXia_Client_dx12.exe');
++  const at = va => module.base.add(va - 0x400000);
++  const va = p => p.sub(module.base).add(0x400000).toString();
++  const hex = p => Array.from(new Uint8Array(p.readByteArray(16)),
++    b => b.toString(16).padStart(2, '0')).join('');
++  const started = Date.now();
++  let installed = false, last = '', emitted = 0;
++  function controller(p) {
++    if (p.isNull()) return {address: '0x0'};
++    const vt = p.readPointer(), target = vt.add(0x298).readPointer();
++    return {address: p.toString(), vtable: va(vt), sync_target: va(target), sync_bytes: hex(target)};
++  }
++  function actor(p) {
++    let view = p.add(0x580).readPointer();
++    if (view.isNull()) view = p.add(0x578).readPointer();
++    const physics = view.isNull() ? ptr(0) : view.add(0x100).readPointer();
++    return {address: p.toString(), actor: p.add(0x508).readU64().toString(),
++      mount_kind: p.add(0x544).readS32(), unavailable: p.add(0xe91).readU8(),
++      secondary_140: p.add(0xbec).readS32(),
++      controller: controller(p.add(0xda0).readPointer()),
++      physical: physics.isNull() ? null : [0x9c, 0xa0, 0xa4].map(offset => physics.add(offset).readFloat())};
++  }
++  function emit(event, data) {
++    if (emitted++ < 30) send({kind: 'villa_ground_controller', event, ...data});
++  }
++  const timer = setInterval(() => {
++    if (Date.now() - started > 120000) { clearInterval(timer); return; }
++    if (!installed) {
++      if (!VILLA_GROUND_CONTROLLER_GUARDS.every(row => hex(at(row.site)) === row.bytes)) return;
++      Interceptor.attach(at(0x1a34500), {
++        onEnter() { this.selected = this.returnAddress.equals(at(0x1d156ca)); },
++        onLeave(result) {
++          if (this.selected) emit('receiver_controller_returned', {controller: controller(result)});
++        },
++      });
++      Interceptor.attach(at(0x1d156d3), {
++        onEnter() { emit('receiver_virtual_dispatch', {controller: controller(this.context.rcx),
++          payload_actor: this.context.rdx.readU64().toString()}); },
++      });
++      Interceptor.attach(at(0x36eb0c0), {
++        onEnter(args) {
++          this.player = args[0].add(0x7d0).readPointer();
++          emit('dynamic_sync_entered', {player: actor(this.player),
++            status: args[1].add(0x12).readU8(), reason: args[1].add(0x13).readU8()});
++        },
++        onLeave() { emit('dynamic_sync_returned', {player: actor(this.player)}); },
++      });
++      Interceptor.attach(at(0x1a29db0), {
++        onEnter() { this.selected = this.returnAddress.equals(at(0x36eb163)); },
++        onLeave(result) {
++          if (this.selected) emit('dynamic_actor_state_gate', {blocked: (result.toUInt32() & 255) !== 0});
++        },
++      });
++      Interceptor.attach(at(0x36ec0e0), {
++        onEnter() {
++          const cached = at(0x67efa30).readPointer();
++          emit('dynamic_main_entered', {cached: cached.toString(),
++            cached_kind: cached.isNull() ? null : cached.add(0x110).readU8()});
++        },
++      });
++      Interceptor.attach(at(0x36ec176), {
++        onEnter() { emit('dynamic_cached_kind_gate', {cached_kind: (this.context.rax.toUInt32()-0x25)&255,
++          blocked: (this.context.rax.toUInt32() & 255) !== 0}); },
++      });
++      Interceptor.attach(at(0x36ec3bb), {
++        onEnter() { emit('dynamic_reason13_xyz', {xyz: [this.context.rsi.toUInt32(),
++          this.context.rbp.toUInt32(), this.context.r14.toUInt32()]}); },
++      });
++      installed = true;
++      emit('ready', {guards: VILLA_GROUND_CONTROLLER_GUARDS});
++    }
++    const world = at(0x6ee5058).readPointer();
++    if (world.isNull()) return;
++    const player = world.add(0x130).readPointer();
++    if (player.isNull()) return;
++    const value = actor(player), key = JSON.stringify(value);
++    if (key !== last) { last = key; emit('player_state', {player: value}); }
++  }, 500);
++})();
+--- /dev/null
++++ static/mall/run_villa_merged_consumption_admin_20261202.ps1
+@@ -0,0 +1,5 @@
++$ErrorActionPreference = 'Stop'
++$verifyRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
++Set-Location -LiteralPath $verifyRoot
++& 'E:/Python315/python.exe' -B 'static/mall/run_villa_ground_probe_20261202.py' --supervisor-pid $PID --merged-consumption-probe *> 'villa_client_verify_20261128/merged_consumption_launch.log'
++exit $LASTEXITCODE
+--- /dev/null
++++ static/mall/inspect_villa_merged_consumption_20261202.py
+@@ -0,0 +1,105 @@
++"""逐包核对隔离DX12客户端读取的融合实体字段。"""
++import argparse
++from hashlib import sha256
++import json
++from pathlib import Path
++import struct
++import sys
++
++HERE = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(HERE))
++from static.mall.test_housing_villa_merged import merged_rows
++from static.mall.test_housing_placement_protocol import native_decode
++
++
++def source(path):
++    return dict(path=str(path), sha256=sha256(path.read_bytes()).hexdigest())
++
++
++def main(token, runtime_directory='backups/villa_live_merged_consumption_20261202/runtime'):
++    root = HERE/'offline_sessions'/token
++    paths = [root.with_suffix(suffix) for suffix in
++             ('.json', '.hook.jsonl', '.server.jsonl', '.villa_verification.json')]
++    state, verification = [json.loads(paths[index].read_bytes()) for index in (0, 3)]
++    hook, server = [[json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
++                    for path in paths[1:3]]
++    payloads = [row['payload'] for row in hook if row.get('type') == 'send']
++    errors = [row for row in hook if row.get('type') == 'error']
++    unavailable = [row for row in payloads if row.get('kind') == 'villa_merged_consumption_unavailable']
++    if state['state'] != 'complete' or state['cleanup_errors'] or errors or unavailable:
++        raise ValueError('客户端会话、清理或融合观察不完整')
++    edits = [row for row in server if row['kind'] == 'villa_verify_merged_edit']
++    reads = [row for row in payloads if row.get('kind') == 'villa_merged_consumption']
++    if len(edits) != 6 or len(reads) != 6 or not verification['retained_merge_consumption']:
++        raise ValueError('六步融合响应消费未完成')
++    if [row['remaining'] for row in edits] != [0, 0, 3, 0, 1, 3]:
++        raise ValueError('客户端验收隔离库存变化不符')
++    packets = [row for row in server if row['kind'] == 'scheduled_response'
++               and row.get('mid') in (0x7211, 0x7212, 0x7213)][-6:]
++    pairs = []
++    for index, (edit, read, sent) in enumerate(zip(edits, reads, packets)):
++        if (edit['step'] != index or read['sequence'] != index
++                or read['mid'] != sent['mid'] or sent['time'] < edit['time']):
++            raise ValueError(('动作、实际发包、客户端处理顺序不符', index))
++        packet = bytes.fromhex(sent['hex'])
++        if len(packet) != sent['length'] or native_decode(sent['mid'], packet[12:]) != (0, len(packet)-12):
++            raise ValueError(('实际出站包不完整或原解码失败', index))
++        if tuple(merged_rows(packet)) != tuple(map(tuple, edit['merged'])):
++            raise ValueError(('实际出站融合字段不同', index))
++        expected = {row['entity']: row for row in edit['expected']}
++        found = {row['entity']: row for row in read['rows'] if row['found']}
++        if set(found) != set(expected):
++            raise ValueError(('客户端实体新增或删除不符', index, found, expected))
++        for rid, row in found.items():
++            target = expected[rid]
++            if row['template'] != 801 or row['position'] != target['position'] or row['merged'] != target['merged']:
++                raise ValueError(('客户端基础实体/位置/融合模板不同', index, rid))
++            if target['relative_quaternion'] is not None and struct.pack('<4f', *row['relative_quaternion']) != struct.pack('<4f', *target['relative_quaternion']):
++                raise ValueError(('客户端相对四元数float32不同', index, rid))
++        pairs.append(dict(step=index, server=edit, sent=sent, client=read,
++                          packet_sha256=sha256(packet).hexdigest()))
++    stop_time = root.with_suffix('.stop').stat().st_mtime
++    transport = [row for row in server if row['kind'] == 'connection_error']
++    unexpected = [row for row in transport if not (row['winerror'] == 10054 and row['time'] >= stop_time)]
++    if unexpected or not verification['native_scene_synced'] or not verification['native_return_loaded']:
++        raise ValueError('停止前传输错误或进出场未完成')
++    matrix = Path(__file__).with_name('villa_native_edit_matrix_contract_20261202.json')
++    if sha256(matrix.read_bytes()).hexdigest() != '36584e64c84baca551cc4649974948e1840207581be03a984ee9dde48761635e':
++        raise ValueError('原DX12矩阵身份不同')
++    frozen = HERE/runtime_directory
++    manifest = json.loads((frozen/'manifest.json').read_bytes())
++    for row in manifest:
++        if sha256(Path(row['snapshot']).read_bytes()).hexdigest() != row['sha256']:
++            raise ValueError(('冻结验收源码身份不同', row['snapshot']))
++    cache = [row for row in payloads if row.get('kind') == 'villa_cache_lifecycle']
++    manual = [row for row in payloads if row.get('kind') == 'villa_native_edit_matrix' or
++              row.get('kind') == 'villa_native_merge_batch' and row.get('event') != 'ready']
++    if manual or any(row.get('cache_size', 0) != 0 or row.get('initialized', 0) != 0 for row in cache):
++        raise ValueError('本次响应消费不应执行临时融合批次或初始化缓存')
++    report = dict(schema='villa-live-merged-consumption-v1', as_of='2026-12-02',
++        producer=source(Path(__file__)), session=token, sources=[source(path) for path in paths]+[source(matrix)],
++        runtime_sources=manifest, client_sha256=state['game_sha256'], pairs=pairs,
++        passed=dict(merged_response_consumption=True, float32_quaternions=True,
++            deleted_entities_absent=True, inventory_restored=True, native_return_loaded=True,
++            native_player_grounded=verification['native_player_grounded']),
++        transport=dict(stop_requested_at=stop_time, errors=transport, unexpected=unexpected),
++        ground_events=[row for row in server if row['kind'].startswith('travel_ground_')],
++        cache_observations=cache, cleanup_errors=state['cleanup_errors'],
++        limitations=['本次网络请求由隔离QA注入，融合输出来自已保留的原生矩阵；没有执行正常UI摆放。',
++            '读回证明客户端BasicInfo已应用模板及四元数，不等同于GPU模型或屏幕画面验收。',
++            '落地结果单独记录；融合消费通过不掩盖未落地的整体验收失败。'],
++        overall_goal_complete=False)
++    output = root.with_suffix('.merged_consumption.json')
++    output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
++    saved = json.loads(output.read_bytes())
++    if len(saved['pairs']) != 6:
++        raise ValueError('融合消费报告读回缺失')
++    print(json.dumps(dict(report=str(output), pairs=len(saved['pairs']), passed=saved['passed']), ensure_ascii=False))
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--session', required=True)
++    parser.add_argument('--runtime-directory', default='backups/villa_live_merged_consumption_20261202/runtime')
++    args = parser.parse_args()
++    main(args.session, args.runtime_directory)
+--- /dev/null
++++ static/mall/inspect_villa_ground_controller_20261203.py
+@@ -0,0 +1,131 @@
++"""保留原动态控制器坐标同步分支及隔离运行的实际门控。"""
++import argparse
++from hashlib import sha256
++import json
++from pathlib import Path
++import struct
++import sys
++
++HERE = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(HERE))
++from static import current_listen_static as native
++from static.mall import emulate_empty_actor as decoder
++
++
++def source(path):
++    return dict(path=str(path), sha256=sha256(path.read_bytes()).hexdigest())
++
++
++def main(token):
++    windows = []
++    for start, end in ((0x1A34500, 0x1A34547), (0x1D156BC, 0x1D156DA),
++                       (0x36EB0C0, 0x36EB1C5), (0x36EC0E0, 0x36EC440)):
++        data = native.rd(start, end-start)
++        instructions = [dict(address=hex(row.address), bytes=row.bytes.hex(),
++            asm=(row.mnemonic+' '+row.op_str).strip()) for row in native.MD.disasm(data, start)]
++        if sum(len(bytes.fromhex(row['bytes'])) for row in instructions) != len(data):
++            raise ValueError(('原控制器窗口未完整解码', hex(start)))
++        windows.append(dict(range=[hex(start), hex(end)], bytes=data.hex(),
++            historical_sha256=sha256(data).hexdigest(), instructions=instructions,
++            current_pe_sha256=sha256(native.PE.get_data(start-native.IB, end-start)).hexdigest()))
++    asm = {row['address']: row['asm'] for window in windows for row in window['instructions']}
++    checks = {
++        '0x1a3453a': 'mov rax, qword ptr [rbx + 0xd80]',
++        '0x1d156d3': 'call qword ptr [r8 + 0x298]',
++        '0x36eb167': 'cmp byte ptr [r14 + 0x12], 3',
++        '0x36eb175': 'test byte ptr [rcx + 0xbc4], 1',
++        '0x36eb1a7': 'call 0x36ec0e0',
++        '0x36ec16d': 'movzx eax, byte ptr [rax + 0x110]',
++        '0x36ec174': 'add al, 0x25',
++        '0x36ec176': 'jne 0x36ec3b1',
++        '0x36ec1d7': 'mov ecx, dword ptr [r8 + rax*4 + 0x32ec440]',
++        '0x36ec435': 'call qword ptr [rax + 0xd8]',
++    }
++    for address, expected in checks.items():
++        if asm[address] != expected:
++            raise ValueError(('原动态控制器指令变化', address, expected, asm[address]))
++    vtable = 0x5793EB8
++    target = struct.unpack('<Q', native.rd(vtable+0x298, 8))[0]
++    col = struct.unpack('<Q', native.rd(vtable-8, 8))[0]
++    locator = struct.unpack('<6I', native.rd(col, 24))
++    name = native.rd(native.IB+locator[3]+16, 140).split(b'\0')[0].decode('ascii')
++    table = native.rd(0x36EC440, 13*4)
++    reasons = {str(reason): hex(native.IB+offset) for reason, offset in
++               zip(range(2, 15), struct.unpack('<13I', table))}
++    if target != 0x36EB0C0 or name != '.?AVQSDynMoveController@@' or reasons['13'] != '0x36ec3bb':
++        raise ValueError('控制器RTTI、BC同步槽或reason13分支不同')
++    root = HERE/'offline_sessions'/token
++    state_path, hook_path = [root.with_suffix(suffix) for suffix in ('.json', '.hook.jsonl')]
++    state = json.loads(state_path.read_bytes())
++    hook = [json.loads(line) for line in hook_path.read_text(encoding='utf-8').splitlines()]
++    observed = [row['payload'] for row in hook if row.get('type') == 'send' and
++                (row['payload'].get('kind') in ('villa_ground_controller', 'position_correction_receive',
++                    'position_correction_receive_done', 'position_correction_gate')
++                 or row['payload'].get('event') == 'dynamic_cached_kind_gate')]
++    if state['state'] != 'complete' or state['cleanup_errors'] or any(row.get('type') == 'error' for row in hook):
++        raise ValueError('控制器隔离会话未完成或存在脚本错误')
++    entries = [row for row in observed if row.get('event') == 'dynamic_sync_entered']
++    if len(entries) != 1 or (entries[0]['status'], entries[0]['reason']) != (3, 13):
++        raise ValueError('未取得唯一原动态控制器status3/reason13运行记录')
++    kind_gates = [row for row in observed if row.get('event') == 'dynamic_cached_kind_gate']
++    reason13 = [row for row in observed if row.get('event') == 'dynamic_reason13_xyz']
++    class GateReached(Exception):
++        pass
++
++    original = decoder.instruction
++
++    def bounded(address):
++        if address in (0x36EC17C, 0x36EC3B1):
++            raise GateReached(address)
++        return original(address)
++
++    gate_cases = []
++    decoder.instruction = bounded
++    try:
++        for kind in range(256):
++            cpu = decoder.CPU(b'')
++            cpu.put('rax', decoder.OUTPUT)
++            cpu.write(decoder.OUTPUT+0x110, kind, 1)
++            try:
++                cpu.run(0x36EC16D)
++            except GateReached as reached:
++                target_address, = reached.args
++                if (target_address == 0x36EC17C) != (kind == 219):
++                    raise ValueError(('原类型门控解释不同', kind, hex(target_address)))
++                gate_cases.append(dict(kind=kind, target=hex(target_address), instructions=cpu.steps-1))
++    finally:
++        decoder.instruction = original
++    actual_main = [row for row in observed if row.get('event') == 'dynamic_main_entered']
++    actual_return = [row for row in observed if row.get('event') == 'dynamic_sync_returned']
++    if (len(gate_cases) != 256 or kind_gates != [dict(kind=218, event='dynamic_cached_kind_gate', blocked=True)]
++            or len(actual_main) != 1 or actual_main[0]['cached_kind'] != 218 or reason13
++            or len(actual_return) != 1 or actual_return[0]['player']['physical'] != entries[0]['player']['physical']):
++        raise ValueError('类型门控穷举或本次218被拒绝的运行记录不完整')
++    report = dict(schema='villa-ground-dynamic-controller-v1', as_of='2026-12-03',
++        producer=source(Path(__file__)), session=token, sources=[source(state_path), source(hook_path)],
++        identity=dict(exe=source(native.EXE_PATH), historical_dump=source(native.DUMP_PATH),
++                      historical_map=source(native.MAP_PATH)),
++        vtable=dict(address=hex(vtable), class_name=name, slot='0x298', target=hex(target)),
++        windows=windows, instruction_checks=checks, reason_table=dict(bytes=table.hex(), targets=reasons),
++        actual_observations=observed, actual_kind_gates=kind_gates, actual_reason13_calls=reason13,
++        offline_kind_gate_cases=gate_cases, offline_gate_scope='只解释原MOVZX/ADD/JNE窗口，非完整控制器执行',
++        probe_schema_correction=dict(event='dynamic_cached_kind_gate', original_kind_tag=218,
++            numeric_field_renamed_to='cached_kind', corrected_source=source(
++                Path(__file__).with_name('villa_ground_controller_observer_20261202.js'))),
++        cleanup_errors=state['cleanup_errors'],
++        limits=['历史指令与当前受保护PE的字节身份单列；运行守卫只覆盖相应显式站点。',
++                '基础控制器0x2f4f560不是本次进入别业后的实际同步目标。',
++                '本次运行对0xF候选的结果不证明先前未落地会话的完整原因。'],
++        overall_goal_complete=False)
++    output = Path(__file__).with_name('villa_ground_controller_contract_20261203.json')
++    output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
++    saved = json.loads(output.read_bytes())
++    if len(saved['instruction_checks']) != 10:
++        raise ValueError('控制器报告读回缺失')
++    print(json.dumps(dict(report=str(output), checks=10, gates=kind_gates, reason13=reason13), ensure_ascii=False))
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--session', required=True)
++    main(parser.parse_args().session)

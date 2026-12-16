@@ -1,0 +1,583 @@
+{
+  "issued_at": "2026-11-05T21:15:34.612579+08:00",
+  "state": "running",
+  "previous_session": "09ad6aeaa5104effa96e7147c9500796",
+  "previous_state": "complete",
+  "window_owner": "identity_skill_acceptance",
+  "stage": "skill_response_user_accepted_fumo_entry_pending",
+  "identity_live_operations": false,
+  "automatic_skill_input": false,
+  "manual_validation_requested": true,
+  "start_stop_owner": "identity",
+  "startup_complete": true,
+  "process_identity_verified": true,
+  "next_launch_native_autoselect": false,
+  "restart_authorized": false,
+  "disk_release_state": "Wudu basic pacing tuned, original touchdown, authenticated role return",
+  "source_merge_complete": false,
+  "historical_release_manifest": {
+    "path": "static/learning/skills_release_freeze.json",
+    "sha256": "18c43324c7db76e0741989eb1d5c9202ffd49ca328a1c3722add3c82e17e1512",
+    "applies_to": "previous f885 release evidence"
+  },
+  "previous_candidate": {
+    "path": "static/learning/joint_repair_candidate_20261102.json",
+    "sha256": "583ccaf2433854e5a41bca9d009539048250d7a794272f92fbbfbd3563963d1e",
+    "status": "awaiting replacement after additional cold source fixes"
+  },
+  "next_restart": "latest pacing deployed",
+  "progress_policy": "preserve latest live progress including newly acquired Shenbing; never restore freeze-time role snapshots",
+  "previous_current_archive": "static/identity/CURRENT_before_a54e_reconcile_20261102_232126_432367.json",
+  "restart_authorization": {
+    "source_thread": "01a19767-1553-7453-a745-949a01dee8f5",
+    "human_reply": "现在统一重启并验收",
+    "scope": "one joint ordinary restart after stable closure; latest user progress preserved"
+  },
+  "next_candidate_freeze": "static/learning/dungeon_boss_walk_20261105.json",
+  "next_candidate_freeze_sha256": "d96b4a45c79074c81649889323e6a857973764918fb280c85fddaf8c6cfc75f3",
+  "next_candidate_source_count": 508,
+  "next_candidate_compiled_python": 351,
+  "source_state": "Boss ground chase and speed synchronization validated across 65 maps and 235 templates; client walk pending",
+  "backup": "identity_before_first_load_20261103_165431_a8a6c725",
+  "source_freeze": "static/learning/skills_release_freeze.json",
+  "source_freeze_sha256": "df828f199cd0fa5c99349b5f8e97ee96df0facca5eb40580ce56c78dd9c5b9af",
+  "source_count": 602,
+  "compiled_python": 377,
+  "native_autoselect": null,
+  "gm_service": {
+    "version": 3,
+    "pid": 113864,
+    "loopback_port": 19490
+  },
+  "latest_progress_backup": "deployment_backups/identity_before_first_load_20261105_211302_ee6e0a5f",
+  "human_restart_constraint": "需这个任务结束后，统一进行重启验证",
+  "restart_condition": "人类授权仅在本全职业/全诀要任务完成后统一重启验证；中途禁止启动",
+  "cold_progress_at": "2026-11-03T03:46:02",
+  "latest_cold_progress": "actual target phase/incoming, caster observer, speed cast/phase/tick/incoming production joined; new original XML+binary table supplies actual Yihua templates/Xueyi sister11113001; dedicated cast joined, phase/tracking and summons still in progress; unified restart only after whole task",
+  "restart_after_entire_task_only": true,
+  "description_text_correction_authorized": {
+    "xueyi_huanxue_copied_three_forms": true,
+    "wanxiang_eighteen_placeholders": true,
+    "rule": "same-career verified original configurations plus matching corrected descriptions",
+    "source": "direct human answer call_9497418fc113474791730f34ba8d835c"
+  },
+  "current_cold_work": {
+    "task_complete": false,
+    "checkpoint": "SKILL_DESCRIPTION_REPAIR_CURRENT.txt section8",
+    "entire_task_then_one_unified_restart": true,
+    "code_store_version": 22,
+    "real_role_store_version": 21,
+    "real_role_save_written": false,
+    "latest_main_related_tests": {
+      "count": 65,
+      "seconds": 35.172,
+      "status": "passed before subsequent Wudu parasite hooks;not final regression"
+    },
+    "release_closure_inventory": {
+      "career_paths": 151,
+      "shenbing_paths": 32,
+      "final_freeze": false
+    },
+    "pending": [
+      "Wudu parasite actual layers and detonation",
+      "Shaolin array actual periodic damage",
+      "Taibai real return source owner",
+      "Changsheng original 2301/2302/2303 shadow entity",
+      "22-wire-owner final policy closure",
+      "stable all-career census and final source freeze",
+      "one unified client acceptance"
+    ]
+  },
+  "pending_release": {
+    "path": "static/learning/skills_release_freeze.json",
+    "sha256": "06e3f782026818bcb6ff770d7218956235714507d7188c19634f75f1c14e17c2",
+    "sources": 454,
+    "compiled": 323,
+    "normal_profile_gate": true,
+    "physical_publication_gate": true,
+    "native_client_verified": false,
+    "code_store_version": 22
+  },
+  "pending_validation_summary": "static/skill_semantics/description_final_validation_summary.json",
+  "restart_blocked_by": "Approved LOCAL flaw producer/consumer source integration and regression still in progress",
+  "restart_authorization_condition": "User requested one unified restart after whole source task is complete;no repeated permission required once remaining gameplay-rule choice is resolved",
+  "native_autoselect_actor": null,
+  "latest_source_and_save_backup": "D:\\天涯明月刀\\analysis\\codex_takeover\\deployment_backups\\identity_before_first_load_20261103_131741_e9a7840e",
+  "identity_flag_modified": false,
+  "current_role_sha256": {
+    "role_inventory_281475032260658.mall.json": "512860501dee7594d00431d63aba631c186e651d21d319a16daf4fa8883558f5",
+    "role_inventory_281475032260659.mall.json": "9dc8e2d24d77aa8dfadc387b6396093509a92a011f1e20daffcadf49961d499a",
+    "role_inventory_281475032260660.mall.json": "b5f3e840660dfd0dfd1c59e9ea2992ff1cb3f828479fa7a214e6a5c339d7d0be"
+  },
+  "user_flaw_rule": {
+    "approved": true,
+    "producer_roots": [
+      19101001,
+      19120001
+    ],
+    "layers_per_actual_cast_hit": 1,
+    "maximum": 3,
+    "refresh_seconds": 15,
+    "consume_root": 19108001,
+    "consume_form": 19113100,
+    "consume_layers": 1,
+    "original_producer_recovered": false
+  },
+  "native_acceptance_complete": false,
+  "approved_local_flaw_rule_complete": true,
+  "final_validation_summary": "static/skill_semantics/description_final_validation_summary.json",
+  "source_freeze_before_start_verified": true,
+  "updated_at": "2026-11-05T12:55:53.767780+08:00",
+  "administrator_launch_error": "Windows RunAs 0xc0000142;normal and escalated execution contexts both lack administrator token",
+  "manual_validation_launcher": "start_all_career_description_validation.cmd",
+  "gui_helper_error": "node_repl kernel assets path missing (os error 3)",
+  "current_start_attempts_created_game": true,
+  "launch_binding": "static/learning/all_career_description_launch_binding_20261103.json",
+  "last_failed_session": "38a1ccbd503340e8adc07cda44311d61",
+  "last_game_exit": "0xc0000005",
+  "last_failure": "Incorrectly used JSON release manifest as binary replay;corrected in launcher only",
+  "next_candidate_replay": "player_speed_candidate.dat",
+  "next_candidate_replay_sha256": "c41b71edd6dfdea24ebfb3931e9070f8c48e01c0e7b810a1d216f6efb8a52b8b",
+  "actual_replay_sha256": "c41b71edd6dfdea24ebfb3931e9070f8c48e01c0e7b810a1d216f6efb8a52b8b",
+  "source_changes_after_start": [],
+  "administrator_launch_error_resolved": "require_escalated + native RunAs hidden supervisor succeeded after replay binding correction",
+  "manual_role_selection_verified": null,
+  "previous_exit_code": "0xc0000005",
+  "previous_exit_cause": "unconfirmed late exit",
+  "session": "487fa696c8fd47ea8146b0bf6b3cd09f",
+  "game_pid": 14324,
+  "game_created": 134383280827895674,
+  "owner_pid": 43432,
+  "owner_created": 134383280703038151,
+  "local_server_port": 64753,
+  "session_state_evidence": "offline_sessions/5c44cec3b4204060ad21e05210328954.json",
+  "candidate_replay_sha256": "c41b71edd6dfdea24ebfb3931e9070f8c48e01c0e7b810a1d216f6efb8a52b8b",
+  "loaded_release_source_freeze_sha256": "e09af1653ad94e3f21917bbbb1bb1bf3a58a75f897d7d5e2240ae16126d7760d",
+  "loaded_release_verification": "510 source hashes and original replay verified; manual role list served",
+  "role_selection_observation": {
+    "mode": "manual",
+    "autoselect_actor": null
+  },
+  "restart_authorization_consumed_by_session": "b1c3a11ca443470598a2683e1e92b676",
+  "native_shield_open_cancel_verified": true,
+  "native_bianfu_evidence": "static/skill_semantics/bianfu_native_acceptance_20261104.json",
+  "native_followup_visual_verified": false,
+  "qinggong_restart": {
+    "session": "6d53ffd4841f4ccbb8ff6acc961c49c3",
+    "previous": "323d87e3f90c4e5fb54657e080f3ae8a",
+    "source": "static/learning/qinggong_unified_candidate_v3_20261104.json",
+    "sha256": "46a74e54957f4c74969a9f5e597c576031c5518e9df064b7bcad1a21520dcc56",
+    "movement_and_settings_tests_passed": 98,
+    "wire_regression_tests_passed": 68,
+    "manual_acceptance": false,
+    "previous_native_pursuit_verified": true
+  },
+  "game": {
+    "exe": "D:\\天涯明月刀\\XVersion\\WuXia_Client_dx12.exe",
+    "created": 134383580056872725,
+    "pid": 14324
+  },
+  "owner": {
+    "exe": "E:\\Python315\\python.exe",
+    "created": 134383579926330217,
+    "pid": 43432
+  },
+  "supervisor": {
+    "exe": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    "created": 134383579899997571,
+    "pid": 37700
+  },
+  "native_wudu_basic_timing": {
+    "requests": 45,
+    "accepted": 41,
+    "completed_phases": 40,
+    "median_request_ack_ms": 55.3,
+    "median_request_phase_ms": 185.3
+  },
+  "dungeon_boss_battle": {
+    "map_count": 65,
+    "encounter_count": 235,
+    "numbered_sequence_encounters": 125,
+    "voice_encounters": 142,
+    "voice_maps": 51,
+    "fallback_attack_encounters": 30,
+    "regression_tests": 100,
+    "wire_tests": 68,
+    "manual_acceptance": true,
+    "resamples_stale_owner_position": true,
+    "native_combat_verified": true,
+    "native_original_audio_handle_verified": true,
+    "listener_confirmation_pending": false,
+    "native_windup_avoidance_verified": true,
+    "peacock_private_cast_fix": "V4 native session committed ground cast, spawn, visual and delayed follow-up sent",
+    "xu_jiying_high_level_hit_test": "passed, earlier encounter cleared in latest user progress"
+  },
+  "wudu_baohun_roll": {
+    "window_ms": 1500,
+    "followup_skill": 17101201,
+    "relevant_tests": 116,
+    "wire_tests": 68,
+    "manual_acceptance": true,
+    "live_map": 10001,
+    "live_followup_damage": 678,
+    "live_roll_displacement_issued": true
+  },
+  "native_peacock_damage_number": {
+    "actor": "281475032260659",
+    "target": "682324692006833",
+    "amount": 1967,
+    "critical": false,
+    "verified_at": "2026-11-05T11:09:03.977760+08:00"
+  },
+  "native_peacock_cooldown": {
+    "shortcut_id": 122501901,
+    "rank_root": 20266011,
+    "total_ms": 300000,
+    "verified_at": "2026-11-05T11:22:15.823098+08:00"
+  },
+  "native_boss_walk_acceptance": {
+    "session": "1ae89e6215b646daa5ada8ebb88a3e05",
+    "user_confirmed": true
+  },
+  "wudu_cast_latency": {
+    "release": "static/learning/wudu_cast_latency_20261105.json",
+    "tests_passed": 127,
+    "source_bound_wire_tests_passed": 68,
+    "dungeon_maps": 65,
+    "encounters": 235,
+    "local_fixture_ms": {
+      "basic_first_phase": [
+        84.4,
+        59.5
+      ],
+      "kuangfeng_first_phase": [
+        906.2,
+        101.7
+      ]
+    },
+    "ordered_socket_delivery_verified": true,
+    "manual_acceptance_pending": true,
+    "previous_manual_acceptance": "rejected: delay worse",
+    "previous_phase_aborts": {
+      "stale_motion_owner": 19,
+      "unchanged_store_speed": 1
+    }
+  },
+  "wudu_scene_cast": {
+    "release": "static/learning/wudu_scene_cast_20261105.json",
+    "native_regressions": [
+      "public_to_private_motion_owner",
+      "pursuit_speed_and_empty_basic_cast"
+    ],
+    "wire_tests_passed": 68,
+    "dungeon_maps": 65,
+    "encounters": 235,
+    "pursuit_large_save_fixture_ms": {
+      "request_to_ack": [
+        224.3,
+        60.8
+      ],
+      "first_phase": [
+        281.7,
+        114.1
+      ]
+    },
+    "manual_acceptance_pending": true,
+    "native_world_cast_frames_verified": true,
+    "previous_manual_acceptance": "instance entry rejected after Wudu world tracking"
+  },
+  "wudu_dungeon_entry": {
+    "release": "static/learning/wudu_dungeon_entry_20261105.json",
+    "regression": "retain live public Wudu tracking before same real transfer; compare prior failure and current first attack",
+    "wire_tests_passed": 68,
+    "targeted_tests_passed": 47,
+    "manual_acceptance_pending": false,
+    "native_entry_verified": true,
+    "native_map": 10298,
+    "native_instance": 2388936543972070213,
+    "user_accepted": true,
+    "native_player_hits": 6,
+    "native_spells": [
+      17100001,
+      17121901
+    ],
+    "observed_remaining_phase_exceptions": [
+      {
+        "root": 17100001,
+        "flow": 67,
+        "error": "Basic motion source drifted"
+      }
+    ]
+  },
+  "peacock_flight": {
+    "release": "static/learning/peacock_flight_20261105.json",
+    "wire_tests_passed": 68,
+    "movement_tests_passed": 84,
+    "flight_careers_replayed": 14,
+    "peacock_targeted_tests_passed": 25,
+    "peacock_advanced_replays": 6,
+    "peacock_native_decoder_passed": true,
+    "manual_acceptance_pending": true,
+    "source": "static/shenbing/peacock_ground_original_evidence_20261105.json",
+    "peacock_user_accepted": true,
+    "previous_flight_user_accepted": false
+  },
+  "wudu_native_flight": {
+    "release": "static/learning/wudu_native_flight_20261105.json",
+    "wire_tests_passed": 68,
+    "targeted_tests_passed": 143,
+    "wudu_active_routes": 36,
+    "wudu_forms": 3,
+    "native_flight_careers_replayed": 14,
+    "route_evidence": "static/learning/wudu_forms_route_audit_20261105.json",
+    "flight_evidence": "static/learning/native_flight_route_audit_20261105.json",
+    "moving_origin_regression": true,
+    "profile_catalog_cache_isolation_passed": true,
+    "synthetic_large_history_hash_median_ms": {
+      "before": 10.555,
+      "after": 0.485
+    },
+    "manual_acceptance_pending": false,
+    "direct_damage_routes_verified": 30,
+    "ordinary_role_list_received": true,
+    "post_start_source_hashes_verified": true,
+    "native_acceptance": {
+      "session": "ff0ec9712d9c4a13a96326cddc66c52f",
+      "recorded_at": "2026-11-05T14:58:20.721490+08:00",
+      "user_reply": "能正常释放了",
+      "user_confirmed_release": true,
+      "wudu_roots_observed": [
+        17100001,
+        17101001,
+        17102001,
+        17103001,
+        17106001,
+        17112001
+      ],
+      "four_flight_stages_issued": true,
+      "flight": [
+        {
+          "root": 1106530,
+          "flow": 18,
+          "time": 1793861578.9893174,
+          "policy": "offline-career-flight-original-soar-offset-v1"
+        },
+        {
+          "root": 1106530,
+          "flow": 26,
+          "time": 1793861598.9027243,
+          "policy": "offline-career-flight-original-soar-offset-v1"
+        },
+        {
+          "root": 1106640,
+          "flow": 27,
+          "time": 1793861600.2430522,
+          "policy": "original-career-flight-native-export-path55-v1"
+        },
+        {
+          "root": 1109301,
+          "flow": 28,
+          "time": 1793861602.8815553,
+          "policy": "original-career-flight-native-export-path55-v1"
+        },
+        {
+          "root": 1106530,
+          "flow": 33,
+          "time": 1793861821.4224105,
+          "policy": "offline-career-flight-original-soar-offset-v1"
+        },
+        {
+          "root": 1106640,
+          "flow": 34,
+          "time": 1793861822.8067293,
+          "policy": "original-career-flight-native-export-path55-v1"
+        },
+        {
+          "root": 1109301,
+          "flow": 35,
+          "time": 1793861825.3871186,
+          "policy": "original-career-flight-native-export-path55-v1"
+        },
+        {
+          "root": 1109306,
+          "flow": 36,
+          "time": 1793861829.572352,
+          "policy": "original-career-flight-native-export-path55-v1"
+        },
+        {
+          "root": 1106530,
+          "flow": 37,
+          "time": 1793861838.240633,
+          "policy": "offline-career-flight-original-soar-offset-v1"
+        }
+      ],
+      "motion_phase_aborts": 0
+    }
+  },
+  "state_checked_at": "2026-11-05T20:48:09.743383+08:00",
+  "active_game_window": true,
+  "equipment_resource_capture": {
+    "session": "1575b50dc9d74bc58c643d8c85062be8",
+    "role_list_ready": true,
+    "roles_selected": 0,
+    "readers_ready": "static/equipment_growth/READERS_READY_20261105.json",
+    "read_only": true,
+    "start_stop_owner": "identity",
+    "captures": [
+      {
+        "schema": "owned-fixed-equipment-growth-tables-v1",
+        "session": "1575b50dc9d74bc58c643d8c85062be8",
+        "read_only": true,
+        "capture_complete": true,
+        "bytes_read": 275800,
+        "rpm_calls": 1764,
+        "rpm_elapsed_seconds": 0.01745120000123279,
+        "process_writes": false,
+        "native_calls": false,
+        "path": "static/equipment_growth/1575b50dc9d74bc58c643d8c85062be8_growth_resources.json",
+        "sha256": "2593ed87692e2972bd6d5524b1239df19a92d1b708d809e436a0dabd54403bc0"
+      },
+      {
+        "schema": "owned-fixed18-dongjian-template-resources-v1",
+        "session": "1575b50dc9d74bc58c643d8c85062be8",
+        "read_only": true,
+        "capture_complete": true,
+        "bytes_read": 72580,
+        "rpm_calls": 534,
+        "rpm_elapsed_seconds": 0.004950400001689559,
+        "process_writes": false,
+        "native_calls": false,
+        "path": "static/equipment_growth/1575b50dc9d74bc58c643d8c85062be8_craft_fragment_resources.json",
+        "sha256": "6007ab6ef9bca1e5d2d8fddd5ab083aeb466a108b4af3bf43a09a2a660b3189a"
+      },
+      {
+        "schema": "owned-fixed-equipment-growth-tables-v1",
+        "session": "1575b50dc9d74bc58c643d8c85062be8",
+        "read_only": true,
+        "capture_complete": true,
+        "bytes_read": 612152,
+        "rpm_calls": 18180,
+        "rpm_elapsed_seconds": 0.12400970000089728,
+        "process_writes": false,
+        "native_calls": false,
+        "path": "static/equipment_growth/1575b50dc9d74bc58c643d8c85062be8_fumo_resources.json",
+        "sha256": "53d6c61798269adabacc7ef4ea04d3c0fde59388bb7dacbd264925e626d6eb55"
+      }
+    ],
+    "capture_complete": true,
+    "session_closed": true,
+    "cleanup_errors": []
+  },
+  "langwen_quality_capture": {
+    "schema": "owned-fixed250-langwen-quality-prefix20-v1",
+    "session": "94e0149a735b49c6ac5ddb68514f2311",
+    "capture_complete": true,
+    "bytes_read": 27128,
+    "rpm_calls": 4388,
+    "rpm_elapsed_seconds": 0.027203699999517994,
+    "native_calls": false,
+    "process_writes": false,
+    "read_only": true,
+    "path": "static/equipment_growth/94e0149a735b49c6ac5ddb68514f2311_langwen_quality_resources.json",
+    "sha256": "946861f752f978bfd15e9c7bac23fd4292d8367657286965fd1d0546cc0fe17a"
+  },
+  "equipment_ui_acceptance": {
+    "session": "6795703c5188460a861180a28d6ffab4",
+    "role_list_ready": true,
+    "automatic_role_selection": false,
+    "status": "awaiting_equipment_thread_ui_validation",
+    "ui_owner": "01a18f60-46d8-78e0-8b99-690bbcfcedbb",
+    "start_stop_owner": "identity",
+    "langwen_quality_binding": "static/equipment_growth/langwen_quality_binding.json",
+    "post_start_sources_verified": true
+  },
+  "air_rush_landing_optimization": {
+    "source_thread": "01a18f60-46d8-78e0-8b99-690bbcfcedbb",
+    "status": "user_accepted",
+    "previous_session": "6795703c5188460a861180a28d6ffab4",
+    "shared_files_owner": "equipment_thread",
+    "manual_acceptance_pending": false,
+    "session": "91c875ee2f59484ab56cfa7b8dca5379",
+    "role_list_ready": true,
+    "post_start_sources_verified": true,
+    "automatic_skill_input": false,
+    "report": "static/movement/AIR_RUSH_LANDING_20261105.json",
+    "user_reply": "飘雪穿云落地已顺畅"
+  },
+  "career_flight_first_stage_landing": {
+    "status": "user_accepted",
+    "previous_session": "d2285804a0984bd48850a417ff65959d",
+    "source_thread": "01a18f60-46d8-78e0-8b99-690bbcfcedbb",
+    "shared_files_owner": "equipment_thread",
+    "manual_acceptance_pending": false,
+    "session": "09ad6aeaa5104effa96e7147c9500796",
+    "role_list_ready": true,
+    "post_start_sources_verified": true,
+    "report": "static/movement/REPEAT_FLIGHT_LANDING_20261105.json",
+    "first_descent_user_accepted": true,
+    "recast_acceptance_pending": false,
+    "user_reply": "连续起飞、落地都正常",
+    "native_landings": [
+      {
+        "flow": 2,
+        "reason": "native_ground_confirmed",
+        "seconds": 3.2618
+      },
+      {
+        "flow": 5,
+        "reason": "native_ground_confirmed",
+        "seconds": 3.243
+      },
+      {
+        "flow": 7,
+        "reason": "native_ground_confirmed",
+        "seconds": 3.2501
+      },
+      {
+        "flow": 16,
+        "reason": "native_ground_confirmed",
+        "seconds": 3.2668
+      },
+      {
+        "flow": 21,
+        "reason": "native_ground_confirmed",
+        "seconds": 3.2576
+      }
+    ],
+    "acceptance_source_thread": "01a18f60-46d8-78e0-8b99-690bbcfcedbb",
+    "accepted_at": "2026-11-05T20:42:21.641135+08:00"
+  },
+  "skill_response_optimization": {
+    "status": "user_accepted",
+    "previous_session": "09ad6aeaa5104effa96e7147c9500796",
+    "source_thread": "01a18f60-46d8-78e0-8b99-690bbcfcedbb",
+    "snapshot_role_files": [
+      {
+        "path": "deployment_backups/identity_before_first_load_20261105_204735_7e8557a1/role_inventory_281475032260658.mall.json",
+        "bytes": 821,
+        "sha256": "512860501dee7594d00431d63aba631c186e651d21d319a16daf4fa8883558f5"
+      },
+      {
+        "path": "deployment_backups/identity_before_first_load_20261105_204735_7e8557a1/role_inventory_281475032260659.mall.json",
+        "bytes": 285008,
+        "sha256": "aca704238309a0eeeef7948732b5c74883a570adcc77bdaa46337729f9ba85f7"
+      },
+      {
+        "path": "deployment_backups/identity_before_first_load_20261105_204735_7e8557a1/role_inventory_281475032260660.mall.json",
+        "bytes": 6844,
+        "sha256": "b5f3e840660dfd0dfd1c59e9ea2992ff1cb3f828479fa7a214e6a5c339d7d0be"
+      }
+    ],
+    "manual_acceptance_pending": false,
+    "session": "487fa696c8fd47ea8146b0bf6b3cd09f",
+    "role_list_ready": true,
+    "selected_actor": 281475032260659,
+    "role_selected_at": 1793884466.6227036,
+    "post_start_sources_verified": true,
+    "after_report": "static/learning/skill_response_after_20261105.json",
+    "user_reply": "响应明显更快，连招正常",
+    "native_acceptance_report": "SKILL_RESPONSE_OPTIMIZATION_CURRENT.json",
+    "acceptance_source_thread": "01a18f60-46d8-78e0-8b99-690bbcfcedbb",
+    "accepted_at": "2026-11-05T21:19:36.543033+08:00"
+  }
+}

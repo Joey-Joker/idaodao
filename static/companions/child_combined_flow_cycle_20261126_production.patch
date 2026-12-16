@@ -1,0 +1,33 @@
+--- child_combined_combat.py.before
++++ child_combined_combat.py.after
+@@ -119,7 +119,8 @@
+         key = spell, flow
+         store = service.mall.store
+         with service.lock:
+-            if key in service.combined_combat_requests:
++            completed = next(reversed(service.combined_combat_requests.values()), ())
++            if key in completed:
+                 return []
+             try:
+                 store.assert_current_save()
+@@ -171,9 +172,7 @@
+                 service.combined_combat_stage = None
+             else:
+                 service.combined_combat_stage['stage'] = stage + 1
+-            service.combined_combat_requests[key] = None
+-            if len(service.combined_combat_requests) > 512:
+-                del service.combined_combat_requests[next(iter(service.combined_combat_requests))]
++            completed.add(key)
+             return [packet]
+     key = spell, flow
+     store = service.mall.store
+@@ -257,7 +256,8 @@
+             spell=spell, stage=1, last_stage=last_stage, target=target,
+             generation=generation, child_rid=child['rid'], companion_actor=companion.actor,
+             scene=world.scene, map_id=world.map_id)
+-        service.combined_combat_requests[key] = None
++        # 只按成功入口保留512轮回执；续段重发仅在所属轮次内去重。
++        service.combined_combat_requests[key] = set()
+         if len(service.combined_combat_requests) > 512:
+             del service.combined_combat_requests[next(iter(service.combined_combat_requests))]
+         world.emit('child_combined_hit', actor=companion.actor, owner=service.actor, skill=spell,

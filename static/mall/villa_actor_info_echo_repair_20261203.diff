@@ -1,0 +1,54 @@
+--- before/native_local_server.py
++++ after/native_local_server.py
+@@ -55,7 +55,7 @@
+ class FrameReader:
+     def __init__(self,*,allow_npc_stop_echo=False,allow_attribute_echo=False,allow_instance_entry_echo=False,
+                  allow_calendar_info_echo=False,allow_knack_info_echo=False,allow_statistics_echo=False,
+-                 allow_login_3fa_echo=False,allow_manor_info_echo=False,on_echo=None):
++                 allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,on_echo=None):
+         self.pending = bytearray()
+         self.allow_npc_stop_echo=allow_npc_stop_echo;self.on_echo=on_echo
+         self.recent_npc_stops=deque(maxlen=32)
+@@ -71,6 +71,7 @@
+         self.recent_statistics_echoes=deque(maxlen=32)
+         self.allow_login_3fa_echo=allow_login_3fa_echo
+         self.allow_manor_info_echo=allow_manor_info_echo
++        self.allow_actor_info_echo=allow_actor_info_echo
+         self.recent_sent_echoes=deque(maxlen=32)
+ 
+     def note_response(self,inner):
+@@ -125,6 +126,10 @@
+         # Only the complete, byte-identical reply sent on this connection can match.
+         if ((self.allow_login_3fa_echo and len(inner)==280 and struct.unpack_from('>III',inner)==(280,0x3fa,0x3fa))
+             or (self.allow_manor_info_echo and len(inner)==186 and struct.unpack_from('>III',inner)==(186,0x5018,0x5018))):
++            self.recent_sent_echoes.append(bytes(inner))
++        # cafed8d6 retained a bare 5369 header after villa return. Only the
++        # complete 28-byte reply sent here can earn a one-use echo credit.
++        if self.allow_actor_info_echo and len(inner)==28 and struct.unpack_from('>III',inner)==(28,0x5369,0x5369):
+             self.recent_sent_echoes.append(bytes(inner))
+ 
+     def feed(self, chunk):
+@@ -430,11 +435,13 @@
+             emit('native_login_3fa_echo_ignored',mid=mid,length=len(packet))
+         elif mid==0x5018:
+             emit('native_manor_info_echo_ignored',mid=mid,length=len(packet))
++        elif mid==0x5369:
++            emit('native_actor_info_echo_ignored',mid=mid,length=len(packet))
+ 
+     def _send_response(self,connection,response,session=None,reader=None):
+         """One original socket write,or a sealed handler-owned replacement."""
+         payload=wire(response) # Codec validation still precedes any send.
+-        after_write=int.from_bytes(response[4:8],'big') in (0x1d6c,0x3fa,0x5018,0xda3)
++        after_write=int.from_bytes(response[4:8],'big') in (0x1d6c,0x3fa,0x5018,0xda3,0x5369)
+         if reader is not None and not after_write:reader.note_response(response)
+         if session is None or not session.send_owned_response(connection,response):
+             connection.sendall(payload)
+@@ -477,7 +484,7 @@
+             session = ReplaySession(self.candidate, handlers,connection=connection,emit=emit)
+             reader = FrameReader(allow_npc_stop_echo=True,allow_attribute_echo=True,allow_instance_entry_echo=True,
+                                  allow_calendar_info_echo=True,allow_knack_info_echo=True,allow_statistics_echo=True,
+-                                 allow_login_3fa_echo=True,allow_manor_info_echo=True,
++                                 allow_login_3fa_echo=True,allow_manor_info_echo=True,allow_actor_info_echo=True,
+                                  on_echo=lambda packet:self._echo_ignored(packet,emit))
+             emit('connected', peer=list(address))
+             self.connected.set()

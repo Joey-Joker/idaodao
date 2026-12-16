@@ -1,0 +1,46 @@
+--- a/native_player_combat_incoming.py
++++ b/native_player_combat_incoming.py
+@@ -162,12 +162,26 @@
+     return True
+ 
+ 
++def augment_player_source(source,defender_context):
++    """同一Registry锁内验证本次PlayerSource并投影；不授予后续免检权限。"""
++    if type(source)is not PlayerSource or source.seal is not _SEAL:
++        raise ValueError('真人来袭来源封印无效')
++    relation=source.relation
++    with relation.service.registry.lock:
++        snapshot=validate_source(source)
++        return _project_player_facts(snapshot,defender_context,attack_facts(relation.root),relation)
++
++
+ def augment_player_facts(source_snapshot,defender_context,skill_facts,*,relation=None):
+     """只投影原快照；敌对授权由调用方的Relation在源/目标owner分别校验。"""
+     if relation is None:_checked(source_snapshot)
+     else:
+         relation.service.validate(relation,relation.target)
+         if relation.source_snapshot is not source_snapshot:raise ValueError('玩家来袭事实不是当前保留来源快照')
++    return _project_player_facts(source_snapshot,defender_context,skill_facts,relation)
++
++
++def _project_player_facts(source_snapshot,defender_context,skill_facts,relation):
+     for key in ATTACK_FACTS:
+         if type(skill_facts.get(key))is not bool:raise ValueError('真人招式事实须明确：'+key)
+     out=copy.deepcopy(defender_context);source=source_snapshot.context
+--- a/native_career_incoming.py
++++ b/native_career_incoming.py
+@@ -179,12 +179,11 @@
+   from native_career_owner_facts import augment as actual_facts
+   c=actual_facts(self.owner,self.entry,c,incoming_source=self.environment_source)
+   if self.player_source is not None:
+-   from native_player_combat_incoming import augment_player_facts,attack_facts,validate_source
+-   snapshot=validate_source(self.player_source)
++   from native_player_combat_incoming import augment_player_source
+    if self._facing is not None:c['original_native_facing_radians']=self._facing
+    # 目标仍是已发表的真人本体；可信驱影的来袭距离/前后方最后投影，
+    # 不被通用目标事实再覆盖成本体坐标，也不改变反击的目标身份。
+-   c=augment_player_facts(snapshot,c,attack_facts(self.player_source.relation.root),relation=self.player_source.relation)
++   c=augment_player_source(self.player_source,c)
+   if self.attack_quote is not None and self.attack_quote.get('environmental')is True:
+    c.update(counterable=False,incoming_is_attack=False,incoming_ordinary=False)
+   c['attacker_control_immune']=c.get('target_control_immune')

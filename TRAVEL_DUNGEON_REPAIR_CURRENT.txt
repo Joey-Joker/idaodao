@@ -1,0 +1,249 @@
+地图传送与三类话本修复进行中（2026-10-31）
+
+最新进展（团队入口507F，以下旧记录为历史）
+  实机6b04432cb16b402785b2f8dc4d68b1aa：用户已确认普通苍梧城“已经进入”。
+  本人真实团队1021291374778747/type2/1人，实际507F map10352 ->5080ret0，
+  plane501399/private15666998356260368076 ->3FD/D47完成；原event13009零初始化，
+  原地形wireZ5996/physical11992.21875；原top退出控件已显示thread45320。
+  用户已确认普通退出、挑战进入及退出“都正常”。实捕普通5079/30 ->10004/D47，
+  后续507F/map10353 ->plane501398/private365357635058934716/D47/event13100，
+  再5079/D0 ->10004/D47；两次都回123407,102266,6038（离玉堂原交互附近）。
+  五个已支持地图（单人/普通/挑战龙首山，普通/挑战苍梧城）实机进出均通过。
+  此结论只限这些入口/退出与场景，不代表所有话本、战斗、Boss、掉落已恢复。
+  两次返回后的原233B仍是同一真实1人团队1021291374778747/type2，本人成员map10004；
+  原top退出控件两次均hide，未残留私有UI。另观察507D成员进度查询8次，尚未接线。
+  已追加只读资源覆盖：audit_all_vfs_names.py扫描32个原VFS，识别14623条
+  名称索引记录（含重复），仅data_bas_9有识别结果，4个battle命中均蝴蝶特效XML。
+  其余31包无当前识别器可读名称块，不代表加密/其他索引中绝无脚本。
+  当前未恢复完整原服务端伤害、AI条件解释、初始阶段/出生触发图、真实掉落池。
+  继续保留原版优先约束；简化战斗/奖励实现未接生产，入口仍明确scene-inspection。
+  session f55b37f05cbe4bbbac412047c6be5f31 已实捕23BD/01创建队伍，
+  solo_team_created actor281475032260659/team962742430374151/成员1。
+  随后原235F/type2成功转团队。普通苍梧城原507F/45B已多次发出，
+  body0000287000000000000000000000000000，尚未有处理所以当轮未入图。
+  新增原507F解码/5080回复（map,ret,play），原Instance codec3C5BA60/3C5BC90，
+  请求leaf3C5B530/3C5B590，回复leaf38FF3C0/38FF400，打印字段3C5B670/3C5B780，
+  native5080 handler22D9990（ret0成功）。静态证据special_entry_protocol_evidence.txt。
+  生产路由只接10352/10353、play0/inviter0、当前本人真实单成员type2团队，
+  燕云离玉堂可见且真实交互距离内。时光/其他map/他人邀请不猜测。
+  原有私有3FD/D47/5079返回/事件登记/原top退出UI沿用，不造阶段或奖励。
+  test_special_instance_entry.py两项通过，含原decoder校验、两地图端到端与反例。
+  新完整回归479项/132.850秒全部通过，使用临时存档。
+  f55b已正常停止complete/cleanup_errors[]；新普通入口会话
+  6b04432cb16b402785b2f8dc4d68b1aa，game40760，running/attached/fallback_ready。
+  此会话已部署507F路由，当前角色选择前/选择界面，团队地图实机进出待验证。
+  GUI观察确认当前Windows锁屏，已异步请求用户解锁；不操作锁屏界面。
+
+用户目标：修复地图传送、单人话本、组队话本、团队话本，使游戏正常游玩。
+本轮新聊天当前由root统筹，旧GM/养成窗口已释放；仍须保留所有已保存养成与面板修复。
+
+用户最新机制约束（最高优先，覆盖任何先行简化方案）
+  用户明确：组队/团队“单角色独自进入挑战”。
+  用户同时明确：“优先还原原版机制，暂不采用简化战斗与奖励规则”。
+  native_instance_combat.py及static/combat/local_raw_damage仅独立准备/测试，未接生产，禁止启用。
+  native_instances.py的显式offline admission policy、Monday00周界亦未接生产；
+  不将其自动当原版规则。后续优先恢复真实原入口、服务端默认技能伤害/AI机制/原奖励。
+  当前NPC版6b90a84944b44bf5833991d7e6742372正常运行，用户确认孟长风与原菜单可见；
+  点击单人进入无反应，接下来核对实际RPC。已保存江南/东越等世界地点，勿回退。
+
+原入口链路准备完成/准备第三轮部署
+  实际151A/RID0x27df56fd4f52f/function1010554305/params0已捕获，多次点击均同功能。
+  原153已证AxNPCFuncEnterNormalHuaben，param0经HuabenConfig.iMapId查找确为10940；
+  131是AxNPCFuncEnterGroupHuaben，另开原话本UI，不能全强改153。
+  新native_instances.py接真实151A，严格NPC身份、原功能/参数/距离、已证Plane等级。
+  37不是本client已注册condition，原义未证。这里只在明确scene-inspection时走独立
+  原Plane资源校验，不宣称恢复原37、不全球无条件放行，正常admission仍默认关闭。
+  instance_entry_probe.flag为当前明确的场景QA开关，仅进入/返回，不能产生奖励/配额扣除。
+  新Travel可原子保存private context/准确origin，D47后active，退出回origin；
+  掉线或回角色选择按原bLoginNoEnterPlane返回大世界，不恢复不完整private scene。
+  3FD.instance原u64字段已支持；world0/private独立id，不造额外4E24。
+  464主回归全部通过（111.670s），包括真实151A→3FD→D47→4E2F返回临时存档测试。
+  已请求停止6b90，准备普通入口部署QA版。注意全部简化伤害与奖励模块依然未接线。
+
+原机制研究新增证据
+  event_chain/single_original_rule_plan.json：原Event13200→Map10940，等级>=30，
+  weekly5，原文周一0点；GENERIC_SC_MAP_CFG精确map10940→logic_id13200。
+  原EventPrivilages允许AddMoney/AddItem/AddExp/AddXiuwei是权限声明，不是实际奖励清单。
+  原Boss BornEvent仅霸体/禁无念等，原死亡推进/奖品数量概率/场景logic实现仍缺。
+  ORIGINAL_DEFAULT_DAMAGE_AUDIT.txt对413资源调用做有界追踪；还没恢复原伤害裁决，
+  已知ListenServer真实链是SavedPacket回放。不能据有界负结果断言全客户端不存在。
+
+最新实机进展（覆盖下文历史“待重启/待回答”）
+  017aa16f597a441fb8b605479d089fc8 已部署NativeTravel schema9并进入130级yuan1。
+  用户确认“单角色独自进入挑战”，人数处理已授权；用户亦确认传送“已到达”。
+  真实传送点1（九华）完成两次：D47确认、physicalZ11336.0518/wireZ5668、位置保存。
+  点39（东越）一次：跨图8.8秒，D47确认、physicalZ1545.7816/wireZ772、位置保存。
+  当前保存map10002/XY308359,132737/z772，pending=null，3条完成receipt，费用1+1+75。
+  只有最初未移动的welfare阶段physics0，试验0xF3/13无效；正式地图传送均自然落地。
+  源码已移除未验证的自动0xF校正，保留原terrain核验/等待，不强推或保存假高度。
+  017aa内存类仍是移除前版本，下次正常重启加载新版本；0xF静态候选仅保留研究文件。
+  MapConfig纯RPM map_config_runtime_20261031_090206.json已证场景资源：
+    10011 level_011JN/011JN_001，10906同root/planes_504306，10940同root/planes_504342。
+  两次纯资源采集090725/091121已完成、自动detach，无hooks、无进程/存档写；
+  后者57 skills/57 statements两轮依赖闭包无缺失，包含五毒3→17106501。
+  孟长风10105543/Map10011实例959/XY206257,130542/type1/avatar90002533已原生资源核对。
+  WorldNpcs源码现可切九华与江南入口manifest，16项NPC场景回归通过，尚待下次重启。
+  最近传送点江南义字坡(MapTeleport32)→XY211700,148100，距NPC约184m。
+  下一实机：普通入口重启加载NPC支持，原NPC菜单记录实际进入请求，再接实例生命周期。
+  当前未将任何话本入口/战斗/结算视为已实机修复。
+
+当前部署前状态
+  当前实际游戏仍9649b36e33574bcca7f9903b74cb607f，旧server无地图路由。
+  用户已试九华/东越传送，因不通不能到话本入口。
+  真实日志4E25请求body=(1,0)/(39,0)，原请求36B，owner RID281475032260659。
+  已询问离线组队/团队是单角色挑战还是本机多客户端，尚待回答；不暂停地图部分。
+
+原生协议证据
+  static/travel/travel_protocol.py：4E25(id,skip)、4E26(id,error,skip,entry_level)。
+  4E26成功会BeginTransferLoading；3FD原handler支持清理已有player后按新map重建。
+  400是CLIENT_PARAM_SYNC、403是PUNISH_SYNC，绝不是切图握手。
+  4E24虽有32B schema但当前consumer未证，不拿来替代已证SceneEnter。
+  static/travel/PROTOCOL_AUDIT.txt、codec_validation.json、原码证据保留。
+  3项codec测试、6类原decoder及72截断输入均通过。
+
+已写生产代码（尚待重启实机）
+  native_attribute_units等面板修复保持；无回退养成/神兵通知顺序。
+  role_scene.build_role_scene(...,location=...)按原变量长布局重建地图/XYZ/layer/direction。
+  native_travel_catalog读取原MapTeleport+Transfer XML，原ID/XY/MoneyReq不猜造。
+  传送1→Transfer5000→九华10001(268935,362800)，原费1；
+  39→6005→东越10002(308359,132737)，原费75，原Direction352°。
+  原表没有Z，代码暂传0作为待实机验证的地图加载起点，不冒称真实地面高度。
+  native_travel：State.travel同钱包事务预留费用、token去重、D47确认成功、
+  60秒超时原路退回/退款，进程中断后重登恢复未完成预留。
+  钱包支出顺序是明确离线policy：优先碎银再银两；付费跳CD尚未恢复，拒绝skip!=0。
+  仅真实传送确认后保存新地点，原生terrain/player样本到达后保存实际地面Z。
+  native_purchase_store schema9新增travel；向后兼容2..8，不改旧字段结构。
+  career_session统一路由、拒绝过期D47、重建角色同时保留背包/装备/养成，重登读新地点。
+  跨图完成再同步原背包、余额、HP/MP、四养成、神兵；非九华服务NPC仍未恢复。
+  目前没有战斗/死亡态真实服务，地图原IN_BATTLE门槛执行仍需战斗状态接线。
+
+已通过测试
+  Scene location3、Travel费用/重复/超时/断线/迁移6、真实Session跨图D47背包/重登1。
+  14职业旧角色回归2通过；整套static主回归进行中。
+  static/dungeons entry codec2、static/combat codec4均原decoder验证通过。
+  所有上述自动化使用临时存档，没有对真实角色进行传送或扣款。
+  主回归451项跑完：11个错误全部为旧版本测试fixture遗留新增travel字段，
+  真实decoder严格拒绝多余字段是预期；已修正旧fixture去掉schema9字段。
+  受影响purchase35+GM12+cultivation3+shenbing10全部重跑通过；其他主项先前通过。
+  已请求正常停止旧9649，准备普通入口部署传送测试版本。
+
+话本资源/尚未恢复内容
+  static/dungeons/original_catalog.json抽到108原plane，保存来源offset/SHA。
+  单人龙首山plane504342/map10940、普通504306/map10906、团队挑战苍梧501398/map10353。
+  单人/普通原30级；团队原74级且2..10人数门槛，离线模式处理待明确。
+  3F4/3F5是planeID/ret；CAA/CAB是waypoint,target_map,target_waypoint，不能当planeID。
+  CC8按NPC RID+functionID进入；各入口实际采用哪条仍需原UI操作验证。
+  四Boss原NPC/HP/AI XML/放置点可得，但placement Map10011→10906/10940资产复用待证。
+  怪物波次/门/召唤依赖/奖励触发/原AI数字type语义尚未恢复，不能把空地图称话本已可玩。
+  static/combat/combat_codec.py提供DA3 HP0、533死亡、15F tag10反馈；
+  208技能原伤害字段已抽取，完整公式/范围/+D0数据/HitType/AI执行器仍需恢复。
+  技能+5C是CastLength，不是攻击距离；不准把视觉动作当已伤害或奖励stage当波次。
+
+下一步
+  先整套回归通过后普通入口重启，用户进yuan1点九华/东越，核map D47和物理落点。
+  若Z0不能正确落地，必须接原地图高度和原生位移修正，不能只修改存档假成功。
+  世界传送实测成功后，继续三类话本真实入口/安全退出/实例状态、战斗与结算闭环。
+2026-10-31 当前进展（最新，以下旧段为历史记录）
+  Team完整主回归476项/122.989秒全部通过。随后增加选角解散旧Team测试，5个Team测试通过。
+  五地图端到端已加入真实单成员队伍创建、团队转换、进出后Team身份保持/地图刷新验证。
+  66eb已正常停止并确认cleanup无errors，普通入口已启动Team版，等待角色进入后实测。
+  团队当前实机session66eb4c63d79f4d028ffce2f88b46a42a，角色yuan1仍在燕云离玉堂旁。
+  传送110到燕云/原NPC已真实生成与交谈；普通团队入口131提示招募，尚不能独开。
+  用户点左“创建队伍”无反应，真实23BD/29B/body01请求已捕到（缺回复）。
+  正补原一人队伍：native_solo_team.py + static/dungeons/team_protocol.py，
+  原Team独立序列化39792D0、Info codec39716A0/encoder3971540均已找出并CPU验证。
+  只真一个owner，type1队伍/type2团队有243A390原字符串正证；不把createByte误当type。
+  无假队员/邀请/战斗/掉落，不写存档。完整原字段/限制见team_protocol/AUDIT.txt。
+  4个纯Team测试通过；Core中已接Create/Query/Convert/Leave/Disband、D47与选角清理。
+  五地图带建队进出流程及新一轮主回归正在测试；尚未重启部署Team处理，不让用户盲重复点。
+  普通/挑战也已实机闭环：session08d5a3ccdfe04a27a62523a5c437bf58，用户答“都正常”。
+  普通504306/map10906/event11001，instance15415653634236659512；
+  挑战504307/map10924/event13005，instance1771378232968779362；
+  各自真实5079/原点3FD/D47成功，均单角色，无次数/奖励结算。
+  团队原入口已读原资源：20110039离玉堂/万里杀盟主，type1/level73/avatar90002154，
+  原DesignerStats otherbin_designer_125719009.bin唯一Map10004/Instance4469/XY123503,101988。
+  原HuabenUI PathNpc10004/4469与之精确匹配，原MapConfig10004为level_004YY/004YY_001。
+  纯读取样本/identity在static/dungeons/raid_entry_evidence；无hooks/nativecalls/进程写。
+  生成yanyun_entry_world_npcs.json及functions，原root2011003900，type131叶3901/3902，
+  另保留原时光3903但尚未恢复额外模式语义，不作为本轮验证目标。
+  已增普通团队501399/map10352/event13009/transfer15016/原等级72。
+  五地图真实Coordinator进出和UI撤销测试、WorldNpcs15+新离玉堂测高/生成/菜单测试通过。
+  上述新NPC/第五地图尚未重启部署；最近点燕云“剑意居”MapTeleport110，费用600，
+  XY129076,117338，距NPC约163m；需玩家走至1235,1020附近。
+  本批完整主回归471项/121.131秒全部通过，包含GM线程经脉修正及本任务四地图/传输适配。
+  已正常结束868711，replay/firewall cleanup成功且无errors，准备普通入口新一轮。
+  普通/挑战/团队实际入口验证尚未完成；不要把471自动化当作Boss/奖励机制已恢复。
+  单人进出已真实闭环：session86871124849147669d3616dbd8b2416e，yuan1/281475032260659。
+  10940 instance1827976744800222952；helper_shown实际线程29484，顶部出现原“退出/邀请”。
+  用户点顶部退出并确认，明确答“能退出”。真实5079/29B/opaque80已接收，
+  1392清登记->3FD origin10011/206341,130824,6165->D47完成->地面再次核验6165。
+  helper_hidden已实机记录；travel.instance=null/pending=null，原点正确。
+  退出前自动备份token b49d05...与退出后实际items/wallets/cultivation/equipped/
+  shenbing/powers/bag_slots逐项全相同。右侧旧按钮仍为GM路径，现用顶部原退出。
+  helper初版保存Frida InvocationReturnValue临时对象导致地址被复用，已改ptr(result.toString())。
+  868711正常入口已加载此修正并实测成功；oneoff apply脚本没有在有效副本中执行。
+  其他GM线程已协调暂停重启/换角，保留其所有经脉初始化与差量刷新修正。
+  下一批源码（尚未重启部署）已扩至四原map/event：10940/13200、10906/11001、
+  10924/13005、10353/13100。native_instance_events严格SHA校验两个原GenericSceneMapCfg。
+  真实Coordinator/Bridge四地图入图->原事件->原退出->原点->撤销UI测试通过，仍仅零进度QA。
+  原369aa会话NPC对话断线另已定位：刚发出的24B SC_NPC_STOP被原样裸回传，
+  source FrameReader仅按本连接最近实际发送的完全相同0xB响应一次丢弃；未知裸包仍拒绝。
+  分片/粘包/未知/篡改/重复回传测试通过；不是把裸SC包当玩家请求。
+  当前主全回归正在跑本批源码；完成后准备普通入口部署普通/挑战/团队事件+出口。
+  出口helper已由root完成并部署：static/dungeons/repair_instance_exit_ui.js，
+  离线启动附加，严格context/原函数签名/TopPanel VT/GFx/实际actor/map核对，
+  只在同面板原GFx invoke返回边界调用公开ShowPlaneButton，不点按钮/确认。
+  路径原证及当前限制见static/dungeons/INSTANCE_EXIT_UI_REPAIR_CURRENT.txt。
+  JS语法+context正反例通过；Bridge11和真实D47/arm/5079/revoke1通过。
+  已正常停止41dac并确认replay/firewall cleanup全成功，无cleanup_errors。
+  普通启动已建立64b6020d09d64174ac71421d5c330fc6，helper_ready已发，
+  客户端已进入角色选择，临时startup黑屏已自行结束，Responding=True。
+  已请用户选yuan1重新进同一单人本，保留窗口，尚未验证按钮显示与真实5079返回。
+  最新父层UI接线已写（尚无JS helper部署）：TerrainBridge.set_instance_ui仅允许当前10940
+  terrain scene/actor匹配及正u64私有instance，发严格active/scene/actor/map/logic/instance字段。
+  bind可重发；activate切scene/actor/map、deactivate、选角清空；不改地形采样行为。
+  Coordinator仅D47后Travel.loaded确认active inspection10940才arm。
+  新bridge11项及真实TerrainBridge的151A/D47/arm/5079/撤销端到端1项通过。
+  JS helper由travel_protocol正在实现，尚未安装；普通启动尚未接入该helper。
+  当前实机仍41dac旧server类，因此5079新路由和自动138B/1391需重启才能载入。
+  本轮主static回归465项/112.683秒全部通过；全部为临时数据，没有改用户存档。
+  原5079严格29B/owner/selector已接当前私有context退出，7实例测试通过；
+  真实Coordinator151A->3FD/D47->138B/1391->5079->1392/原地图D47全流程测试通过。
+  当前实机按钮仍走GM，不能声称已退出；正在恢复原TopPanel.ShowPlaneButton。
+  原UI.sfc584521611的MainTopUIGamePlaneView.onExitPlane原AS3会发EXIT_PLANE，
+  原QSUITopPanel接收并打开原确认窗口；候选只显原按钮，不创建自定义出口UI。
+  后续用户点“离开位面”仍不能走；402记录QSUIGMSystemPanel，139C(1,1)两次。
+  原静态139C为SOLVE_STUCK_IN_JIANWEN，绝不作为退出处理。
+  原TryToLeavePlane常规fallback确实GM面板；qs.LeavePlane只是服装场景出口，不替换。
+  原主UI EXIT_PLANE->UI_DIALOG_QUIT_PLANE->QSDialogCmd_ExitPlane->5079已找到，
+  继续追如何从原Lua按钮抵达此既有确认流程；不伪设舞会/扶玉活动标记。
+  顶部评分现场已确证self PlayerPanel原getter160/161全零，91/99正确。
+  native_ratings.apply_ratings及ratings_protocol现同步91/99/160/161四字段，公式不改。
+  12评分测试（含原decoder四记录）、14职业场景2、growth3、cleanup14通过。
+  实机同步515+原self刷新1BD后，91/160=36273，99/161=34288；
+  runtime_20261031_100558.json逐项对比169战斗属性仅160/161改变，8primary全不变。
+  窗口尚显示GM面板，CUA鼠标输入不生效，实际标签待用户重开面板验证。
+  offline_prototype.session_paths现只枚举32hex.json，避免本轮诊断sidecar阻断停止/重启。
+  原事件机制新清单single_client_progress_evidence.json含13panel/72client回调；
+  393原DesignerStats含149MonsterPoint/11MonsterGroup/15Area/218PathPoint。
+  初始化stage、组人数、动态出生、完整战斗服务仍缺；零初始化未伪选原stage。
+  实机session41dac7d2abbf4e689dfefc6fdc14af39，五毒yuan1/281475032260659。
+  用户从孟长风原151A/1010554305进入单人龙首山map10940，明确确认“能进入”。
+  private instance7332508568127330727，当前只为原场景/进出图验证；未消耗次数、未结算。
+  用户反馈没有退出按钮。已找到原Common.sfc完整客户端Lua：
+    Common_93114702.lua = INSTANCE.13200，Common_45503603.lua为通用事件框架。
+  原138B全量同步/1391角色登记原decoder CPU验证通过（4测试含截断反例）。
+  native_instances已增加真实新零进度初始化（只限untouched inspection10940），先138B再1391；
+  不发送原阶段未知slot、不伪造击杀/完成、不生成提前通关NPC或奖励。
+  退出已初始化实例时发送1392清理登记，临时Session进出流程测试通过。
+  本次实机sync_fresh_instance_event.py严格核唯一owned进程、角色、active实例、无战斗进度，
+  一次发送9436B原138B和24B原1391；server已确认接收，未改存档。
+  画面原右侧出现“单人·荡平龙首山/离开位面”。已请用户点击并确认，等待实际请求。
+  138E request4实际发现有舞会条件，不能当13200通用退出；现未路由该猜测。
+  当前运行进程尚为旧载入类，本次原事件用受限控制队列补发，重启自动加载源码修复。
+  现有4E2F/CAB可安全返回入场origin；是否原UI触发它们仍需实测。
+  主回归上一轮464项通过；新增事件全流程1项及原实例6项通过。
+  另实机见人物面板顶部功力/战力显示0，与属性缓存91/99非零不一致；
+  正追新版自己面板getter160/161及刷新链，尚未修改评分或线性猜值。
+  用户坚持优先原版机制，简化damage模拟器仍不接入。
+

@@ -1,0 +1,347 @@
+"""Versioned, opt-in OFFLINE combat reconstruction; never official arithmetic.
+
+Pure quotes only: no MP/CD deductions, packets, persistence or live mutations.
+Caller owns accepted-cast checks, map/instance identity, flow deduplication,
+resource preflight/commit, atomic HP/dingli compare-and-set and native feedback.
+All coordinates are physical XYZ in ONE unit system (wire player Z is already
+converted by caller). All rate inputs are fractions, crit damage a multiplier.
+The original 37..44 cache uses .001 fractions; XML .0001 is NOT used here.
+"""
+from dataclasses import dataclass,field
+from collections.abc import Mapping
+from functools import lru_cache
+import copy,math,random,struct
+from static.combat.damage_plans import catalog as original_catalog
+
+POLICY='offline-dungeon-combat-v1'
+INT32_MAX=2**31-1
+BASIC_NPC_SKILLS={10105649:62105,10105653:61001,10105666:66601}
+TYPE_WIRES={1:(17,18),2:(19,20),3:(21,22),4:(23,24),5:(25,26),6:(27,28),
+            7:(29,30),8:(31,32),9:(33,34),10:(35,36),11:(129,130),12:(150,151),
+            13:(154,155),14:(157,158),15:(165,166)}
+TYPE_NPC_NAMES={1:'KNIFE',2:'ROD',3:'SWORD',4:'FIST',5:'HIDWEAPON',6:'POISON',
+                7:'MELODY',8:'VIRTAL',11:'MAGIC',12:'BEADS',13:'DUAL_BLADE',14:'WHIP'}
+DIFFERENCES=(
+    'Offline arithmetic and probabilities; official battle calculator not recovered.',
+    'LifeDamageParam preserved as evidence but not assigned an invented attack coefficient.',
+    'One offline hit per resolved leaf; original animation frames/hit timing not reproduced.',
+    'Selected hostile target and original scalar reach; cones, area fanout and LOS not reconstructed.',
+    'Conditional/unknown Logic effects, buffs and movement stay upstream; only exact unconditional CastSkill edges are followed.',
+    'Original declared small combos may aggregate once; accepted resolved_spell/branch takes precedence over variants.',
+    'DamageBalanceTable is not applied; its original scene applicability remains unknown.',
+)
+
+class DamageRejected(ValueError):
+    def __init__(self,code):self.code=code;super().__init__(code)
+
+def _num(v,name,maximum=1e15):
+    if type(v) not in (int,float) or not math.isfinite(v) or not 0<=v<=maximum:raise DamageRejected('invalid_'+name)
+    return float(v)
+def _integer(v,name,lo=0,hi=INT32_MAX):
+    if type(v) is not int or not lo<=v<=hi:raise DamageRejected('invalid_'+name)
+    return v
+def _clip(lo,hi,x):return max(lo,min(hi,x))
+def _position(p):
+    if isinstance(p,Mapping):p=tuple(p.get(k) for k in ('x','y','z','layer'))
+    if not isinstance(p,(tuple,list)) or len(p)!=4:raise DamageRejected('unresolved_position')
+    for v in p[:3]:
+        if type(v) not in (int,float) or not math.isfinite(v) or abs(v)>INT32_MAX:raise DamageRejected('invalid_position')
+    _integer(p[3],'layer',0,255)
+    return tuple(p)
+
+@dataclass(frozen=True)
+class CombatStats:
+    external_attack:tuple=(0,0)
+    internal_attack:tuple=(0,0)
+    typed_attack:Mapping=field(default_factory=dict)
+    external_defense:float=0
+    internal_defense:float=0
+    typed_defense:Mapping=field(default_factory=dict)
+    hit_rate:float=1
+    block_rate:float=0
+    evasion_rate:float=0
+    crit_rate:float=0
+    tenacity:float=0
+    crit_damage:float=1.5
+    crit_resist:float=0
+    block_absorb:float=.5
+    dingli_absorb:float=0
+    fengmang_attack:float=0
+    fengmang_defense:float=0
+    gongli:float=0
+    def __post_init__(self):
+        for name in ('external_attack','internal_attack'):
+            pair=getattr(self,name)
+            if not isinstance(pair,(tuple,list)) or len(pair)!=2:raise DamageRejected('invalid_'+name)
+            for v in pair:_num(v,name,INT32_MAX)
+            if pair[0]>pair[1]:raise DamageRejected('invalid_'+name)
+        for name in ('typed_attack','typed_defense'):
+            rows=getattr(self,name)
+            if not isinstance(rows,Mapping):raise DamageRejected('invalid_'+name)
+            for k,v in rows.items():_integer(k,'damage_type',1,15);_num(v,name,INT32_MAX)
+        for name in ('external_defense','internal_defense','hit_rate','block_rate','evasion_rate','crit_rate','tenacity','crit_damage','crit_resist','fengmang_attack','fengmang_defense','gongli'):_num(getattr(self,name),name)
+        for name in ('block_absorb','dingli_absorb'):_num(getattr(self,name),name,1)
+
+@dataclass(frozen=True)
+class Combatant:
+    actor_id:int
+    kind:str
+    hp:int
+    max_hp:int
+    dingli:int=0
+    max_dingli:int=0
+    level:int=1
+    position:tuple=(0,0,0,0)
+    stats:CombatStats=field(default_factory=CombatStats)
+    enemy:bool=True
+    visible:bool=True
+    alive:bool=True
+    learned_skills:tuple=()
+    branches:Mapping=field(default_factory=dict,repr=False,compare=False)
+    skill_catalog:Mapping|None=field(default=None,repr=False,compare=False)
+    adapter_notes:tuple=()
+    def __post_init__(self):
+        if self.kind not in ('player','npc'):raise DamageRejected('invalid_kind')
+        _integer(self.actor_id,'actor_id',1,2**64-1)
+        if ((self.actor_id>>48)&15)!=(1 if self.kind=='player' else 2):raise DamageRejected('actor_kind_mismatch')
+        _integer(self.max_hp,'maximum_hp',1);_integer(self.hp,'hp',0,self.max_hp)
+        _integer(self.max_dingli,'maximum_dingli');_integer(self.dingli,'dingli',0,self.max_dingli)
+        _integer(self.level,'level',1,1000);_position(self.position)
+        if not isinstance(self.stats,CombatStats):raise DamageRejected('invalid_stats')
+        for v in (self.enemy,self.visible,self.alive):
+            if type(v) is not bool:raise DamageRejected('invalid_visibility_or_life_flag')
+
+def _pool(value,default_max,name):
+    if value is None:return default_max,default_max
+    if isinstance(value,(tuple,list)) and len(value)==2:
+        cur,maximum=value
+    else:cur,maximum=value,default_max
+    _integer(maximum,'maximum_'+name,0 if name=='dingli' else 1);_integer(cur,name,0,maximum)
+    return cur,maximum
+
+def _raw_node(row):
+    w=row.get('words',[])
+    if len(w)<29:return None
+    f32=lambda i:struct.unpack('<f',struct.pack('<I',int(w[i])&0xffffffff))[0]
+    signed=lambda i:struct.unpack('<i',struct.pack('<I',int(w[i])&0xffffffff))[0]
+    return {'id':row['id'],'fields':dict(m_eLifeDamageType=signed(24),m_nLifeDamageValue=signed(25),m_fLifeDamageFactor=f32(26),m_fLifeDamageParam=f32(27),m_fGongLiDamageFactor=f32(28)),
+            'selection':copy.deepcopy(row.get('selection')),'declared_subskills':list(row.get('subSkills',{}).get('values',[])),
+            'cooldown':{'length_ms':row.get('cdLength')},'cost_mp':row.get('costMP'),
+            'behavior_id':row.get('behaviorID',0),'has_logic':str(row.get('logicFunction','0x0'))!='0x0',
+            'functions':{},'original_skill_word4':w[1],'source':'profile.resources original captured row'}
+
+def catalog_from_profile(profile=None):
+    data=copy.deepcopy(original_catalog())
+    if profile:
+        for row in profile.get('resources',{}).get('rows',[]):
+            from native_shenbing_entry import damage_row_overlay
+            node=_raw_node(damage_row_overlay(profile,row))
+            if node is None:continue
+            prior=data['nodes'].get(str(row['id']),{})
+            # Retain already captured compiled Logic/conditions for identical IDs.
+            if node['has_logic']:node['functions']=copy.deepcopy(prior.get('functions',{}))
+            data['nodes'][str(row['id'])]=node
+    return data
+
+def player_from_profile(profile,actor,hp=None,dingli=None,position=(0,0,0,0)):
+    f=profile.get('fight')
+    if not isinstance(f,(list,tuple)) or len(f)!=169 or any(type(v) is not int or not -2**31<=v<2**31 for v in f):raise DamageRejected('invalid_fight169')
+    val=lambda i:max(0,f[i]);rate=lambda i:val(i)/1000.0
+    stats=CombatStats(external_attack=(val(7),val(8)),internal_attack=(val(2),val(3)),
+      typed_attack={t:val(a) for t,(a,d) in TYPE_WIRES.items()},typed_defense={t:val(d) for t,(a,d) in TYPE_WIRES.items()},
+      external_defense=val(10),internal_defense=val(5),hit_rate=rate(37),block_rate=rate(38),crit_rate=rate(39),tenacity=rate(40),crit_damage=rate(41),crit_resist=rate(42),
+      fengmang_attack=val(49),fengmang_defense=val(50),gongli=val(91))
+    cur,maximum=_pool(hp,val(0),'hp');dc,dm=_pool(dingli,val(62),'dingli')
+    if maximum!=val(0):raise DamageRejected('stale_player_maximum_hp')
+    return Combatant(actor,'player',cur,maximum,dc,dm,profile.get('level',1),_position(position),stats,
+        learned_skills=tuple(profile.get('skills',())),branches={int(k):v for k,v in profile.get('branches',{}).items()},skill_catalog=catalog_from_profile(profile),
+        adapter_notes=('native fight37..44 fraction=.001','fight38 maps to block; not an independently invented dodge value','84/85 counteract cache units unproved: player defaults dingli_absorb0/block_absorb.5 are offline policy','merged min/max/defenses used once; ADDIT not added a second time'))
+
+def npc_from_content(row,actor,hp=None,dingli=None,position=None):
+    attrs=row.get('original_definition',{}).get('attributes',row.get('attributes',row))
+    def value(name,default=0):
+        try:v=float(attrs.get(name,default))
+        except (ValueError,TypeError):raise DamageRejected('invalid_npc_'+name) from None
+        return _num(v,'npc_'+name)
+    stats=CombatStats(external_attack=(value('nWAIGONG_ATK_MIN'),value('nWAIGONG_ATK_MAX')),internal_attack=(value('nNEIGONG_ATK_MIN'),value('nNEIGONG_ATK_MAX')),
+      typed_attack={t:value('n'+name+'_ATK') for t,name in TYPE_NPC_NAMES.items()},typed_defense={t:value('n'+name+'_DEF') for t,name in TYPE_NPC_NAMES.items()},external_defense=value('nWAIGONG_DEF'),internal_defense=value('nNEIGONG_DEF'),
+      hit_rate=value('fHitRate',1),block_rate=value('fDodgeRate'),crit_rate=value('fCriticalHitRate'),tenacity=value('fAntiCriticalHitRate'),crit_damage=value('fCriticalHitTimes',1.5),crit_resist=value('fAntiCriticalHitTimes'),block_absorb=_clip(0,1,value('fBLOCK_COUNTERACT_RATIO',.5)),dingli_absorb=_clip(0,1,value('fDINGLI_COUNTERACT_RATIO')),
+      fengmang_attack=value('nFENGMANG_ATK'),fengmang_defense=value('nFENGMANG_DEF'),gongli=value('nGongLi'))
+    cur,maximum=_pool(hp,int(value('nMAX_HP')),'hp');dc,dm=_pool(dingli,int(value('nMAX_DINGLI')),'dingli')
+    if position is None:position=row.get('physical_position',row.get('position'))
+    return Combatant(actor,'npc',cur,maximum,dc,dm,int(value('nLevel',1)),_position(position),stats,enemy=row.get('enemy',True),visible=row.get('visible',True),alive=row.get('alive',cur>0),adapter_notes=('original NPC attack/defense/rate literals; probability formulas offline','position is caller-resolved physical XYZ'))
+
+def skill_metadata(skill_id,profile=None):
+    _integer(skill_id,'skill_id',1)
+    node=catalog_from_profile(profile)['nodes'].get(str(skill_id))
+    if node is None:return {'skill_id':skill_id,'available':False,'mp_cost':0,'mp_cost_known':False,'cooldown_ms':0,'cooldown_known':False,'career_power_costs':{},'career_power_cost_known':False}
+    mp=node.get('cost_mp');cd=node.get('cooldown',{}).get('length_ms')
+    return {'skill_id':skill_id,'available':True,'mp_cost':mp if type(mp) is int and mp>=0 else 0,'mp_cost_known':type(mp) is int and mp>=0,
+            'cooldown_ms':cd if type(cd) is int and cd>=0 else 0,'cooldown_known':type(cd) is int and cd>=0,
+            'career_power_costs':{},'career_power_cost_known':False,'career_power_cost_note':'unrecovered CostExtra expression; zero means unknown, not original free cast',
+            'selection':copy.deepcopy(node.get('selection')),'original_skill_word4':node.get('original_skill_word4')}
+
+def npc_basic_skill(row):
+    explicit=row.get('basic_attack_skill')
+    if type(explicit) is int and explicit>0:return explicit
+    return BASIC_NPC_SKILLS.get(row.get('template_id'))
+
+def _cast_children(node):
+    result=[];logic=node.get('functions',{}).get('LogicFunc') or {}
+    for frame in logic.get('frames',[]):
+        if frame.get('conditions'):continue
+        for op in frame.get('operations',[]):
+            args={x['offset']:x.get('value') for x in op.get('operands',[])};child=args.get(40)
+            if op.get('function')=='CastSkill' and args.get(8)=='EventSource' and args.get(24)=='EventTarget' and isinstance(child,str) and child.isdecimal():result.append(int(child))
+    return result
+
+def _resolve(spell,data,resolved,aggregate,accepted_branch=False):
+    nodes=data.get('nodes',{});notes=[]
+    def node(sid):
+        row=nodes.get(str(sid))
+        if row is None:raise DamageRejected('skill_resource_unavailable_'+str(sid))
+        return row
+    if resolved is not None and resolved!=spell and accepted_branch:
+        _integer(resolved,'resolved_spell',1);node(resolved)
+        notes.append('existing_native_accepted_profile_branch:'+str(spell)+'->'+str(resolved))
+    elif resolved is not None and resolved!=spell:
+        _integer(resolved,'resolved_spell',1);todo=[(spell,())];reachable=False;seen=set()
+        while todo:
+            sid,path=todo.pop()
+            if sid in path:continue
+            if len(path)>=8 or len(seen)>256:raise DamageRejected('skill_dependency_limit')
+            if sid==resolved:reachable=True;break
+            if sid in seen:continue
+            seen.add(sid);r=nodes.get(str(sid))
+            if r is None:continue
+            children=[*r.get('declared_subskills',[]),*_cast_children(r)]
+            if resolved in children:reachable=True;break
+            todo.extend((x,path+(sid,)) for x in children)
+        if not reachable:raise DamageRejected('resolved_skill_not_descendant')
+    leaves=[]
+    def walk(sid,path):
+        if sid in path:raise DamageRejected('cyclic_skill_dependency')
+        if len(path)>=8 or len(leaves)>=32:raise DamageRejected('skill_dependency_limit')
+        r=node(sid);path=path+[sid];f=r['fields'];children=_cast_children(r)
+        # Declared reconstruction: executable CastSkill delegation takes
+        # precedence over parent's default fields, avoiding known double count.
+        if children:
+            if len(children)>8:raise DamageRejected('too_many_cast_children')
+            if any(f.get(k,0) for k in ('m_nLifeDamageValue','m_fLifeDamageFactor','m_fGongLiDamageFactor')):notes.append('parent_damage_deferred_to_unconditional_CastSkill_children:'+str(sid))
+            for child in children:walk(child,path)
+            return
+        direct=f.get('m_eLifeDamageType',0)>0 and any(f.get(k,0)>0 for k in ('m_nLifeDamageValue','m_fLifeDamageFactor','m_fGongLiDamageFactor'))
+        if direct:
+            if r.get('has_logic'):notes.append('other_Logic_effects_not_simulated:'+str(sid))
+            leaves.append({'skill_id':sid,'path':path,'node':r});return
+        children=r.get('declared_subskills',[])
+        if children and aggregate:
+            if len(children)>8:raise DamageRejected('variant_children_require_resolved_spell')
+            notes.append('offline_single_aggregate_declared_combo:'+str(sid))
+            for child in children:walk(child,path)
+        else:notes.append('no_resolved_damage_coefficients:'+str(sid))
+    walk(resolved if resolved is not None else spell,[spell] if resolved is not None and resolved!=spell else [])
+    return leaves,notes
+
+def _reach(entrance,leaves):
+    rows=[entrance.get('selection')]+[r['node'].get('selection') for r in leaves]
+    for r in rows:
+        if not isinstance(r,Mapping):continue
+        minimum=_num(r.get('distanceMin',0),'minimum_range');distance=_num(r.get('distanceMax',0),'maximum_range');radius=_num(r.get('range',0),'selection_range')
+        maximum=distance if distance>0 else radius
+        if maximum>0:
+            if minimum>maximum:raise DamageRejected('invalid_original_range')
+            return minimum,maximum
+    raise DamageRejected('attack_range_unavailable')
+
+def _roll(rng):
+    value=(rng.random() if hasattr(rng,'random') else rng())
+    if type(value) not in (float,int) or not math.isfinite(value) or not 0<=value<1:raise DamageRejected('invalid_rng')
+    return float(value)
+
+def quote_attack(skill_id,caster,target,*,policy,rng=None,catalog_data=None,resolved_spell=None,aggregate_combo=True,now=None,incoming=False):
+    """Quote an already accepted cast; caller commits expected pools once.
+
+    Positive damage only, selected hostile player<->NPC. Unsupported/buff-only
+    originals return a zero-hit plan without inventing a damage source. Cyclic
+    and oversized variant graphs reject. MP/CD handling stays with caller.
+    """
+    if policy!=POLICY:raise DamageRejected('unsupported_policy')
+    if type(incoming)is not bool:raise DamageRejected('invalid_incoming_quote_mode')
+    _integer(skill_id,'skill_id',1)
+    if not isinstance(caster,Combatant) or not isinstance(target,Combatant):raise DamageRejected('invalid_combatant')
+    if caster.actor_id==target.actor_id or caster.kind==target.kind:raise DamageRejected('invalid_target_kind')
+    if incoming and(caster.kind!='npc'or target.kind!='player'):raise DamageRejected('incoming_mode_requires_npc_to_player')
+    if caster.kind=='npc' and not caster.enemy:raise DamageRejected('caster_not_hostile')
+    if not caster.visible or not target.visible or not target.enemy:raise DamageRejected('target_not_visible_or_hostile')
+    if not caster.alive or caster.hp==0:raise DamageRejected('caster_dead')
+    if not target.alive or target.hp==0:raise DamageRejected('target_dead')
+    if caster.learned_skills and skill_id not in caster.learned_skills:raise DamageRejected('skill_not_learned')
+    if now is not None:_num(now,'clock')
+    data=catalog_data if catalog_data is not None else caster.skill_catalog if caster.skill_catalog is not None else original_catalog()
+    entrance=data.get('nodes',{}).get(str(skill_id))
+    if entrance is None:raise DamageRejected('skill_resource_unavailable_'+str(skill_id))
+    if resolved_spell is None:resolved_spell=caster.branches.get(skill_id)
+    leaves,notes=_resolve(skill_id,data,resolved_spell,aggregate_combo,accepted_branch=resolved_spell is not None and caster.branches.get(skill_id)==resolved_spell)
+    a,b=caster.stats,target.stats;hp,dp=target.hp,target.dingli;hits=[]
+    if leaves:
+        minimum,maximum=_reach(entrance,leaves);cp,tp=_position(caster.position),_position(target.position)
+        distance=math.dist(cp[:3],tp[:3])
+        if cp[3]!=tp[3] or not minimum<=distance<=maximum:raise DamageRejected('target_out_of_range')
+    else:minimum=maximum=distance=0
+    rng=random if rng is None else rng
+    outer=sum(a.external_attack)/2;inner=sum(a.internal_attack)/2
+    for leaf in leaves:
+        if hp==0 and not incoming:notes.append('later_combo_hits_skipped_after_death');break
+        f=leaf['node']['fields'];dtype=_integer(f.get('m_eLifeDamageType'),'damage_type',1,15)
+        flat=float(f.get('m_nLifeDamageValue',0));factor=float(f.get('m_fLifeDamageFactor',0));gf=float(f.get('m_fGongLiDamageFactor',0))
+        if any(not math.isfinite(x) for x in (flat,factor,gf)):raise DamageRejected('invalid_damage_coefficients')
+        typed=float(a.typed_attack.get(dtype,0));attack=outer+inner+typed
+        raw=_clip(0,INT32_MAX,flat+factor*attack+gf*a.gongli)
+        hit_chance=_clip(.05,1,.90+.10*(a.hit_rate-1)-.10*b.evasion_rate+.005*(caster.level-target.level))
+        block_chance=_clip(0,.75,b.block_rate-.5*max(0,a.hit_rate-1))
+        crit_chance=_clip(0,.8,a.crit_rate-b.tenacity)
+        r_hit=_roll(rng);blocked=critical=False;rolls=[r_hit];hit=r_hit<hit_chance
+        if hit:
+            rb=_roll(rng);rolls.append(rb);blocked=rb<block_chance
+            if not blocked:
+                rc=_roll(rng);rolls.append(rc);critical=rc<crit_chance
+        ow=(outer+typed/2)/attack if attack>0 else .5
+        defense=b.external_defense*ow+b.internal_defense*(1-ow)+float(b.typed_defense.get(dtype,0))
+        mitigation=_clip(.05,1,1/(1+defense/(200+40*caster.level)))
+        amount=raw*mitigation
+        if blocked:amount*=1-_clip(0,.95,b.block_absorb)
+        if critical:amount*=_clip(1,5,a.crit_damage-b.crit_resist)
+        if target.max_dingli>0 and dp==0:amount*=1.25
+        if hit and raw>0:
+            before_dingli=max(1,min(INT32_MAX,int(amount)))
+            dingli_loss=min(dp,max(1,int(math.ceil(before_dingli*.5+max(0,a.fengmang_attack-b.fengmang_defense)*.25)))) if dp>0 else 0
+            absorb=_clip(0,.75,b.dingli_absorb) if dp>0 else 0
+            incoming_hit=max(1,int(before_dingli*(1-absorb)))
+            damage=min(hp,incoming_hit)
+        else:damage=dingli_loss=incoming_hit=0
+        hp-=damage;dp-=dingli_loss
+        hits.append({'skill_id':leaf['skill_id'],'source_path':leaf['path'],'life_damage_type':dtype,'original_fields':copy.deepcopy(f),'original_skill_word4':leaf['node'].get('original_skill_word4'),
+          'raw_damage':raw,'effective_defense':defense,'mitigation':mitigation,'hit_chance':hit_chance,'block_chance':block_chance,'crit_chance':crit_chance,
+          'rolls':rolls,'hit':hit,'blocked':blocked,'critical':critical,'damage':damage,'incoming_damage':incoming_hit,'dingli_damage':dingli_loss,'new_hp':hp,'new_dingli':dp,
+          'ignored_LifeDamageParam':f.get('m_fLifeDamageParam',0)})
+    damage=target.hp-hp;dloss=target.dingli-dp
+    powers={0:(hp,target.max_hp)}
+    if target.max_dingli>0:powers[3]=(dp,target.max_dingli)
+    return {'policy':POLICY,'original_server_formula':False,'caster':caster.actor_id,'target':target.actor_id,'skill_id':skill_id,'resolved_spell':resolved_spell,
+      'expected_hp':(target.hp,target.max_hp),'new_hp':(hp,target.max_hp),'expected_dingli':(target.dingli,target.max_dingli),'new_dingli':(dp,target.max_dingli),
+      'damage':damage,'incoming_damage':min(INT32_MAX,sum(h['incoming_damage']for h in hits)),
+      'incoming_complete':incoming or 'later_combo_hits_skipped_after_death'not in notes,
+      'incoming_quote_mode':incoming,'dingli_damage':dloss,'killed':hp==0,'dingli_broken':target.dingli>0 and dp==0,'hits':hits,'non_damaging':not leaves,
+      'minimum_reach':minimum,'maximum_reach':maximum,'distance':distance,'quoted_at':now,
+      'cooldown_ms':entrance.get('cooldown',{}).get('length_ms') or 0,'mp_cost':entrance.get('cost_mp') or 0,'resources_consumed':False,
+      'feedback':{'event37':[(target.actor_id,h['damage'],h['new_hp'],int(h['critical'])) for h in hits], 'power_sync':{'actor':target.actor_id,'powers':powers},'unit_dead_actor':target.actor_id if hp==0 else None},
+      'source_sha256':data.get('source',{}).get('sha256'),'notes':notes,'differences':list(DIFFERENCES),'adapter_notes':list(caster.adapter_notes)+list(target.adapter_notes)}
+
+def quote_player_attack(skill_id,caster,target,**kwargs):
+    if caster.kind!='player' or target.kind!='npc':raise DamageRejected('invalid_player_attack_roles')
+    return quote_attack(skill_id,caster,target,**kwargs)
+
+def quote_npc_attack(skill_id,caster,target,**kwargs):
+    if caster.kind!='npc' or target.kind!='player':raise DamageRejected('invalid_npc_attack_roles')
+    return quote_attack(skill_id,caster,target,**kwargs)

@@ -1,0 +1,46 @@
+2026-11-01 商蓉本地补给实机记录（身份总任务仍未全部完成）
+
+21:00 最终实机状态：65b19ffb1e734b85860f414ad20e25c2，game92732/created134380113651861812。
+用户确认正常入口重启后首次开店和关闭重开均正常，四种补给保留，无手动补发商店报文。
+两次实际仅各发一次action1，均为14条库存；高级镖旗剩9，洛阳铲剩19。
+钱包989181、背包旗1、普通格50，重登保存一致；本轮没有再次购买。
+证据：static/identity/supply_deferred_open_live_qa.json。
+当前修复：先授权prepare_open准备目录，native ready后才释放第一次action1。
+prepare阶段仍校验原角色/地图/NPC/时限/代码/缓存；lookup始终仅当前3023生效。
+10秒有界超时；离开/切图/换店取消；准备就绪但尚未开店也不能购买。
+独立原链证据：static/identity/deferred_open_native_audit.txt/.json。
+30+20相关Python检查（包含重叠项）、36个JS模型检查通过；不是重跑全部身份781项。
+备份 identity_before_first_load_20261101_205431_2d04619b（1474文件）。
+
+以下为中间排查历史，不覆盖以上最终结果：
+
+已证实并加载的修复：
+1. Identity 构造器保存传入 terrain；原先 Supplies.ui 永远为 None。
+   新增真实 Identity + WorldNpcs + NpcShops + TerrainBridge 构造回归，不手动替换 UI 桥。
+2. 原 shop tag7 iReserved 允许完整原 I32；实际开店会发送 0x000cf627 与2。
+   返回同一当前角色完整限购快照，不把 reserved 解释为选行、额度或购买权限。
+3. Interceptor.attach 后 flush 再记录自身 lookupStamp，避免记录安装前原码后自拒绝。
+   旧05db只读112B证明仅 lookup 是自身 detour，其余6入口严格原码一致。
+   新增延迟提交 VM 反例；15 native +14 controller +6 cache 模型通过。
+
+实机：
+- 新e11客户端持续 identity_supply_ui_result ok=true / reason=ready。
+- 商蓉原NPC683156460339609，九华10001，原实例684。
+- 角色已用当前本人真实3FD仅改XYZ定位到商蓉旁；没有编辑角色存档或授予物品。
+- 原商店基础可售10条，加3种本地补给=13；native proof就绪后高级镖旗加入库存=14。
+- 用户确认第二页已出现高级镖旗、中级矢袋王屋、竹竿、高级洛阳铲。
+- 实际截图已看到【本地银两补给】系统提示及商店保持打开。
+
+新增源码修复（当前e11尚未重启加载，需最终普通启动复验）：
+- 原补丁 ready 后重复发37DD/action1，原生“开店”会再次切换并关闭已打开窗口。
+- 改用原37DD/action9库存同步，调用原32E7670/32E7860并发出
+  ON_SHOP_ITEMS_SERVER_DATA_SYNC，不再重复开店。
+- 接原37DE/action9周期请求，仅当前附近实际打开的3023；混合店铺拒绝，不猜通用路由。
+- 原CPU decoder3A66CF0已验证 action9 回包0/1/5组与真实9请求，相关17项测试通过。
+- 当前会话先在native ready后单次补开真实库存14报文，又单次发送原action9，
+  用户已确认四种商品出现。这个单次操作不等于修复已在普通入口持久验收。
+
+历史待完成项现已通过：旗1/-5000/余9、铲1/-5819/余19，合计-10819；
+保存、重登、普通入口首次开店、关闭重开已验证。
+购买前证据 static/identity/supply_live_purchase_before.json（银两1000000，旗0，首次额度未创建）。
+原天魁币4156、原百业令2225原资源保持不变；5000/每日10是用户批准本地规则。

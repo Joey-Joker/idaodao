@@ -1,0 +1,29 @@
+2026-11-17 单人退出修复已部署：真实Coordinator/SoloTeam进入浪客营后，原退出链访问仅RaidTeam具备的team.c并抛AttributeError。最小修复仅对精确RaidTeam读取共享会话，保留原退出Store成功后关闭shared顺序。候选13项通过；部署后同13项再次全过，源码稳定。覆盖11617/11618离线退出、10940原4e2f/5079/cab以及真实双socket RaidTeam队长退出和成员返回原位；物品、货币、修为、周次数没有额外增加。没有把该异常声称为用户所有卡死的已证根因。
+
+生产证据static/dungeons/barrier/solo_instance_exit_20261117；源码备份backups/boss_barrier_20261117/solo_instance_exit_before。原发布证据在补丁前已过期，按原构建器重验：75项审核通过；68项契约测试首次通过但因并行改动native_career_incoming.py/native_player_combat_incoming.py拒绝出证，保留首轮日志；重跑68项通过且稳定后生成契约，原freeze编译581个Python文件、冻结878来源，真实角色存档未变。部署后contract()实读23行，878来源逐项回读无变化。启动器同步指向该完整新manifest SHA 48a5a9f829d38fcd79a7cd70edcfce5135cc5cef0745182441345c0961801fca。全程未启动游戏；freeze只证明来源一致，不提升机制完成条数。
+
+阿筑仍为隔离候选：已实际通过两图17点地面+位置anchor同Store初始化、点名异步落地后的花璇真实职业/QLS窗口、初始化及退出Store故障重试、原接收姿态7项、历史队友离渊37项组合检查、真实伏龙枪跨3秒连段到期及移动边界的一条动作接力。尚缺原Coordinator全动作调度、金扇完整链/多源伙伴与生命周期总集成；不得把上述局部测试视为8条机制或客户端显示全部完成。运行开关仍关闭；空气墙可见/碰撞未解决；717条台账仍82/283/348/4，总goal active。游戏继续按用户要求保持关闭。
+
+2026-11-17：游戏已按用户要求退出，当前未重启。29a会话之后另观察到b633会话，其服务端在收到1D6C裸响应前16字节时将其误解为402653184长度并断连；完整24字节入站回声和客户端0xc0000005原生因果未证实。随后b475会话由原启动器-Stop关闭，complete、replay restored、firewall complete、cleanup_errors=[]，相关PID消失。
+
+生产已有并行加入的1D6C完整同连接单次回声处理，本轮复用它，仅修复发送成功后才登记统计回声资格。当前统计producer走普通bytes；保留共享NPC等其他owned发送行为。生产原27项和额外5项检查复现发送失败提前登记，候选35项全过且源码稳定；已备份部署。证据static/dungeons/barrier/statistics_echo_send_20261117，尚未真实客户端命中复验。
+
+阿筑前置统一历史环境最终死亡事务已备份部署9文件。完整职业→BF→QLS后HP0才终死，历史时刻纯准备职业/护盾清理，一次Store后安装并唯一死亡反馈，复起按成功安装时+5秒；保留职业/BF/QLS冷却、Rose、其他来源Buff。Store失败同封存提案可重试；关闭描述语义时基础连击也先在草稿内清理。保留并行shared_npc桥改动。69不同测试分次覆盖通过（原2错为候选loader加载旧map/plane夹具，修loader后定向通过），独立14职业与BF2项通过；部署后实际生产12项专项全部通过，源码稳定。证据static/dungeons/reference_mechanics/langke_azhu_audit/terminal_20261117。
+
+下一步已经转入阿筑两图真实接线：原请求接收时刻/动作提交接力、Timeline→typed环境来源→真实职业同Store、异步地面续算、无伤害窗口、金扇原奖励、factory/生命周期和可见操作。具体接口与验收见terminal_20261117/runtime_next/next.md。runtime_enabled仍false；空气墙可见/碰撞仍未解决，不把发包等同实机成功。717台账仍82/283/348/4，freeze不变，总goal active且未完成。
+生产随后并行加入真武自身请求处理；保留该改动后再次执行同一12项终死专项，全部通过且测试期间源码稳定（148.124秒）。复核证据current_recheck_20261117；历史初次部署证据保留。测试结束后native_entry_runtime.py继续被其他任务修改，因此这份结果只证明报告所列源码版本，不宣称后续改版已复测；测试后变化另存post_test_changes.json。
+
+
+话本当前状态：下马实机通过、无念消失；小胖日志异常断线已修复部署，尚未重开实机；空气墙不可见仍未解决。
+
+2026-11-16 29a057cf2d11496f834d191d37c3b78a实机：用户确认能下马、无念消失、没看见墙。1108002两次accepted，含主城与单人龙首山10940；谢晋实战击杀与奖励完成，原wall7的474B/474C实际发送。第二首领许季鹰开wall8后，小胖地面查询成功，辅助单位状态提交；native_dungeon_longshou.emit重复kind参数抛TypeError，阻止小胖spawn包返回并导致服务端断开。客户端另记录0xc0000005；没有原生崩溃栈，不把退出码直接归因扩大为已证明因果。最终state=complete、replay=restored、firewall=complete、cleanup_errors=[]，原PID已不存在，游戏未重启。
+
+已部署最小修复：龙首山元数据kind改auxiliary_kind，蛟王击退同类字段改subject_kind；不改日志接口、不吞异常、不改机制语义。现有测试采用真实emit(kind,**fields)契约后，旧龙首山复现10个同名TypeError，候选15/15通过；蛟王旧代码复现26个同名错误，候选14通过，另1因既有map/plane夹具不一致，最小修正夹具后该用例通过。共30不同方法覆盖通过，分次结果与原失败保留。限定89个native_dungeon模块AST仅发现这两处显式冲突。证据static/dungeons/barrier/auxiliary_emit_fix_20261116；备份backups/boss_barrier_20261116/auxiliary_emit_before。
+
+挑战入口：三次function1010554311正确对应10924/504307，均在NPC距离检查失败。菜单打开后翻滚持续到331.441厘米，超过现有300厘米原交互范围；重新靠近292.423厘米后进入的是单人10940。用实际位置复现，范围外挑战/普通/单人都拒绝，范围内挑战到达入场流程；未重新实机进入挑战。保留范围约束，不放宽准入。证据auxiliary_emit_fix_20261116/challenge_entry_range。
+
+空气墙：本轮已证实474B/C发送，但用户没看见墙；没有加载consumer探针，因此native map gate、视觉创建、碰撞启用仍未知。当前59图209owner/176key的离线绑定与测试不能替代实机可见/受阻。10940墙7/8正在定向复核原几何、AI和玩家位置，不能靠猜测改wall ID或移动Boss。下一次受控复验应从启动时加载现有15分钟/512事件只读native_wall_probe，确认其ready后实际触发战斗。
+
+正式717条台账82/283/348/4，freeze未更新，总goal active且未完成。阿筑当前源码已实现统一职业/BF/QLS尾链，下一步最终死亡原子提交与真实Timeline驾驶仍未接；最新只读范围见static/dungeons/reference_mechanics/langke_azhu_audit/resume_scope_20261116.md。UI自动操作保持停用。
+
+10940定向墙复核已完成：原wall7主环不包含谢晋原出生点；本轮95条相关顺序采样中91条已有2–7段在3500视觉范围，不能用距离解释整场不可见。消费者不读取info_type，因此不改flag/墙号/首领坐标。原AI未证实出生后搬入主环；下一次优先观consumer→map_gate→ready→visual_create。证据static/dungeons/barrier/live10940_wall_review_20261116/README.md。

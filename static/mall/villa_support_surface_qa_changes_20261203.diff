@@ -1,0 +1,162 @@
+--- before/static/mall/run_villa_client_verify_20261128.py
++++ after/static/mall/run_villa_client_verify_20261128.py
+@@ -67,7 +67,8 @@
+ 
+ 
+ def native_probe(offline, *, auto_enter, exercise, seconds, supervisor_pid, template=3021, mask=0, edit_count=1,
+-                 merge_fixture=None, native_input=False, input_finish=None, static_scene=False):
++                 merge_fixture=None, native_input=False, input_finish=None, static_scene=False, entity_spacing=100.,
++                 support_attachment=False):
+     import os
+     import native_gameplay as gameplay
+     import housing_villa_catalog as catalog
+@@ -96,7 +97,8 @@
+         (VILLA_RECYCLE, (2,), 'delete_endpoint'),
+         (VILLA_RECYCLE, (0, 1), 'delete_all'),
+     )
+-    return_stage = len(merge_plan) if merge_fixture is not None else 3
++    return_stage = 7 if support_attachment else len(merge_plan) if merge_fixture is not None else 3
++    cleanup_stage = 6 if support_attachment else 2
+ 
+     def factory(candidate, emit, **kwargs):
+         def observed(kind, **fields):
+@@ -120,6 +122,7 @@
+         baseline = None
+         slots = []
+         input_started = None
++        support_child, support_points, child_baseline = None, None, None
+ 
+         def frame(mid, body):
+             return struct.pack('>IIQQI', 28+len(body), mid, 1, session.role['actor_id'], mid)+body
+@@ -165,6 +168,7 @@
+ 
+         def replies():
+             nonlocal stage, next_action, item, items, baseline, slots, input_started
++            nonlocal support_child, support_points, child_baseline
+             yield from poll()
+             if not exercise or not synced_at or stage > return_stage:
+                 return
+@@ -175,6 +179,69 @@
+             layout = store.state.villa_furniture
+             version = layout['version'] if layout else 0
+             land = next(iter(catalog.local_lands()))
++            if support_attachment and stage in (2, 3, 4, 5):
++                from housing_villa_placement import entities
++                if stage == 2:
++                    owned = [record for path in offline.session_paths()
++                             if (record := offline.load_record(path))['owner']['pid'] == os.getpid()
++                             and record['state'] == 'running']
++                    assert len(owned) == 1, '支持面QA会话身份不唯一'
++                    hook = HERE/'offline_sessions'/(owned[0]['token']+'.hook.jsonl')
++                    proofs = [row['payload'] for line in hook.read_text(encoding='utf-8').splitlines()
++                              if (row := json.loads(line)).get('type') == 'send'
++                              and row['payload'].get('kind') == 'villa_support_surface_probe']
++                    if not proofs:
++                        return
++                    proof, = proofs
++                    assert proof['completed'] and proof['sources'] == [str(row.rid) for row in items]
++                    support_points = {int(row['root']): tuple(row['frame']['position']) for row in proof['frames']}
++                    child_baseline = store.state.furniture[3021]
++                    support_child = EntityCreate(0x7500000000000090, 3021, items[0].rid,
++                        support_points[items[0].rid], (0., 0., 0., 1.), 0, 10, 0, 0, 0, bytes(4))
++                    mid = VILLA_CREATE
++                    body = (struct.pack('>ii', 70+stage, 1)+pack_create_entity(support_child)
++                            +struct.pack('>BHBH', 2, 3021, 0, 1)+bytes(6))
++                elif stage in (3, 4):
++                    mid = VILLA_MOVE
++                    if stage == 3:
++                        support_child = replace(support_child, parent=items[1].rid, position=support_points[items[1].rid])
++                        target = support_child
++                    else:
++                        target = replace(items[1], position=(items[1].position[0]+200., items[1].position[1]+100., items[1].position[2]))
++                        items[1] = target
++                        support_child = replace(support_child, position=(support_child.position[0]+200.,
++                            support_child.position[1]+100., support_child.position[2]))
++                    body = struct.pack('>ii', 70+stage, 1)+MOVE_ROW.pack(target.rid, *target.position, *target.rotation,
++                        target.parent, target.mask, target.scale, target.attach_index, target.mirror, target.color)+bytes(4)
++                else:
++                    mid = VILLA_RECYCLE
++                    body = struct.pack('>iiQ', 70+stage, 1, support_child.rid)+bytes(4)
++                body += struct.pack('>BQi', 1, land, version)
++                packets = handle(mid, frame(mid, body))
++                reply = next(p for p in packets if int.from_bytes(p[4:8], 'big') == mid+1)
++                operation, error = struct.unpack_from('>ii', reply, 12)
++                assert error == 0, reply.hex()
++                if stage == 2:
++                    count, = struct.unpack_from('>i', reply, 20);assert count == 1
++                    old, new = struct.unpack_from('>QQ', reply, 24);assert old == support_child.rid
++                    support_child = replace(support_child, rid=new)
++                saved = entities(store.state.villa_furniture)
++                assert store.state.furniture[template] == baseline-edit_count
++                if stage == 5:
++                    assert support_child.rid not in saved and store.state.furniture[3021] == child_baseline
++                else:
++                    assert saved[support_child.rid].parent == support_child.parent
++                    assert saved[support_child.rid].position == support_child.position
++                    assert store.state.furniture[3021] == child_baseline-1
++                observed('villa_verify_support_attachment', injected=True, step=stage, mid=mid,
++                    version=store.state.villa_furniture['version'], child=str(support_child.rid),
++                    parent=str(support_child.parent), position=support_child.position,
++                    child_present=stage != 5, supports=[str(row.rid) for row in items],
++                    support_stock=store.state.furniture[template], child_stock=store.state.furniture[3021])
++                stage += 1
++                next_action = now+4
++                yield from packets
++                return
+             if native_input and stage == 2:
+                 # 先交付触发预览的7213；原输入回执消费后再回收本次QA全部物件。
+                 if input_finish is not None:
+@@ -297,7 +364,7 @@
+                     item = EntityCreate(0x7500000000000001, template, land, (86400., 316800., height),
+                                         (0., 0., 0., 1.), mask, 10, 0, 0, 0, bytes(4))
+                     items = [replace(item, rid=item.rid+index,
+-                        position=(item.position[0]+index*100., *item.position[1:])) for index in range(edit_count)]
++                        position=(item.position[0]+index*entity_spacing, *item.position[1:])) for index in range(edit_count)]
+                     mid = VILLA_CREATE
+                     body = (struct.pack('>ii', 7, edit_count)+b''.join(pack_create_entity(row) for row in items)
+                             +struct.pack('>BHBH', 2, template, 0, 1)*edit_count+bytes(6))
+@@ -325,13 +392,13 @@
+                 from housing_villa_placement import entities
+ 
+                 placed = entities(store.state.villa_furniture)
+-                expected_count = baseline if stage == 2 else baseline-edit_count
++                expected_count = baseline if stage == cleanup_stage else baseline-edit_count
+                 assert store.state.furniture[template] == expected_count
+-                assert (not placed if stage == 2 else
++                assert (not placed if stage == cleanup_stage else
+                         len(placed) == edit_count and all(placed[row.rid].position == row.position for row in items))
+                 observed('villa_verify_edit', injected=True, mid=mid, operation=operation, entity=item.rid,
+                     version=store.state.villa_furniture['version'], remaining=expected_count, placed=len(placed))
+-                if static_scene and stage == 2:
++                if static_scene and stage == cleanup_stage:
+                     returning = handle(0x4e2f, frame(0x4e2f, bytes(4)))
+                     reply = next(p for p in returning if int.from_bytes(p[4:8], 'big') == 0x4e30)
+                     assert reply[12:] == bytes(4), reply.hex()
+@@ -375,6 +442,8 @@
+                        and row['location']['map_id'] == catalog.MAP for row in observations)
+         report = dict(auto_entry=auto_enter, exercise=exercise, template=template, mask=mask, edit_count=edit_count,
+                       native_input=native_input, native_inputs=native_inputs, static_scene=static_scene,
++                      entity_spacing=entity_spacing,
++                      support_attachment=support_attachment,
+                       retained_merge_consumption=merge_fixture is not None,
+                       native_scene_synced=bool(synced_at),
+                       native_player_grounded=grounded,
+--- before/static/mall/villa_native_observer_20261128.js
++++ after/static/mall/villa_native_observer_20261128.js
+@@ -13,6 +13,7 @@
+     [0x36d5360, '40574883ec3048c7442420feffffff48895c2440'],
+   ];
+   const known = new Set();
++  const observedTemplates = globalThis.VILLA_NATIVE_OBSERVER_TEMPLATES || [3021, 801];
+   const started = Date.now();
+   let emitted = 0;
+   const emit = row => {
+@@ -55,7 +56,7 @@
+       onEnter(args) {
+         const error = this.lastError;
+         try {
+-          this.selected = this.returnAddress.equals(at(0x36d6adb)) && [3021, 801].includes(args[1].add(8).readS32());
++          this.selected = this.returnAddress.equals(at(0x36d6adb)) && observedTemplates.includes(args[1].add(8).readS32());
+           if (this.selected) {
+             this.entity = args[1].readU64().toString();
+             this.target = args[0];

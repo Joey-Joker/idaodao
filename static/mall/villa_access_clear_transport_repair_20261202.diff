@@ -1,0 +1,94 @@
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_access_clear_transport_20261202\native_local_server.py
++++ D:\天涯明月刀\analysis\codex_takeover\native_local_server.py
+@@ -95,6 +95,9 @@
+         # 5ee1da87 failed on a bare72CF header during villa entry. Only a
+         # complete byte-identical response sent here earns one echo credit.
+         if self.allow_instance_entry_echo and len(inner)>=12 and struct.unpack_from('>III',inner)==(len(inner),0x72cf,0x72cf):
++            self.recent_instance_entry_echoes.append(bytes(inner))
++        # f8fed935 returned from villa then echoed this complete access clear.
++        if self.allow_instance_entry_echo and len(inner)==16 and struct.unpack('>IIII',inner)==(16,0x7304,0x7304,0):
+             self.recent_instance_entry_echoes.append(bytes(inner))
+         # 40455ef echoed the complete empty calendar response without its raw
+         # prefix. Retain only that observed 16-byte shape, on this connection.
+@@ -403,7 +406,7 @@
+         mid=int.from_bytes(packet[4:8],'big')
+         if mid==0xb:
+             emit('native_npc_stop_echo_ignored',actor=int.from_bytes(packet[12:20],'big'),length=len(packet))
+-        elif mid in (0x3a6a,0x5fb,0x72cf):
++        elif mid in (0x3a6a,0x5fb,0x72cf,0x7304):
+             emit('native_instance_entry_echo_ignored',mid=mid,length=len(packet))
+         elif mid==0x1bd:
+             emit('native_attribute_echo_ignored',mid=mid,length=len(packet))
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_access_clear_transport_20261202\test_native_local_server.py
++++ D:\天涯明月刀\analysis\codex_takeover\static\test_native_local_server.py
+@@ -38,6 +38,8 @@
+ LOGIN_3FA_RESPONSE=struct.pack('>IIII',280,0x3fa,0x3fa,11)+bytes(range(256))+bytes(8)
+ # 5ee1da87保留完整102字节出站72CF；入站错误只保留相同的前16字节。
+ VILLA_INFO_RESPONSE=bytes.fromhex('00000066000072cf000072cf0000000000010000034fa031000000000000000000000001730000000000000100010000034fa03100000001000000960000000000000000000000010000000000000001000000010000000001006b0a908b0000000000000000')
++# f8fed935切图失败入站保留的完整16B，与断线前发出的空7304权限清理包相同。
++VILLA_ACCESS_CLEAR_RESPONSE=bytes.fromhex('00000010000073040000730400000000')
+ 
+ 
+ 
+@@ -353,6 +355,61 @@
+             events=[json.loads(line) for line in log.read_text(encoding='utf8').splitlines()]
+             echoes=[(row['mid'],row['length']) for row in events if row['kind']=='native_instance_entry_echo_ignored']
+             self.assertEqual(echoes,[(0x72cf,102)])
++            self.assertFalse([row for row in events if row['kind']=='connection_error'])
++
++    def test_villa_access_clear_echo_requires_sent_exact_empty_response_once(self):
++        request=REQUESTS[0];response=VILLA_ACCESS_CLEAR_RESPONSE
++        for split in range(len(response)+len(wire(request))+1):
++            echoes=[];reader=FrameReader(allow_instance_entry_echo=True,on_echo=echoes.append)
++            reader.note_response(response);stream=response+wire(request)
++            self.assertEqual(reader.feed(stream[:split])+reader.feed(stream[split:]),[request])
++            self.assertEqual(echoes,[response]);self.assertFalse(reader.pending)
++        with self.assertRaises(ValueError):reader.feed(response)
++        for reader in (FrameReader(),FrameReader(allow_instance_entry_echo=True)):
++            with self.assertRaises(ValueError):reader.feed(response)
++        first=FrameReader(allow_instance_entry_echo=True);first.note_response(response)
++        with self.assertRaises(ValueError):FrameReader(allow_instance_entry_echo=True).feed(response)
++        for offset in range(len(response)):
++            mutated=bytearray(response);mutated[offset]^=1
++            reader=FrameReader(allow_instance_entry_echo=True);reader.note_response(response)
++            with self.subTest(offset=offset),self.assertRaises(ValueError):reader.feed(mutated)
++        for cutoff in range(4,len(response)):
++            reader=FrameReader(allow_instance_entry_echo=True);reader.note_response(response)
++            self.assertEqual(reader.feed(response[:cutoff]),[])
++            with self.subTest(cutoff=cutoff),self.assertRaises(ValueError):reader.feed(wire(request))
++        nonempty=struct.pack('>IIII',16,0x7304,0x7304,1)
++        reader=FrameReader(allow_instance_entry_echo=True);reader.note_response(nonempty)
++        with self.assertRaises(ValueError):reader.feed(nonempty)
++        reader=FrameReader(allow_instance_entry_echo=True);reader.note_response(response)
++        self.assertEqual(reader.feed(wire(response)),[response])
++        self.assertEqual(reader.feed(response),[])
++        with self.assertRaises(ValueError):reader.feed(response)
++
++    def test_real_socket_villa_access_clear_echo_preserves_return_dispatch(self):
++        seen=[];request=struct.pack('>II',8,0x72ce);next_request=struct.pack('>II',8,0x537c)
++        next_reply=struct.pack('>III',12,0x537d,0x537d)
++        class Handler:
++            def handle_request(self,mid,inner):
++                seen.append(mid)
++                return [VILLA_ACCESS_CLEAR_RESPONSE] if mid==0x72ce else [next_reply]
++        with tempfile.TemporaryDirectory(dir=HERE/'static') as folder:
++            log=Path(folder)/'villa-access-clear.server.jsonl'
++            server=LocalServer(CANDIDATE,log,lambda emit:[Handler()]).start()
++            try:
++                with socket.create_connection(('127.0.0.1',server.port),timeout=3) as client:
++                    reader=FrameReader()
++                    for data,expected in ((wire(request),VILLA_ACCESS_CLEAR_RESPONSE),
++                            (VILLA_ACCESS_CLEAR_RESPONSE+wire(next_request),next_reply)):
++                        client.sendall(data);frames=[]
++                        while not frames:
++                            chunk=client.recv(4096);self.assertTrue(chunk)
++                            frames.extend(reader.feed(chunk))
++                        self.assertEqual(frames,[expected])
++            finally:server.close()
++            self.assertEqual(seen,[0x72ce,0x537c])
++            events=[json.loads(line) for line in log.read_text(encoding='utf8').splitlines()]
++            self.assertEqual([(row['mid'],row['length']) for row in events
++                if row['kind']=='native_instance_entry_echo_ignored'],[(0x7304,16)])
+             self.assertFalse([row for row in events if row['kind']=='connection_error'])
+ 
+     def test_prospective_exact_attribute_echo_all_splits_coalesced_request_and_once(self):

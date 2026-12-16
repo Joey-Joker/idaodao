@@ -1,0 +1,69 @@
+--- before/housing_villa_placement.py
++++ after/housing_villa_placement.py
+@@ -420,7 +420,7 @@
+                 else:
+                     seen = {row if mid == VILLA_RECYCLE else row.rid for row in command.entities}
+                     candidates = [target for target, (_, current) in layouts.items() if seen <= entities(current).keys()]
+-                if len(candidates) == 1 and owners[candidates[0]] == 0:
++                if len(candidates) == 1 and (mid == VILLA_MOVE or owners[candidates[0]] == 0):
+                     land = candidates[0]
+                 elif land not in requested:
+                     public_targets = [target for target in requested if owners[target] == 0]
+--- before/static/mall/test_housing_villa_cross_merge.py
++++ after/static/mall/test_housing_villa_cross_merge.py
+@@ -124,10 +124,13 @@
+             self.submit(self.frame(lands=lands, merged=merged), error)
+             self.assertEqual(self.snapshot(), before)
+ 
+-    def test_relation_revocation_and_foreign_primary_entities_cannot_change_partner_stock(self):
+-        before = self.snapshot()
+-        self.submit(self.frame(rows=(self.remote,)), place.ENTITY_NOT_FOUND)
+-        self.assertEqual(self.snapshot(), before)
++    def test_partner_primary_move_keeps_stock_and_revoked_relation_rejects(self):
++        inventory = [(deepcopy(s.state.furniture), deepcopy(s.state.items), deepcopy(s.state.wallets))
++                     for s in (self.store, self.owner)]
++        self.submit(self.frame(rows=(self.remote,)))
++        self.assertEqual([(s.state.furniture, s.state.items, s.state.wallets)
++                          for s in (self.store, self.owner)], inventory)
++        before = self.snapshot()
+         world = auction.world_state(self.store)
+         world['formal_unions'] = []
+         saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE, auction.encode_world(world))
+--- before/static/mall/test_housing_villa_move_target_20261204.py
++++ after/static/mall/test_housing_villa_move_target_20261204.py
+@@ -1,14 +1,13 @@
+ """共建场景中按主家具所在土地移动，不依赖进场土地。"""
+ from copy import deepcopy
+ from dataclasses import replace
+-import struct
+ import unittest
+ from unittest.mock import patch
+ 
+ import housing_villa_auction as auction
+ import housing_villa_placement as placement
+ import native_purchase_store as saves
+-from housing_placement_protocol import VILLA_CREATE, VILLA_MOVE, VILLA_RECYCLE, pack_create_entity
++from housing_placement_protocol import VILLA_CREATE, VILLA_RECYCLE, pack_create_entity
+ from static.mall import test_housing_villa_cross_merge as fixtures
+ 
+ 
+@@ -30,6 +29,9 @@
+         draft = deepcopy(self.owner.state)
+         draft.villa_furniture['entities'].append(pack_create_entity(child).hex())
+         self.owner._commit(draft)
++        self.base.housing.villa.loaded(None)
++        self.assertEqual(self.base.housing.villa.poll(self.base.fixture.travel), [])
++        self.assertTrue(self.base.housing.villa.poll(self.base.fixture.travel))
+         _, observer, travel = self.base.fixture.owner_view()
+         before = self.store.path.read_bytes()
+         stock = self.inventory()
+@@ -43,7 +45,9 @@
+         self.assertEqual(rows[moved.rid].position, moved.position)
+         self.assertEqual(rows[child.rid].position, (child.position[0]+200, *child.position[1:]))
+         self.assertEqual(fresh.state.villa_furniture['version'], 8)
++        self.assertEqual(self.base.housing.villa.entities[child.rid].position, rows[child.rid].position)
+         self.assertEqual(observer.poll(travel), [*replies[1:3], placement.warehouse_snapshot(fresh.state)])
++        self.assertEqual(observer.entities[child.rid].position, rows[child.rid].position)
+         self.assertEqual(observer.poll(travel), [])
+         saved = self.base.snapshot()
+         self.assertEqual(self.base.submit(packet), [replies[0]])

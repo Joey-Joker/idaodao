@@ -1,0 +1,3 @@
+55:    tail=tail[:-684]+struct.pack('>169i',*fight)+tail[-8:]
+56:    body=struct.pack('>IiIQ',uid,0,uid,actor)+cs(name)+model+struct.pack('>i6i15i',career,*primary,*powers)+bytes(tail)
+57:    result=struct.pack('>III',12+len(body),0x3fd,0x3fd)+body

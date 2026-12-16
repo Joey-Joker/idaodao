@@ -1,0 +1,74 @@
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_dirty_snapshot_20261204\housing_villa_dig.before.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_dig.py
+@@ -6,6 +6,52 @@
+ import housing_villa_dig_protocol as wire
+ import housing_villa_water as water
+ import housing_villa_water_state as state
++
++
++def _resync_dirty(housing):
++    from housing_villa_placement import warehouse_snapshot
++    from housing_villa_protocol import building_dig_sync, version_sync
++    from housing_villa_scene import area_access, sent_updates
++    from housing_villa_voxels import notifications
++    from native_purchase_store import PurchaseError, purchase_save_guard, transaction_lock
++    from native_system_chat import build_system_chat
++
++    store, view = housing.store, housing.villa
++    failure = wire.reply((wire.LandResult(0, 0, 0),), error=-1)
++    with transaction_lock(store), purchase_save_guard:
++        context = store.state.travel['instance']
++        if (context is None or context['phase'] != 'active' or store.state.travel['pending']
++                or (context['plane_id'], context['map_id']) != (catalog.PLANE, catalog.MAP)
++                or view.ready is None or view.ready[0] != context['id']
++                or context['id'] not in view.surfaces):
++            return [failure]
++        try:
++            store.assert_current_save()
++            world = auction.world_state(store)
++            owners = area_access(store)
++            address = catalog.local_lands()[context['id']][:2]
++            access = {land: owner for land, owner in owners.items()
++                      if catalog.local_areas()[land][:2] == address}
++            if (context['id'] not in owners or store.actor not in owners.values()
++                    or access != view.access
++                    or any(land not in owners or view.owners.get(land) != owners[land]
++                           for land in view.surfaces)):
++                return [failure]
++            # 零字段无法唯一关联触发通知；拒绝客户端增量，按当前权威水格恢复。
++            sources, layouts = state.load(store, world, access)
++            _, notice = state.update(housing, world, access, sources, layouts)
++            _, layouts = state.load(store, world, access)
++        except (PurchaseError, OSError) as error:
++            return [failure, build_system_chat(str(error), server_time=int(store.wall_clock()))]
++        packets = []
++        for land in sorted(view.surfaces):
++            layout = layouts[land]
++            packets.extend((building_dig_sync(land, water=layout.get('water')),
++                            *notifications(land, desired=layout.get('voxels', ()), reset=True),
++                            version_sync(land, layout.get('version', 0))))
++        pending, view.edits = view.edits, []
++        warehouse = [warehouse_snapshot(store.state, store=store, world=world)] if pending else []
++        return sent_updates(housing, [failure, *pending, *packets, *warehouse, *notice])
+ 
+ 
+ def handle(housing, packet):
+@@ -23,8 +69,16 @@
+     def reject():
+         return [wire.reply(tuple(wire.LandResult(row.operation, versions.get(row.land, row.version), row.land)
+             for row in commands), error=-1)]
+-    if (not commands or len({row.land for row in commands}) != len(commands)
+-            or any(row.fix_dirty or row.pools or row.cube_type not in (0, 1, 2) for row in commands)):
++    if not commands or len({row.land for row in commands}) != len(commands):
++        return reject()
++    if any(row.fix_dirty for row in commands):
++        if (len(commands) == 1 and commands[0].land == 0 and commands[0].fix_dirty == 1
++                and commands[0].operation == 0 and commands[0].version == 0
++                and commands[0].cube_type == 0 and not commands[0].cubes
++                and not commands[0].pools):
++            return _resync_dirty(housing)
++        return reject()
++    if any(row.pools or row.cube_type not in (0, 1, 2) for row in commands):
+         return reject()
+     token = sha256(housing.nonce.encode()+packet).hexdigest()
+     with transaction_lock(store), purchase_save_guard:

@@ -1,0 +1,74 @@
+--- a/native_entry_skills.py
++++ b/native_entry_skills.py
+@@ -814,6 +814,20 @@
+     def phase_motion(self,plan,skill,ordinal):
+         return copy.deepcopy([op for op in plan.get('common_motion_operations',[])
+             if op['skill_id']==skill or ordinal==1 and op['skill_id']==plan['spell']and op['callback']=='PreCastFunc'])
++    def next_paid_phase_delay(self):
++        """只读普通已付款阶段；到期但阻塞的任务保持原轮询。"""
++        pending=self.pending
++        if pending is None or not pending['valid']or pending.get('_tangmen_owned'):return None
++        plan=pending['plan']
++        if pending['index']>=len(plan['stages']):return None
++        owner=getattr(self,'_career_cast_owner',None)
++        if owner is None:return None
++        cast=owner.casts.get((plan['spell'],plan['flow']))
++        if(cast is None or not cast['charged']or cast.get('entry_controller')!=id(self)
++           or cast.get('entry_generation')!=self.generation):return None
++        delay=pending['next_at']-self.clock()
++        return delay if delay>0 else None
++
+     def poll(self):
+         from native_career_image_transfer import poll as poll_remote_image
+         remote_image=poll_remote_image(self)
+--- a/career_session.py
++++ b/career_session.py
+@@ -879,6 +879,12 @@
+             from native_raid_team import RaidTeam
+             if type(self.team)is RaidTeam:self.team.refresh_effects()
+             return packets
++        def next_skill_poll_delay(self):
++            if not self.scene_ready or not self.active:return None
++            owner=self.fashion_youyu
++            if owner is not None and(owner.blocked or owner._reply_iterator is not None):return None
++            entry=self.active[0].entry_skills
++            return entry.next_paid_phase_delay()if entry is not None else None
+         def poll_replies(self):
+             return list(self.iter_replies())
+         def iter_replies(self):
+--- a/native_local_server.py
++++ b/native_local_server.py
+@@ -6,6 +6,7 @@
+ from collections import Counter, defaultdict, deque
+ import json
+ from pathlib import Path
++import select
+ import socket
+ import struct
+ import threading
+@@ -182,6 +183,15 @@
+                 packets=handler.decorate_replies(mid,packets)
+         return packets
+ 
++    def next_skill_poll_delay(self):
++        delay=.02
++        for handler in self.handlers:
++            reader=getattr(handler,'next_skill_poll_delay',None)
++            if reader is not None:
++                value=reader()
++                if value is not None:delay=min(delay,value)
++        return delay
++
+     def poll_replies(self):
+         return list(self.iter_replies())
+ 
+@@ -309,6 +319,9 @@
+                     emit('scheduled_response',mid=int.from_bytes(response[4:8],'big'),
+                               length=len(response),hex=response.hex())
+                 try:
++                    delay=session.next_skill_poll_delay()
++                    # 缩短已付款阶段的等待；不改变 sendall 使用的原20ms超时。
++                    if delay<.02 and not select.select([connection],[],[],delay)[0]:continue
+                     chunk = connection.recv(65536)
+                 except socket.timeout:
+                     continue

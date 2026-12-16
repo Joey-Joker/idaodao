@@ -1,0 +1,178 @@
+"""原范围技能的本地敌人和选中队友镜像共用一次实际命中事件。
+
+LOCAL：原伤害时刻的目标集/命中随机结果确定人数倍率。本地HP及远端
+已防御伤害请求同Store提交；远端本体按原代次消费请求，不重复暴击防御。
+"""
+from dataclasses import replace
+import copy,time,math
+from contextlib import contextmanager
+from native_career_image_remote import RemoteTarget
+from native_career_image_owner import _hash
+import native_career_phase_bridge as bridge
+from native_career_phase_sources import caster as source_caster,can_damage
+
+POLICY='LOCAL original impact target-set and hit-count;local HP plus remote defended quote in one attacker Store'
+KEY='remote_image_area_receipts'
+
+
+@contextmanager
+def geometry(e,phase):
+    if getattr(e,'_remote_image_geometry_phase',None)is not None:raise ValueError('Remote mixed geometry already resolving')
+    e._remote_image_geometry_phase=phase
+    try:yield
+    finally:e._remote_image_geometry_phase=None
+
+
+def local_context(context,target):
+    out=copy.deepcopy(context)
+    for key in('remote_image_token','target_is_owned_image','target_is_remote_image','remote_image_policy'):
+        out.pop(key,None)
+    out.update(target=target.actor,target_generation=target.generation,target_position=target.physical,
+               target_powers={0:tuple(target.before['hp']),3:tuple(target.before['dingli'])},
+               distance=math.dist(context['position'][:3],target.physical[:3]),
+               distance_cm=math.dist(context['position'][:3],target.physical[:3]))
+    return out
+
+
+def rebase(plan,hp):
+    """原实际命中已算完；接收方只按当前同代HP扣既定伤害，不再抽签。"""
+    out=copy.deepcopy(plan);remaining=hp[0];total=0
+    for hit in out['hits']:
+        amount=min(remaining,hit['damage']);remaining-=amount;total+=amount
+        hit.update(damage=amount,new_hp=remaining)
+    out.update(expected_hp=tuple(hp),new_hp=(remaining,hp[1]),damage=total,killed=remaining==0)
+    out['feedback'].update(event37=[(out['target'],h['damage'],h['new_hp'],int(h['critical']))for h in out['hits']],
+        power_sync=dict(actor=out['target'],powers={0:out['new_hp']}),unit_dead_actor=out['target']if out['killed']else None)
+    return out
+
+
+def acknowledged_plan(p,ack):
+    if p.offer.get('transfer_kind')!='mixed_area':
+        if ack['plan']!=p.result:raise ValueError('Receiver ACK changed original damage plan')
+    elif ack['plan']!=rebase(p.result,ack['plan']['expected_hp']):
+        raise ValueError('Mixed area receiver changed original fixed impact result')
+    return copy.deepcopy(ack['plan'])
+
+
+def prepare(owner,e,raw,phase,row,context,remote,state,changes,visual,rng_before,worker,packets):
+    if not can_damage(e,row):return None
+    import native_career_area_owner as area
+    from world_mob_combat import _mob,_context,apply_quote
+    from native_career_image_transfer import _quote,Pending,_SEAL,_signature,OUT
+    from native_career_mechanic_state import profile_fingerprint
+    mixed_context=dict(context,_remote_image_geometry=True,_remote_image_include_local=True)
+    with geometry(e,phase):selection=area.select_targets(owner,e,raw,mixed_context)
+    if selection is None:return None
+    locals_=[t for t in selection.targets if type(t)is not RemoteTarget]
+    if not locals_:return None
+    remote_hit=next((t for t in selection.targets if type(t)is RemoteTarget),None)
+    receipt=selection.receipt
+    if receipt in (e.state or{}).get('status',{}).get(KEY,()):raise ValueError('Original mixed area local stage already committed')
+    count=len(selection.targets);last=None;remote_plan=None;drinking=()
+    for attempt in range(3):
+        rng=copy.deepcopy(owner.rng);rng.setstate(rng_before)
+        builder=None;quotes=[];world=None if context['private']else copy.deepcopy(owner.state)
+        facts=dict(target_count=count,target_player_count=0,player_target_count=0,primary_area_geometry=selection.source_geometry,
+                   target_count_origin=POLICY)
+        for t in locals_:
+            ctx=local_context(context,t)
+            last=bridge.prepare(owner,e,phase,row,ctx,state,changes,builder=builder,rng=rng,fact_overrides=facts)
+            builder=last.builder
+            if context['private']:caster=owner._player(context['position']);npc=owner._npc()
+            else:
+                caster=owner._caster(owner._sample())
+                npc=e.modify_combatant(_mob(world['mobs'][t.actor],_context(world),generation=t.generation,service_actor_ids=owner.c.npcs.by_actor))
+            caster,_,_=source_caster(e,caster,row)
+            plan=bridge.quote_player(last,last.quote_owner,row['id'],caster,npc,root=phase['root'],context=last.facts,
+                policy='offline-dungeon-combat-v1',rng=rng,aggregate_combo=False,**bridge.quote_arguments(last))
+            q=dict(context=dict(owner=e.actor,map_id=context['scope'][1],scene=context['scope'][2])if context['private']else _context(world),
+                receipt=receipt+':local:'+str(t.actor),cast_serial=selection.cast.get('serial'),request_flow=phase['flow'],
+                target=t.actor,template_id=t.before.get('template_id'),generation=t.generation,expected_position=t.physical,
+                damage_plan=plan,death_token=f'{context["scope"][2]}:{t.actor}:{t.generation}'if plan['killed']else None)
+            quotes.append(q)
+            if world is not None:world,_=apply_quote(world,q)
+            bridge.resolved_hit(last,plan,sequence_complete=phase.get('last')is True)
+        if remote_hit is not None:
+            # 远端只预先计算，不提前触发远端hit；其收益仍由真实源Store回执确认。
+            remote_builder=copy.copy(builder)
+            for name in('source','state','context','original','powers','actions','events','modifiers'):
+                setattr(remote_builder,name,copy.deepcopy(getattr(builder,name)))
+            remote_plan,drinking,_=_quote(owner,e,phase,row,context,remote,state,changes,rng=rng,
+                                        fact_overrides=facts,builder=remote_builder)
+        actual=sum(q['damage_plan']['damage']>0 for q in quotes)+(remote_plan is not None and remote_plan['damage']>0)
+        if actual==count:break
+        count=actual
+    else:raise ValueError('Original mixed area hit-count did not converge')
+    pending=None
+    if remote_plan is not None:
+        source=remote.offer
+        key='remote-area:'+_hash((e.actor,owner.c.session_nonce,remote.key,receipt))
+        offer=dict(key=key,transfer_kind='mixed_area',area_facts=facts,attacker=e.actor,attacker_scope=context['scope'],
+            attacker_generation=id(e),attacker_profile=profile_fingerprint(e.profile),source_lease=source['source_lease'],
+            source_scope=source['source_scope'],source_generation=source['source_generation'],image=source['actor'],
+            image_identity=source['identity'],subject=source['subject'],subject_generation=source['subject_generation'],
+            subject_identity=source['subject_identity'],combat_revision=source['combat_revision'],source_root=source['source_root'],
+            root=phase['root'],skill=row['id'],flow=phase['flow'],generation=phase['generation'],ordinal=phase['ordinal'],
+            expected_hp=tuple(remote_plan['expected_hp']),new_hp=tuple(remote_plan['new_hp']),damage=remote_plan['damage'],
+            plan=copy.deepcopy(remote_plan),origin=tuple(context['position']),created=e.clock(),
+            until=min(source['until'],phase['expires']),policy=POLICY)
+        pending=Pending(_SEAL,owner,e,phase,raw,remote,row,remote_plan,drinking,offer,'')
+        pending=replace(pending,signature=_signature(pending))
+        last.builder.state.setdefault('status',{})[OUT]={key:offer}
+    status=last.builder.state.setdefault('status',{});status[KEY]=[*status.get(KEY,()),receipt][-256:]
+    draft=copy.deepcopy(owner.store.state);dead=[]
+    for index,pair in changes.items():
+        if index in(0,1,4):draft.powers[index]=tuple(pair)
+    if context['private']:
+        import dungeon_journal
+        ins=draft.travel['instance']
+        for q in quotes:
+            plan=q['damage_plan'];actor=q['target']
+            if tuple(ins['hp'][str(actor)])!=tuple(plan['expected_hp']):raise ValueError('Original mixed local HP CAS changed')
+            ins['hp'][str(actor)]=list(plan['new_hp'])
+            if plan['killed']:
+                ins['dead'].append(actor);final=owner.index==len(owner.rows)-1
+                if final:ins['phase']='complete'
+                loot=owner.reward_provider(ins['map_id'],owner.boss['row']['boss_id'],rng)
+                dungeon_journal.death(draft,owner.instance,ins['map_id'],owner.boss['row']['boss_id'],loot,final=final);dead.append(actor)
+        ins['casts']=[*ins['casts'],receipt][-256:]
+    else:world['receipts']=[*world['receipts'],receipt][-512:]
+    prepared=bridge.finish(last,state,last.facts,quotes[-1]['damage_plan'],changes,draft,world_draft=world,
+        allocator_start=worker.serial,primary_deaths=tuple(dead),resolved=True,primary_quotes=tuple(quotes))
+    with geometry(e,phase):area.validate(selection)
+    from native_dungeon_packets import append_damage_feedback,build_unit_powers,build_unit_dead
+    damages=[(q['target'],q['damage_plan']['damage'],q['damage_plan']['new_hp'][0],int(any(h['critical']for h in q['damage_plan']['hits'])))
+             for q in quotes if q['damage_plan']['damage']]
+    feedback=append_damage_feedback(visual,damages,caster=e.actor,skill_id=row['id'],request_flow=phase['flow'])if damages else visual
+    owner.store._commit(prepared.store);result=bridge.installed(prepared);e.state=result['state']
+    from native_career_image_subject_rebind import prepare_world_install,after_world_install
+    rebind=None
+    if context['private']:
+        owner.boss['hp']=tuple(owner.store.state.travel['instance']['hp'][str(owner.boss['actor'])])
+        if not any(p.target.actor==owner.boss['actor']and 'dingli'in p.changes for p in prepared.action.primitive.targets):
+            owner.boss['dingli']=tuple(next((q['damage_plan']['new_dingli']for q in reversed(result['quotes'])
+                if q['target']==owner.boss['actor']),quotes[-1]['damage_plan']['new_dingli']))
+        owner.boss['aggro']=True
+        packets.append(build_unit_powers(owner.boss['actor'],hp=owner.boss['hp'],dingli=owner.boss['dingli']))
+        if dead:owner.next_stage=owner.clock()+3;packets.append(build_unit_dead(owner.boss['actor'],timestamp=int(time.time())))
+    else:
+        rebind=prepare_world_install(owner,e,result['world'],source=prepared)
+        packets.extend(owner._install_hit(result['world'],[*quotes,*result['quotes']],(phase['root'],phase['flow']),
+                       dict(selection.cast,entry_controller=id(e)),dict(skill_id=row['id']))or[])
+        for q in quotes:
+            packets.append(build_unit_powers(q['target'],hp=owner.state['mobs'][q['target']]['hp'],dingli=owner.state['mobs'][q['target']]['dingli']))
+            if q['damage_plan']['killed']:packets.append(build_unit_dead(q['target'],timestamp=int(time.time())))
+    after_world_install(rebind)
+    owner.c.active[1].bag.effect_handler.powers.update(prepared.changes)
+    if prepared.changes:packets.append(build_unit_powers(e.actor,powers=prepared.changes))
+    packets.extend(result['packets'])
+    if pending is not None:
+        e._remote_image_pending=pending;e._remote_image_retry=dict(raw=raw,rng_before=rng_before,visual=visual)
+        owner.c.team.refresh_effects()
+    else:
+        phase['done']=True
+        if phase['last']:selection.cast['hit']=True
+    owner.emit('remote_image_area_committed',root=phase['root'],skill=row['id'],flow=phase['flow'],
+        local_targets=[q['target']for q in quotes],local_damage=[q['damage_plan']['damage']for q in quotes],
+        hit_count=count,remote_requested=pending is not None,policy=POLICY)
+    return [feedback,*packets]

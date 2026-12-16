@@ -1,0 +1,82 @@
+人物面板百分比核查与修复（2026-10-31）
+
+最终实机核验通过（08:20，覆盖下文“待进入”阶段）
+  用户回复“已进入并打开面板，数值已更新”。
+  新会话9649b36e33574bcca7f9903b74cb607f，130级五毒yuan1，RID281475032260659。
+  runtime_20261031_082019.json通过只读ReadProcessMemory取得实际缓存；
+  display divisor10、tooltip multiplier.1，补充常量1000与100也与静态一致。
+  check_panel_profile.py判定verified，save hash stable：
+    wire37命中3140→314.0%，38格挡3143→314.3%，39会心1597→159.7%，
+    40韧劲1648→164.8%，41会伤2526→252.6%，42暴伤抗性1318→131.8%。
+  功力缓存91=36273、PVE缓存99=34288，均与鲜存档合成完全一致。
+  check_saved_profile.py亦verified：实际发出的2帧515与fresh五维/评分一致；
+  五维1507/1505/1450/1454/1470及第六主属性0保留，无改等级或养成进度。
+  本轮面板修复已部署并完成实机缓存+用户显示确认，不再需要额外重启。
+
+用户范围：命中率、会心率、会心伤害、韧劲、格挡等。
+
+确证的两个错误
+1. career_profiles以precision==1过滤原等级表，丢失12项非零小数基础属性。
+   14职业×level1/130抽样336项遗漏；原14职业×200等级都提供主五项基线。
+2. 主面板原生按merged/10显示百分数，旧Additional/五维/神兵误把XML.0001
+   当作缓存单位，造成加成十倍放大。资源元数据和当前客户端wire单位不同。
+   ReadProcessMemory快照runtime_20261031_080117.json确证582FA88 live10.0、
+   582E504 live0.10000000149，旧进程缓存已读取，未写进程或存档。
+
+字段与单位
+wire37命中、38格挡、39会心、40韧劲（抵消会心）、41会心伤害、42暴伤抗性；
+43耐受、44致命也有/10百分比原生消费者。绝不可把资源enum ordinal当作wire。
+37..44使用canonical fraction .001/每wire单位，100%=1000，3%=30。
+45..48在有界静态搜索中未证实际UI单位，保留原XML精度，不声称全部确证。
+主面板读取merged，不把basic+merged再相加；会心伤害无额外+100步骤。
+韧劲主显示wire40，tooltip还会读primary5（原APA_RENJIN点数），两者不可混写。
+原生总合成/舍入与实际战斗判定未恢复；本地聚合规则仍明确为离线重建。
+
+改动
+native_attribute_units.py集中维护已证wire精度例外；原XML/catalog不改。
+career_profiles补小数等级基础，原XML十进制精确量化后截断、int32边界检查。
+additional_attributes浮点源保留f32乘/截断，trace另存resource_precision。
+native_growth_profile与native_shenbing_profile的直接属性/五维派生共用此单位。
+native_ratings按同一wire单位逆换算，防止仅修显示却把评分缩小十倍。
+无真实背包/心法/经脉/棋子/灵势/神兵存档手改，角色130保持。
+
+验证
+static/test_panel_attribute_units.py五项通过（14职业level1/130、3%源、神兵、
+鲜profile幂等、仅证实字段覆盖）；attributes9项、ratings17项通过。
+static全主回归441项通过，105.607秒；临时测试存档独立，真实存档未修改。
+旧main测试两处期望值按实际native单位更新，原资源定义映射测试不改metadata。
+
+实机核对工具
+read_panel_attributes.py：一份仅ReadProcessMemory的观察，不注入/挂钩/调用游戏函数，
+校验session、EXE哈希、进程创建时间、缓存RID再读原常量和8+169缓存。
+static/panel_attributes/check_panel_profile.py SNAPSHOT：fresh原存档重算与内存比较，
+校验前后save hash不变，同时核对六主率及功力/PVE战力。
+下一步：普通入口重启后进入yuan1、打开心法/人物面板，纯读确认同步并查看画面。
+运行窗口已由GM协调释放；此前bd80四养成基础实机验收完成，不回退相关修复。
+
+普通入口部署进度
+  bd80已通过owned --stop正常结束，state=complete。
+  修复版9649b36e33574bcca7f9903b74cb607f已普通入口启动并state=running。
+  截至08:11尚在角色选择界面，无local_role_selected；已向用户发出进入yuan1、
+  保持人物面板打开的异步验收问题。不得在未读取时声称新内存已通过。
+  当前存档鲜重算预测：命中314.0%、格挡314.3%、会心159.7%、韧劲164.8%、
+  会伤252.6%、暴伤抗性131.8%；功力36273、PVE34288，五维保持原进度。
+  此为当前存档预测，不是硬编码数值；后续养成改变时必须重新计算。
+
+证据索引
+static/panel_attributes/source_audit.*（修复前源审计、哈希、28职业等级样本）；
+consumer_audit.txt/native/labels：五项getter/格式/中文标签；
+consumer_audit_sixth_weak.txt及supplement_native：42..44/接收无缩放/45..48未知；
+runtime_20261031_080117.json：当前build实时常量、六率与评分旧缓存。
+2026-10-31 顶部功力/战力显示修复（最新）
+  原self PlayerPanel.SetPlayerSpecialPropertyData读取native1EA8180构造的gongli/zhanli，
+  其原getter1EAF810对应wire160/161，而旧面板/显示选择器仍使用91/99。
+  现场41dac/actor281475032260659，91=36273/99=34288，但160/161全0。
+  show.value与91相等使原严格show>current覆盖不触发，解释顶部显示0。
+  生产apply_ratings与稀疏515现同时写91/99与160/161，同一已计算评分，不改公式。
+  实时515+原1BD self刷新后RPM确认160=36273/161=34288，169属性仅此两项变，
+  全部primary不变，无存档修改。证据static/combat/TOP_RATING_PANEL_AUDIT.txt、
+  runtime_20261031_100558.json及session.top-rating-display-sync.json。
+  12评分测试/原decoder四record已通过，14职业场景与growth回归通过。
+  GUI标签尚待实际重开人物面板验证。
+

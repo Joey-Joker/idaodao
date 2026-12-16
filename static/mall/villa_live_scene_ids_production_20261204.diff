@@ -1,0 +1,168 @@
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_live_scene_ids_20261204\20261204_104749_358822\housing_villa_scene.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_scene.py
+@@ -72,6 +72,28 @@
+     owners = visitable(store)
+     owners.update((land, 0) for land in eligible(auction.world_state(store), store.actor))
+     return owners
++
++
++def reserved_entity_ids(housing):
++    from housing_villa_placement import entities, floor_rid
++    from housing_villa_water_state import load
++
++    # 已发送实体和最新存档都须保留，待发更新中的新编号也不能提前复用。
++    views = [view for view in _views if view.housing is housing]
++    if not views:
++        return set()
++    owners = area_access(housing.store)
++    lands, reserved = {}, set()
++    for view in views:
++        reserved.update(view.entities)
++        lands.update((land, owners[land]) for land in view.surfaces
++                     if land in owners and view.owners[land] == owners[land])
++    _, layouts = load(housing.store, auction.world_state(housing.store), lands)
++    for land, layout in layouts.items():
++        reserved.update(entities(layout))
++        reserved.add(floor_rid(land))
++        reserved.update(row[1] for row in layout.get('water', {}).get('borders', ()))
++    return reserved
+ 
+ 
+ def repair_scene_entity_ids(housing, sources, *, shared_surface, reserved=()):
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_live_scene_ids_20261204\20261204_104749_358822\housing_villa_placement.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_placement.py
+@@ -323,7 +323,7 @@
+     from housing_villa_auction import NO_LAND, SAVE_FAILED
+     from native_purchase_store import (FamilySavePending, PurchaseError, PurchaseStore, commit_family_saves,
+                                        purchase_save_guard, transaction_lock)
+-    from housing_villa_scene import area_access, edit_observers, sent_updates
++    from housing_villa_scene import area_access, edit_observers, reserved_entity_ids, sent_updates
+     from housing_villa_auction import world_state
+     import housing_villa_shared_water as shared
+     from native_system_chat import build_system_chat
+@@ -556,8 +556,10 @@
+                     or any(count > int(catalog.furniture()[tid]['iPutMaxNum']) for tid, count in counts.items())):
+                 return reject(WAREHOUSE_SHORTAGE)
+             used = material_store.inventory_guids(draft) | existing_ids | seen | {land, floor_rid(land)}
+-            if public:
+-                used.update(housing.villa.entities)
++            try:
++                used.update(reserved_entity_ids(housing))
++            except (PurchaseError, OSError) as error:
++                return [*reject(SAVE_FAILED), build_system_chat(str(error), server_time=int(store.wall_clock()))]
+             used.update(row[1] for _, current in layouts.values() for row in current.get('water', {}).get('borders', ()))
+             for row in command.entities:
+                 rid = (shared.allocate(candidate, land, used) if public else
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_live_scene_ids_20261204\20261204_104749_358822\housing_villa_scheme_apply.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_scheme_apply.py
+@@ -72,7 +72,7 @@
+                        villa_furniture=extension, furniture_fs=base_fs)
+ 
+ 
+-def transformed_layout(store, draft, saved, land, rotation, version, height_delta, *, allocator=None, public=False):
++def transformed_layout(store, draft, saved, land, rotation, version, height_delta, *, allocator=None, public=False, reserved=()):
+     attributes = catalog.lands()[catalog.local_areas()[saved['land']][2]]
+     cx = int(attributes['iPosX'])+int(attributes['iLengthX'])/2
+     cy = int(attributes['iPosY'])+int(attributes['iLengthY'])/2
+@@ -81,7 +81,7 @@
+     ty = int(target['iPosY'])+int(target['iLengthY'])/2
+     rows = placement.entities(saved)
+     used = (store.inventory_guids(draft) | placement.entities(store.state.villa_furniture).keys()
+-            | rows.keys() | {land, saved['land']})
++            | rows.keys() | {land, saved['land']} | set(reserved))
+     used.update(row[1] for layout in (store.state.villa_furniture, saved)
+                 for row in layout.get('water', {}).get('borders', ()))
+     identities = {0: 0, saved['land']: land}
+@@ -217,7 +217,7 @@
+ 
+ def restore_multi(housing, record, lands, rotation, packet, pid):
+     from housing_villa_auction import world_state
+-    from housing_villa_scene import edit_observers, sent_updates, union_surface, visitable
++    from housing_villa_scene import edit_observers, reserved_entity_ids, sent_updates, union_surface, visitable
+     from housing_villa_schemes import HISTORY, pattern_type
+     from native_purchase_store import FamilySavePending, PurchaseError, PurchaseStore, commit_family_saves
+     from native_raid_team import MAX_OUTBOX
+@@ -313,6 +313,7 @@
+             new_materials[store.actor].append(saved)
+         for actor, (source, draft) in role_drafts.items():
+             settle_inventory(source, draft, old_materials[actor], new_materials[actor])
++    reserved = reserved_entity_ids(housing)
+     changes = []
+     for source, current, saved, target, height_delta in zip(
+             sources, previous, record['layouts'], mapped_lands, deltas):
+@@ -324,7 +325,7 @@
+             settle_inventory(source, draft, current, saved)
+         try:
+             draft.villa_furniture = transformed_layout(
+-                source, draft, saved, target, rotation, current_version+1, height_delta)
++                source, draft, saved, target, rotation, current_version+1, height_delta, reserved=reserved)
+         except OverflowError as error:
+             raise PurchaseError('方案旋转后的家具坐标或朝向超出原协议范围。') from error
+         changes.append((source, draft))
+@@ -416,7 +417,7 @@
+         return []
+ 
+     from housing_villa_auction import SAVE_FAILED
+-    from housing_villa_scene import edit_observers, sent_updates, union_surface, visitable
++    from housing_villa_scene import edit_observers, reserved_entity_ids, sent_updates, union_surface, visitable
+     from housing_villa_schemes import HISTORY, SLOTS
+     from native_purchase_store import PurchaseError, purchase_save_guard, transaction_lock
+     from native_raid_team import MAX_OUTBOX
+@@ -468,7 +469,8 @@
+             draft = deepcopy(store.state)
+             settle_inventory(store, draft, previous, saved)
+             try:
+-                draft.villa_furniture = transformed_layout(store, draft, saved, land, rotation, version+1, height_delta)
++                draft.villa_furniture = transformed_layout(store, draft, saved, land, rotation, version+1, height_delta,
++                                                          reserved=reserved_entity_ids(housing))
+             except OverflowError as error:
+                 raise PurchaseError('方案旋转后的家具坐标或朝向超出原协议范围。') from error
+             applications = draft.villa_schemes.setdefault('applications', {})
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_live_scene_ids_20261204\20261204_104749_358822\housing_template_books.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_template_books.py
+@@ -153,7 +153,7 @@
+ }
+ 
+ 
+-def _template_rows(store, land, template, surface_z, draft, rotation):
++def _template_rows(store, land, template, surface_z, draft, rotation, *, reserved=()):
+     import housing_villa_catalog as catalog
+     import housing_villa_placement as placement
+     from housing_placement_protocol import EntityCreate, pack_create_entity
+@@ -163,7 +163,7 @@
+     cx = int(attributes['iPosX'])+int(attributes['iLengthX'])/2
+     cy = int(attributes['iPosY'])+int(attributes['iLengthY'])/2
+     used = (store.inventory_guids(draft) | placement.entities(draft.villa_furniture).keys()
+-            | {land, placement.floor_rid(land)})
++            | {land, placement.floor_rid(land)} | set(reserved))
+     from math import sqrt
+ 
+     half = sqrt(.5)
+@@ -213,7 +213,7 @@
+     import housing_villa_catalog as catalog
+     import housing_villa_placement as placement
+     import housing_villa_scheme_apply as scheme_apply
+-    from housing_villa_scene import edit_observers, sent_updates, union_surface, visitable
++    from housing_villa_scene import edit_observers, reserved_entity_ids, sent_updates, union_surface, visitable
+     from native_purchase_store import PurchaseError, purchase_save_guard, transaction_lock
+     from native_raid_team import MAX_OUTBOX
+     from native_system_chat import build_system_chat
+@@ -265,7 +265,8 @@
+                     land, version, previous_digest]:
+                 return [reply()]
+             draft = deepcopy(store.state)
+-            desired = _template_rows(store, land, template, housing.villa.surface_z, draft, rotation)
++            desired = _template_rows(store, land, template, housing.villa.surface_z, draft, rotation,
++                                     reserved=reserved_entity_ids(housing))
+             scheme_apply.settle_inventory(store, draft, previous, desired)
+             if version == 2**31-1:
+                 raise PurchaseError('别业土地操作版本达到上限。')
+@@ -276,7 +277,7 @@
+                 draft.villa_schemes = dict(slots={}, receipts={}, applications={})
+             applications = draft.villa_schemes.setdefault('applications', {})
+             notifications = scheme_apply.layout_notifications(
+-                previous, desired, union_surface=union_surface(store))
++                previous, desired, union_surface=union_surface(store), owner=store.actor)
+             observers = edit_observers(housing, land, set(owners.values()))
+             if any(view.housing is not housing and len(view.edits)+len(notifications) > MAX_OUTBOX
+                    for view in observers):

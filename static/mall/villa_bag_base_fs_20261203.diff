@@ -1,0 +1,269 @@
+--- before/housing_villa_item.py
++++ after/housing_villa_item.py
+@@ -1,11 +1,28 @@
+-"""原普通物品subtype14的别业家具风水扩展。"""
++"""别业背包家具来源及独立的subtype14风水扩展。"""
+ import struct
+ 
+ import housing_villa_catalog as catalog
+ 
+ 
+ SUBTYPE = 14
+-SAVE_VERSION = 259
++SAVE_VERSION = 275
++
++
++def source_fields(source):
++    extension = source[2] if len(source) >= 3 else None
++    return (source[0], source[1], {'fs_value': extension} if extension is not None else None,
++            source[3] if len(source) == 4 else 0)
++
++
++def validate_source(source):
++    if (type(source) is not list or len(source) not in (2, 3, 4)
++            or any(type(value) is not int for value in source[:2])
++            or not 0 <= source[1] <= 255
++            or len(source) == 3 and (type(source[2]) is not int or not 0 <= source[2] <= 255)
++            or len(source) == 4 and (source[2] is not None and
++                (type(source[2]) is not int or not 0 <= source[2] <= 255)
++                or type(source[3]) is not int or not -2**31 <= source[3] < 2**31 or source[3] == 0)):
++        raise ValueError('别业背包家具来源属性无效')
+ 
+ 
+ def validate_item(item):
+--- before/housing_villa_placement.py
++++ after/housing_villa_placement.py
+@@ -9,6 +9,7 @@
+ import struct
+ 
+ import housing_villa_catalog as catalog
++import housing_villa_item as bag_item
+ import housing_villa_scale as scale_wire
+ import housing_villa_status as status_wire
+ import housing_villa_dig_protocol as dig_wire
+@@ -148,13 +149,11 @@
+     if type(sources) is not dict:
+         raise ValueError('别业背包家具来源无效')
+     for rid, source in sources.items():
++        bag_item.validate_source(source)
++        tid, flags, extension, base_fs = bag_item.source_fields(source)
+         if (type(rid) is not str or re.fullmatch('[1-9][0-9]*', rid) is None
+-                or int(rid) not in placed or type(source) is not list or len(source) not in (2, 3)
+-                or any(type(value) is not int for value in source)
+-                or catalog.bag_furniture().get(source[0]) != placed[int(rid)].template
+-                or not 0 <= source[1] <= 255
+-                or len(source) == 3 and not 0 <= source[2] <= 255
+-                or placed[int(rid)].fengshui != (source[2] if len(source) == 3 else 0)):
++                or int(rid) not in placed or catalog.bag_furniture().get(tid) != placed[int(rid)].template
++                or placed[int(rid)].fengshui != (extension['fs_value'] if extension is not None else 0)):
+             raise ValueError('别业背包家具与原物品不一致')
+     warehouse_sources = layout.get('warehouse_sources', {})
+     if type(warehouse_sources) is not dict:
+@@ -287,10 +286,9 @@
+         raise PurchaseError('家具仓库容量不足')
+     bag = Counter(tuple(sources[str(rid)]) for rid in rids if str(rid) in sources)
+     for source, count in bag.items():
+-        tid, flags = source[:2]
+-        extension = {'fs_value': source[2]} if len(source) == 3 else None
++        tid, flags, extension, base_fs = bag_item.source_fields(source)
+         store._deliver(draft, Offer(f'villa.recycle.{tid}', tid, count, 'points', 0, flags), 1,
+-                       villa_furniture=extension)
++                       villa_furniture=extension, furniture_fs=base_fs)
+     for tid, count in counts.items():
+         draft.furniture[tid] += count
+ 
+@@ -481,7 +479,7 @@
+                             or catalog.bag_furniture().get(item.template_id) != row.template
+                             or item.subtype not in (0, 14)
+                             or replace(item, template_id=0, guid=0, count=0, position=0, flags=0,
+-                                       subtype=0, villa_furniture=None)
++                                       subtype=0, villa_furniture=None, furniture_fs=0)
+                                != NormalItem(0, 0, 0, 0)
+                             or row.fengshui != (item.villa_furniture['fs_value'] if item.subtype == 14 else 0)
+                             or command.use_unbound_only and item.flags & 1):
+@@ -492,6 +490,9 @@
+                     bag_sources[row.rid] = [item.template_id, item.flags]
+                     if item.subtype == 14:
+                         bag_sources[row.rid].append(item.villa_furniture['fs_value'])
++                    if item.furniture_fs:
++                        bag_sources[row.rid] = [item.template_id, item.flags,
++                            item.villa_furniture['fs_value'] if item.subtype == 14 else None, item.furniture_fs]
+                 else:
+                     return reject(WAREHOUSE_SHORTAGE)
+             if any(not in_land(row, land) for row in command.entities):
+--- before/housing_villa_scheme_apply.py
++++ after/housing_villa_scheme_apply.py
+@@ -8,6 +8,7 @@
+ import struct
+ 
+ import housing_villa_catalog as catalog
++import housing_villa_item as bag_item
+ import housing_villa_placement as placement
+ from housing_placement_protocol import (CREATE_ROW, MERGE_ROW, ENTITY_REMOVE, create_entity, entity_update,
+                                        pack_create_entity)
+@@ -42,14 +43,13 @@
+         draft.furniture[tid] = count
+     # 先扣实际短缺的物品，净返还时才能使用腾出的格子；不临时回收可直接复用的家具。
+     for source, needed in (new_bag-old_bag).items():
+-        tid, flags = source[:2]
+-        extension = {'fs_value': source[2]} if len(source) == 3 else None
++        tid, flags, extension, base_fs = bag_item.source_fields(source)
+         for item in sorted(draft.items, key=lambda item: (item.container, item.position)):
+             if (type(item) is not NormalItem or item.container != 2
+-                    or (item.template_id, item.flags, item.subtype, item.villa_furniture) !=
+-                       (tid, flags, 14 if extension is not None else 0, extension)
++                    or (item.template_id, item.flags, item.subtype, item.villa_furniture, item.furniture_fs) !=
++                       (tid, flags, 14 if extension is not None else 0, extension, base_fs)
+                     or replace(item, template_id=0, guid=0, count=0, position=0, flags=0,
+-                               subtype=0, villa_furniture=None) != NormalItem(0, 0, 0, 0)):
++                               subtype=0, villa_furniture=None, furniture_fs=0) != NormalItem(0, 0, 0, 0)):
+                 continue
+             taken = min(needed, item.count)
+             draft.items.remove(item)
+@@ -61,10 +61,9 @@
+         if needed:
+             raise PurchaseError('方案所需背包家具不足，须使用相同绑定标记和风水值的物品。')
+     for source, count in (old_bag-new_bag).items():
+-        tid, flags = source[:2]
+-        extension = {'fs_value': source[2]} if len(source) == 3 else None
++        tid, flags, extension, base_fs = bag_item.source_fields(source)
+         store._deliver(draft, Offer(f'villa.scheme.recycle.{tid}', tid, count, 'points', 0, flags), 1,
+-                       villa_furniture=extension)
++                       villa_furniture=extension, furniture_fs=base_fs)
+ 
+ 
+ def transformed_layout(store, draft, saved, land, rotation, version, height_delta):
+--- before/native_purchase_store.py
++++ after/native_purchase_store.py
+@@ -1516,7 +1516,7 @@
+         state.next_guid+=1
+         return guid
+ 
+-    def _deliver(self,proposed,offer,quantity,*,fish_weight=0,fragment_reward=None,villa_furniture=None):
++    def _deliver(self,proposed,offer,quantity,*,fish_weight=0,fragment_reward=None,villa_furniture=None,furniture_fs=0):
+         p=self.policies[offer.template_id]
+         from native_item_lifetime import initial_fields
+         try:expire_time,expire_duration=initial_fields(offer.template_id,self.wall_clock())
+@@ -1528,10 +1528,12 @@
+         if fragment is not None and (p.kind!='normal' or p.stack_limit!=1):raise PurchaseError('Xinfa fragment template policy mismatch')
+         integer(fish_weight,0,2**31-1,'fish reward weight')
+         if fish_weight and p.kind!='normal':raise PurchaseError('Fish weight on nonnormal reward')
++        integer(furniture_fs,-2**31,2**31-1,'furniture fs')
++        if furniture_fs and p.kind!='normal':raise PurchaseError('Furniture fs on nonnormal reward')
+         remaining=offer.pack_count*quantity
+         if p.kind=='normal':
+             for i,item in enumerate(proposed.items):
+-                if type(item) is NormalItem and not item.furniture_fs and (item.template_id,item.flags,item.subtype,item.fish_weight,item.use_count,item.expire_time,item.expire_duration,item.villa_furniture)==(offer.template_id,offer.flags,14 if villa_furniture is not None else 0,fish_weight,p.use_count,expire_time,expire_duration,villa_furniture):
++                if type(item) is NormalItem and (item.template_id,item.flags,item.subtype,item.fish_weight,item.use_count,item.expire_time,item.expire_duration,item.villa_furniture,item.furniture_fs)==(offer.template_id,offer.flags,14 if villa_furniture is not None else 0,fish_weight,p.use_count,expire_time,expire_duration,villa_furniture,furniture_fs):
+                     add=min(remaining,p.stack_limit-item.count)
+                     if add:proposed.items[i]=replace(item,count=item.count+add);remaining-=add
+                     if not remaining:break
+@@ -1544,6 +1546,6 @@
+             guid=self.allocate_guid(proposed,guids)
+             amount=min(remaining,p.stack_limit)
+             item=(NormalItem(offer.template_id,guid,amount,free,flags=offer.flags,fish_weight=fish_weight,use_count=p.use_count,
+-                             subtype=13 if fragment is not None else 14 if villa_furniture is not None else 0,xinfa_fragment=copy.deepcopy(fragment),expire_time=expire_time,expire_duration=expire_duration,villa_furniture=copy.deepcopy(villa_furniture)) if p.kind=='normal' else
++                             subtype=13 if fragment is not None else 14 if villa_furniture is not None else 0,xinfa_fragment=copy.deepcopy(fragment),expire_time=expire_time,expire_duration=expire_duration,villa_furniture=copy.deepcopy(villa_furniture),furniture_fs=furniture_fs) if p.kind=='normal' else
+                   EquipmentItem(offer.template_id,guid,free,p.durability,flags=offer.flags,use_count=p.use_count,expire_time=expire_time,expire_duration=expire_duration))
+             proposed.items.append(item);slots.add(free);guids.add(guid);remaining-=amount
+--- before/static\mall\test_housing_villa_placement.py
++++ after/static\mall\test_housing_villa_placement.py
+@@ -445,7 +445,10 @@
+                 self.assertEqual(self.store.path.read_bytes(), valid)
+ 
+     def test_base_furniture_fs_is_not_consumed_as_subtype14_fengshui(self):
++        from native_mall import Mall
+         self.store.policies[183001] = saves.ItemPolicy('normal', 9999)
++        self.mall._restore = lambda: None
++        self.mall.snapshot_packets = lambda: Mall.snapshot_packets(self.mall)
+         source = struct.pack('>BBH', 1, 2, 0)
+         for subtype in (0, 14):
+             with self.subTest(subtype=subtype):
+@@ -455,14 +458,29 @@
+                 draft.next_guid += 1
+                 self.store._commit(draft)
+                 before = self.store.path.read_bytes()
+-                for fengshui in (0, 70, 90):
++                version = self.store.state.villa_furniture.get('version', 0)
++                expected = 90 if subtype == 14 else 0
++                for fengshui in (value for value in (0, 70, 90) if value != expected):
+                     row = replace(self.item, template=151, fengshui=fengshui)
+-                    self.submit(VILLA_CREATE, self.frame(VILLA_CREATE, rows=(row,), sources=(source,)),
++                    self.submit(VILLA_CREATE, self.frame(VILLA_CREATE, rows=(row,), sources=(source,), version=version),
+                                 place.WAREHOUSE_SHORTAGE)
+                     self.assertEqual(self.store.path.read_bytes(), before)
+                     fresh = saves.PurchaseStore(self.store.path, self.actor, self.store.policies,
+                                                 wall_clock=lambda: self.now[0])
+                     self.assertEqual(fresh.state.items, draft.items)
++                row = replace(self.item, template=151, fengshui=expected)
++                reply = self.submit(VILLA_CREATE, self.frame(VILLA_CREATE, rows=(row,),
++                    sources=(source,), version=version))[0]
++                rid, = struct.unpack_from('>Q', reply, 32)
++                self.assertEqual(self.store.state.villa_furniture['bag_sources'],
++                    {str(rid): [183001, 0, expected if subtype == 14 else None, 70]})
++                fresh = saves.PurchaseStore(self.store.path, self.actor, self.store.policies,
++                                            wall_clock=lambda: self.now[0])
++                self.assertEqual(fresh.state.villa_furniture, self.store.state.villa_furniture)
++                self.submit(VILLA_RECYCLE, self.frame(VILLA_RECYCLE, rows=(rid,), version=version+1))
++                returned, = self.store.state.items
++                self.assertEqual((returned.furniture_fs, returned.subtype, returned.villa_furniture),
++                    (70, subtype, {'fs_value': 90} if subtype == 14 else None))
+ 
+     def test_bag_recycle_full_bag_preserves_layout_then_retries(self):
+         from native_mall import Mall
+--- before/static\mall\test_housing_villa_scheme_apply.py
++++ after/static\mall\test_housing_villa_scheme_apply.py
+@@ -156,14 +156,14 @@
+         self.submit(self.command(rotation=1), SAVE_FAILED)
+         self.assertEqual(self.store.path.read_bytes(), before)
+ 
+-    def bag_schemes(self):
++    def bag_schemes(self, *, bases=(0, 0)):
+         self.store.policies[183001] = saves.ItemPolicy('normal', 9999, allowed_flags=(0, 1))
+         self.store.policies[2002018] = saves.ItemPolicy('normal', 9999)
+         draft = deepcopy(self.store.state)
+         draft.items = [NormalItem(183001, draft.next_guid, 1, 0, flags=1, subtype=14,
+-                                 villa_furniture={'fs_value': 70}),
++                                 villa_furniture={'fs_value': 70}, furniture_fs=bases[0]),
+                        NormalItem(183001, draft.next_guid+1, 1, 1, flags=0, subtype=14,
+-                                 villa_furniture={'fs_value': 90})]
++                                 villa_furniture={'fs_value': 90}, furniture_fs=bases[1])]
+         draft.next_guid += 2
+         self.store._commit(draft)
+         row = replace(self.fixture.item, rid=self.fixture.item.rid+4, template=151,
+--- before/static\mall\test_housing_villa_transfer.py
++++ after/static\mall\test_housing_villa_transfer.py
+@@ -402,9 +402,9 @@
+         self.assertEqual(self.left.store.state.furniture[3021], 3)
+         self.assertEqual(self.right.store.state.furniture[3021], 5)
+ 
+-    def bag_layouts(self):
+-        self.own_land()
+-        for mall, flags in ((self.left, 1), (self.right, 0)):
++    def bag_layouts(self, *, bases=(0, 0)):
++        self.own_land()
++        for (mall, flags), base_fs in zip(((self.left, 1), (self.right, 0)), bases):
+             fengshui = 70 if flags else 90
+             mall.store.policies[183001] = saves.ItemPolicy('normal', 9999, allowed_flags=(0, 1))
+             mall.store.policies[2002018] = saves.ItemPolicy('normal', 9999)
+@@ -415,7 +415,8 @@
+             draft.furniture = {3021: 2}
+             draft.villa_furniture = dict(land=self.land, version=1, receipts={},
+                 entities=[pack_create_entity(item).hex() for item in (row, warehouse)],
+-                bag_sources={str(row.rid): [183001, flags, fengshui]})
++                bag_sources={str(row.rid): ([183001, flags, fengshui, base_fs] if base_fs
++                                          else [183001, flags, fengshui])})
+             mall.store._commit(draft)
+         self.assert_result(self.call(self.left, wire.TRANSFER_LIST, listing_body(self.land, '', 500_000)),
+                            wire.TRANSFER_LIST_REPLY, self.land)
+--- before/static\mall\test_housing_villa_level_craft.py
++++ after/static\mall\test_housing_villa_level_craft.py
+@@ -216,7 +216,7 @@
+         self.assertEqual(fresh.state.furniture, {801: 0, 3021: 1})
+         self.assertEqual(fresh.state.receipts, self.store.state.receipts)
+         fresh._commit(deepcopy(fresh.state))
+-        self.assertEqual(json.loads(fresh.path.read_bytes())['version'], 274)
++        self.assertEqual(json.loads(fresh.path.read_bytes())['version'], saves.VERSION)
+         self.assertEqual(fresh.state.furniture, {801: 0, 3021: 1})
+ 
+     def test_crafted_door_placement_recycle_and_reload_conserve_resources(self):

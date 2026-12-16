@@ -1,0 +1,15 @@
+--- a/native_fashion.py
++++ b/native_fashion.py
+@@ -36,10 +36,6 @@
+         proposed=self.mall.store.inventory_proposal(self.items.bag.items.values() if bag is None else bag,
+             {i:effect.powers[i] for i in (0,1)},effect.ready_at,
+             equipped=self.items.equipment,fashion_owned=owned,fashion_sets=sets,fashion_active=active,fashion_dyes=dyes)
+-        if proposed.story_opening.get('quest')==3302:
+-            from fashion_protocol import decode_set_wire
+-            selected=proposed.fashion_active
+-            worn=selected and 5092 in decode_set_wire(bytes.fromhex(proposed.fashion_sets[selected]))['fashion_ids']
+-            if used_fashion==5092 or worn:
+-                proposed.story_opening['bits']=1
++        if proposed.story_opening.get('quest')==3302 and used_fashion==5092:
++            proposed.story_opening['bits']=1
+         return self.commit_proposal(proposed,effects_only=effects_only)

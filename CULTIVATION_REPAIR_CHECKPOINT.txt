@@ -1,0 +1,97 @@
+历史检查点（2026-10-30）；最新状态请先读 CULTIVATION_REPAIR_CURRENT.txt。
+
+用户要求：心法、经脉、灵势、经纬正常使用；人物五维目前全0。
+用户明确授权当前五毒yuan1升130同时验收灵势(原120)和经纬(原130)。
+NPC聊天已正常停机备份并只改RID281475032260659为130，其他角色不改。
+
+协作与现场
+  REA SKILL§6授权并行分析；xinfa_repair、jingmai_repair、ling_jingwei_repair三代理。
+  此处root负责统一存档/事务、物品扩展、四系统router和最终五维compose。
+  NPC聊天01a18693-0a34-7ff3-aa95-4b8297d27604负责神兵，仍持当前运行窗口，
+  最新34c50427162a43fca6a5a5fe98b63f4e，GM80644，正在用户神兵重登保留验收。
+  当前勿启停/勿接半成cultivation打断；等NPC通知释放再重启。
+  评分聊天01a18a06-0a46-74e0-9278-a1061e611284独立功力/战力审计，
+  不改root核心；后续将基于最终profile给纯ratings/sync接口。
+  已持久授权跨聊天协调，三方不得并发覆盖或启动。
+
+已完成根层代码（未接Coordinator）
+  cultivation_state.py 严格JSON状态四namespace及成功回执。
+  native_purchase_store.py schema8，添加State.cultivation/cultivation_history，
+  可只读迁移2..7，保留schema7神兵、所有旧存档功能。先validate再单次atomic commit。
+  native_cultivation.py 通用适配器事务：quote纯计划、costs、materials、consumes精确GUID、
+  grants（含Equipment ext5）、notifications、native response、同包去重、备份、纯prepare_profile和post_commit。
+  role给quote的inventory为真实背包asdict只读副本。jingmai槽锁联动xinfa.unlocked_slots。
+  xinfa_xiuwei alias到xiuwei：两系统同Category1+215余额，D39同步，不是6CD。
+  目前新executor通过5项原子/回滚/满包/重试测试；暂无production adapter router。
+
+  native_items.EquipmentItem.lingshi optional dict，装备ext selector5插入13+6N字节，
+  不改NormalItem扩展。native_purchase_store保存、校验新字段。
+  static/test_lingshi_inventory.py 3项通过，含原39294F0 decoder完整消费。
+  static/test_cultivation_state.py 3项通过，含旧7纯读不写/保存保留/坏状态拒绝。
+  static/test_shenbing_state.py 10项通过；其旧版本fixture现删未来cultivation字段。
+  保持生产严格旧schema字段，不放宽来迎合错误fixture。
+
+  GM已按NPC请求补第7币神魄shenbing_soul，WALLETS、JS、HTML三份一致，
+  API currencies禁用服务尚不支持的下拉选项。native13已由NPC接。
+  static/test_gm_shenbing_currency.py通过，完整浏览器7币/9临时请求验收通过。
+  第8币修为xiuwei尚未接GM，后续需D39投影，不可塞进6CD。
+
+资源探针
+  observe_cultivation.py/.ps1：严格owned session身份+EXE SHA，只读sources，
+  独立static/cultivation/probe_plan.json，不覆盖NPC probe_plan。
+  runtime_20261030_222308：神兵gates及reward源已交NPC。
+  runtime_20261030_224210：deco、xinfa items、经脉12543原行，已交各owner。
+  static/cultivation/ui_request_capture.json：用户四入口已点，只新见458C。
+  真实458C type0/channel3/pos0/costbag0/costpos0，映射一元4441182，原成本1修为、全属性0。
+
+  已准备但未执行下一probe：
+  - static/xinfa/read_attributes.js：关键world+568、vec78/80、stride210，
+    原Additional Attribute表；心法AttrID3556、灵势810xxxx/经纬450xxxx不能直接当SkillData。
+  - static/jingmai/read_live_topology.js：查m_bDeleted是否仅编辑标记+Gem原数据。
+  - static/xinfa/read_items.js最新版：精确90书模板，完整ActorCollectXinFa/LearnXinfa2。
+  - static/cultivation/read_effects.js：1274 Skill/Attr原引用查询SkillData，
+    32MB有界；低ID可能missing应保留语义，不凭空学习。效果IDs清单effect_ids.json。
+  需在NPC释放后统一纯读；未启动，不误称已提取。
+
+独立模块
+  心法：xinfa_protocol.py（所有INFO/旧/新背包+ACK已CPU原decoder）、
+    native_xinfa.py、xinfa_catalog.py、xinfa_items.py，static/xinfa/AUDIT与12测试。
+    10固定页各5旧pos/5新index。书普通右键3E80学习6304→501/6333→516，
+    稳定方案为新书level0/exp0（旧累计阈值1级10/15），须消费书+写progress同事务。
+    459D旧累计经验升级/xiuwei，45A1满级突破，4572新研习精确材料/银两，4574满本层突破。
+    通用458C type1归心法（channel是old bagpos，不是640拓扑），root router必须分流。
+    等Additional Attribute表+副槽倍率证据后做实际合成，不把所有副槽全额叠加。
+
+  经脉：jingmai_protocol.py、jingmai_catalog.py、jingmai_gems.py，17测试通过。
+    INFO4588/89、普通冲穴458C type0、槽锁200..203、砭石458E镶/4590卸、页面、45A7培养。
+    普通ext13砭石道具可右键转独立gem；import_item_quote(...,guid=...)精确扣栈，
+    非绑定支持；绑定expire尚未证则拒绝。110101原新1级累计exp600，石母140101+1000→1600二级。
+    Gem和Normal attributes返回原字段，必须都进profile。修为和心法统一xiuwei，D39原u64。
+    目前Channel过滤m_bDeleted过严的风险待live topology，3:1..24是Gem槽不是空Normal。
+    QIAOXUE资源明确写已移除，勿凭残留7E95协议当现经脉上线。
+
+  灵势/经纬：lingshi_protocol.py、jingwei_protocol.py、native_lingshi_catalog.py、native_jingwei_catalog.py，
+    static/ling_jingwei各13+协议/业务测已过；两data/扩展CPU原decoder完整消费。
+    207F灵势data，19FC经纬bag/固定25格棋盘，8A18方案。
+    经纬named升级/镶卸/方案增删改切就绪，wire request字段仍需130角色实际点击核对。
+    灵势forge206C七字节，额外反绑定checkbox；原绿111池850:150。
+    root已允许明确本地重建随机策略：原默认权重/数量、allowed组不放回抽词条；
+    附加蓄势符8/32/60按本地百分制分母100，必须标注本地policy不声称原server。
+    仅已鉴定绿蓝先闭环，未知金待鉴定/高级逻辑不假成功。
+    iLingli为灵势功力缓存，需原Additional Attribute/评分计算，不能捏1300。
+
+五维/属性边界
+  已证明primary：0力道1根骨2气劲3身法4洞察5韧劲6功力7剑心，3FD前6，515可8。
+  旧base primary全0；Prime表只有韧劲/功力、累计语义未证，不凭等级造五维。
+  NPC现场神兵章节101原3力道2洞察已显示，515原native显示链正常。
+  root五维修复应恢复真实养成/装备加成并同步，不能把全0一概视为UI渲染坏。
+  重要domain：XML Definition.Id−1是515 wire index；资源E_RES enum不等。
+  评分chat证功力UIcache+DEC对应wire91(DefinitionId92)，资源enum93。
+  NPC神兵map已新增wire_index校正，勿退回旧enum写法。
+
+下一步
+  1. 等NPC释放或允许只读后统一提取AdditionalAttrs/Topology/书资源，分发agent。
+  2. 完成production adapter router、Items书/砭石进口、D39初始/扣费/GM修为。
+  3. 从真实表实现统一fresh-base profile compose（保留shenbing）、回调接Coordinator/GM改级/离线snapshot。
+  4. 130角色实际经纬/灵势点击锁字段，完成低阶forge、镶嵌、升级及schema8真保存。
+  5. 隔离事务/属性/旧功能回归后协调一次重启，玩家正常使用+重登保存验证，才最终宣布完成。

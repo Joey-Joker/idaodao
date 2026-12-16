@@ -1,0 +1,15 @@
+{
+  "schema": "one-use-local-dungeon-feique-cast",
+  "grants": [
+    {
+      "id": "3f14b9efe1da4627a1e6eb5a6c4fd8ca",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 3,
+      "boss_actor": 753147808288643,
+      "instance": 4159593302513609162,
+      "scene": "4cfe60f2b6f643a4a8a694719e609314",
+      "expires": 1793532885.679507
+    }
+  ]
+}

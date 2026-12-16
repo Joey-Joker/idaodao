@@ -1,0 +1,45 @@
+{
+  "scope": "Sparse speed attribute cache initialization; not proven keyboard unlock",
+  "candidate_sha256": "4d5addb7d212fb52e3a15d103380d732d99c553a006ad69c6581c567bd78c753",
+  "candidate_bytes": 6494,
+  "source_sha256": "ae839fd81e25783388efad788df2879737210a1d7a2bcd1d1ceac82435217b8c",
+  "notification_inner_bytes": 46,
+  "notification_inner_hex": "0000002e00000515000005150000000239000001f4000001f4000000003a000001f4000001f40000000000000000",
+  "entries": [
+    {
+      "type": 57,
+      "iBasic_value": 500,
+      "iMerged_value": 500,
+      "iCan_transform_value": 0
+    },
+    {
+      "type": 58,
+      "iBasic_value": 500,
+      "iMerged_value": 500,
+      "iCan_transform_value": 0
+    }
+  ],
+  "evidence": {
+    "opcode_name": "3d1f505 cmp515 ->3d1f72f ACTOR_ATTR_UPDATE",
+    "registration": "1d5400b ->1d196a0",
+    "codec": "3acfa40",
+    "entry_codec": "3acf310",
+    "entry_debug": "3acf440",
+    "consumer": "2f91990",
+    "consumer_destination": "actor+948+type*13, merged offset+5",
+    "wire_indexes": "attr_definition_original.xml Id-1, checked resource layout",
+    "values": "attr_career2_level1.json precision1 values500"
+  },
+  "assumptions": [
+    "dwCli_op_seq0 because this is an unsolicited initialization experiment",
+    "Send immediately after3fd in first320 group; no claim of authentic server ordering",
+    "Movement/input consumer of populated cache still requires runtime confirmation"
+  ],
+  "checks": [
+    "46-byte exact schema consumption",
+    "two entries bounded to0..168",
+    "speeds equal prior scene profile",
+    "replay roundtrip",
+    "EOF phantom isolated"
+  ]
+}

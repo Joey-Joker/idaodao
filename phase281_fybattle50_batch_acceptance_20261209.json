@@ -1,0 +1,200 @@
+{
+  "schema": "mall-gift-batch-acceptance-v1",
+  "recorded_at": "2026-12-09",
+  "status": "installed_targeted_and_batch_regression_verified",
+  "scope": {
+    "kind": "fybattle_random_pool",
+    "source_count": 50,
+    "pool_count": 43,
+    "policy_enabled": true,
+    "source_ids": [
+      "10510301",
+      "10510302",
+      "10510303",
+      "10510304",
+      "10510305",
+      "10510306",
+      "10510312",
+      "10510313",
+      "10510314",
+      "10510315",
+      "10510319",
+      "10510320",
+      "10510321",
+      "10510322",
+      "10510323",
+      "10510324",
+      "10510325",
+      "10510326",
+      "10510327",
+      "10510328",
+      "10510329",
+      "10510330",
+      "10510331",
+      "10510332",
+      "10510333",
+      "10510334",
+      "10510335",
+      "10510336",
+      "10510337",
+      "10510338",
+      "10510339",
+      "10510340",
+      "10510341",
+      "10510342",
+      "10510343",
+      "10510344",
+      "10510345",
+      "10510346",
+      "10510347",
+      "10510486",
+      "10510487",
+      "10510488",
+      "10510489",
+      "10510490",
+      "10510496",
+      "10510497",
+      "10510498",
+      "10510499",
+      "10510500",
+      "10510731"
+    ]
+  },
+  "implementation": {
+    "existing_runtime": [
+      "analysis/codex_takeover/native_fybattle_backend.py",
+      "analysis/codex_takeover/native_fybattle_use.py",
+      "analysis/codex_takeover/native_fybattle_service.py",
+      "analysis/codex_takeover/native_fybattle_lifecycle.py"
+    ],
+    "live_session_wiring": {
+      "career_session.py": [
+        "Service construction at line 631",
+        "portal route at line 726",
+        "native request dispatch at line 1315"
+      ]
+    },
+    "this_batch_change": "Added one batch test module covering all frozen source IDs through the native use entry, every pool reference, condition gates, shared bell cycle, context rejection, atomic save failure, warm replay, and cold restart replay.",
+    "policy": "Preserves the frozen 50-source and 43-pool policy, including the 10510731 check_pool=8334 and reward_pool=8479 asymmetry."
+  },
+  "verification": {
+    "frozen_source_audit": {
+      "command": "python verify_fybattle_scope50_20261207.py",
+      "result": "passed",
+      "tests": 7,
+      "duration_seconds": 0.387
+    },
+    "runtime_batch": {
+      "command": "python -m unittest test_native_fybattle_gifts -v",
+      "result": "passed",
+      "tests": 6,
+      "duration_seconds": 0.983
+    },
+    "unified_gift_regression": {
+      "command": "python -m unittest test_native_gifts test_weighted_gift_rewards test_native_fybattle_gifts",
+      "result": "39 passed, 3 failed of 42",
+      "duration_seconds": 369.416,
+      "failures": [
+        "test_native_gifts.GiftTests.test_original_catalog_all_recipes_are_resolved_literal_items: frozen head_print fixture lacks 8002",
+        "test_weighted_gift_rewards.WeightedGiftTests.test_catalog_recovers_only_complete_ordinary_pools: expected support set omits existing catalog entries",
+        "test_weighted_gift_rewards.WeightedGiftTests.test_special_offer_earned_boxes_and_fixed_wrappers_keep_original_counts_and_binding: rejecting random callback reached by special-offer path"
+      ]
+    },
+    "py_compile": "passed for the new batch test and four runtime modules",
+    "followup_after_unified_regression": {
+      "result": "passed",
+      "tests": 6,
+      "scope": "Reran the full focused fybattle batch after adding exhaustive 43-pool node/weight coverage; the 42-test unified regression had already completed before this assertion-only test addition."
+    }
+  },
+  "acceptance_checks": {
+    "all_50_sources_open_via_native_use": "passed",
+    "all_18_buff_prepare_sources_reject_in_original_order": "passed",
+    "600_second_bell_cycle_and_shared_stage_limit": "passed",
+    "missing_live_instance_rejected_without_mutation": "passed",
+    "real_atomic_replace_failure_rolls_back_then_same_request_succeeds": "passed",
+    "warm_retry_and_cold_restart_do_not_repeat_rewards_or_write": "passed",
+    "original_can_use_pool_and_reward_pool_mapping": "passed by frozen source audit; 10510731 asymmetric mapping retained",
+    "user_facing_live_session_integration": "source-verified in career_session.py; no client interaction run",
+    "all_43_pool_reward_nodes_and_weights_match_frozen_source": "passed"
+  },
+  "accounting": {
+    "baseline": {
+      "path": "D:\\天涯明月刀\\analysis\\mall_purchase_repair_nine_agents_20261127\\phase279_all_nonmall_worklist_20261206.json",
+      "unified_pending": 646,
+      "sha256": "4df9ffd167f56e90ef14215998fb7af1075bab51d57ffa0f929262713eb08f13"
+    },
+    "phase280_reconciled_sources": [
+      "2491510",
+      "2491521"
+    ],
+    "phase281_accepted_sources": [
+      "10510301",
+      "10510302",
+      "10510303",
+      "10510304",
+      "10510305",
+      "10510306",
+      "10510312",
+      "10510313",
+      "10510314",
+      "10510315",
+      "10510319",
+      "10510320",
+      "10510321",
+      "10510322",
+      "10510323",
+      "10510324",
+      "10510325",
+      "10510326",
+      "10510327",
+      "10510328",
+      "10510329",
+      "10510330",
+      "10510331",
+      "10510332",
+      "10510333",
+      "10510334",
+      "10510335",
+      "10510336",
+      "10510337",
+      "10510338",
+      "10510339",
+      "10510340",
+      "10510341",
+      "10510342",
+      "10510343",
+      "10510344",
+      "10510345",
+      "10510346",
+      "10510347",
+      "10510486",
+      "10510487",
+      "10510488",
+      "10510489",
+      "10510490",
+      "10510496",
+      "10510497",
+      "10510498",
+      "10510499",
+      "10510500",
+      "10510731"
+    ],
+    "remaining_from_this_baseline": 594,
+    "updated_worklist": "D:\\天涯明月刀\\analysis\\mall_purchase_repair_nine_agents_20261127\\phase281_all_nonmall_worklist_20261209.json",
+    "catalog_scope_note": "Fybattle sources remain outside the generic gift catalog compiler and are served by their dedicated live scene module; counted accepted only in this reconciled specialized runtime ledger."
+  },
+  "file_sha256": {
+    "analysis\\codex_takeover\\static\\gifts\\fybattle_scope50_20261207\\original_sources_and_pools.json": "db3890a8053e074a34f97f65602750ed91fe12008679e099e69cba3c5695cb93",
+    "analysis\\codex_takeover\\static\\gifts\\fybattle_scope50_20261207\\offline_runtime_policy.json": "075226e21e5eec3681bf7f5a8c05921020ca9d3048ed85d579ed62bf4d431a32",
+    "analysis\\codex_takeover\\static\\verify_fybattle_scope50_20261207.py": "43f3b3c5fb1b3fcc6f48f6406b9b121ca4880fef5a671b05b97cb05afa8d562f",
+    "analysis\\codex_takeover\\static\\test_native_fybattle_gifts.py": "c409ed20066b8a419a9dbe9d0bf1b8cf1d2ded6225cf36d961cc926f95db1963",
+    "analysis\\codex_takeover\\native_fybattle_backend.py": "70c7eea7716565e164de847ec01aa3f37158d7030e64e1ab6a7d9f0c64dfb8df",
+    "analysis\\codex_takeover\\native_fybattle_use.py": "284e582c53ccd4fc14224a289dc549934c40ebd397a753f708e137ee2198ffac",
+    "analysis\\codex_takeover\\native_fybattle_service.py": "a730d5209117e4963f2c9087adb4519c8bf56d01a6688d9fbe72ae49dd8f5901",
+    "analysis\\codex_takeover\\native_fybattle_lifecycle.py": "d2dee0ed287e1ab9315cdd55d70da66a6c70b268438c01b46bae6387158e6870",
+    "analysis/codex_takeover/static/test_native_fybattle_gifts.py": "6d4387170481a13411713b9a07b515869077582daa91148d418af6d2469826f0"
+  },
+  "main_runtime_modules_modified_this_batch": false,
+  "main_progress_ledger_modified": true
+}

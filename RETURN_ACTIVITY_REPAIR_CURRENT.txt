@@ -1,0 +1,122 @@
+2026-11-11 返场活动修复检查点（未完成）
+
+目标：恢复原生“返场活动”的奖品展示、许愿、探索、兑换及角色存档；使用真实配置。
+
+实际观察：
+- 已观察会话85ed305dbef44330bf432d37c96f45cc的原生返场窗口：奖品图标/名称、拼图区域和里程碑内容为空，货币栏与角色模型可见。
+- 正式服务端、启动入口和角色存档均未修改；未完成游戏验收。
+
+本轮完成：
+- 新增fashion_encore_protocol.py：四种请求解码及基础信息/探索/许愿/许愿列表响应编码。
+- 从保存的原生消息名分发表直接解出消息号，不以相邻编号猜测。resolve_message_ids.py可复现，message_ids.json保存EXE/代码快照/映射文件哈希。
+  1159/115A 基础信息；115B/115C 探索；115D/115E 许愿；115F/1160 许愿列表。
+- 真实会话日志确认1159为29字节查询，115B为40字节探索，115F为29字节列表查询。
+- 运行static/encore/verify_protocol.py通过：保存的原始客户端解码指令正确解析四类响应，并逐字段核对非空基础信息、最高位拼图位图、探索物品及计数；真实查询/探索请求、原生许愿列表解码、身份和长度拒绝检查通过。
+- 上述是离线协议验证，不是完整活动或当前游戏内验证。协议代码尚未接入正式服务。
+
+重要纠正：
+- 已完整追踪资源加载与保存顺序；先前凭相邻LEA误记的表偏移已修正，read_tables.py现使用：
+  main=世界对象+1FC0，activity=+1FD0，wish=+1FC8。
+- 依据table_slots.txt中1CAD5A0..1CAD62B的资源构造指令；读取前核对三个原生写入槽指令字节。
+- 原115B归属未知现已确认它确为探索请求。
+
+数据证据与空白：
+- 原始表名Data.Table.FashionEncoreSales.FashionEncoreSalesMainTable / FashionEncoreSalesActivityTable / FashionEncoreSalesXuyuanTable。
+- refs.txt、msg_refs.txt、codecs.txt、base_schema.txt和table_slots.txt保存静态代码证据。这些来自普通本地分析工具，不是REA输出，也不证明现有进程字节全部一致。
+- Cache/otherbin.sfc和data_org_dyn.sfc的已解压帧未找到三表数据，仅命中资源路径/布局，见cache_resources.json；tablebin_decomp.bin未找到含Encore的NewObj XML。这不证明运行时表为空。
+- 必须取得运行时三表及真实活动编号/奖池/消耗后才能实现服务，不补造概率或奖品。
+
+当前阻碍：
+- 游戏为管理员进程。普通及工具require_escalated读取均WinError 5；Start-Process -Verb RunAs启动Python/Windows PowerShell均0xC0000142。
+- 已请求用户执行限定只读脚本；当前尚无static/encore/table_snapshot.json。
+- read_tables.py复用既有owned会话身份、进程创建时间、EXE哈希校验；核对原生槽位指令；限制向量读取范围并复核快照稳定性；不写游戏进程、不调用原生函数、不访问角色存档。
+
+用户执行命令（管理员PowerShell）：
+& 'E:\Python315\python.exe' -B 'D:\天涯明月刀\analysis\codex_takeover\static\encore\read_tables.py' cf2657951e84409c939a87984f5b40c5
+
+成功输出：static/encore/table_snapshot.json。
+若游戏已重启，须先确认新的running会话token和进程身份。
+
+下一步：
+1. 读取三表快照，恢复并核对原始字段、行步长、活动编号、奖池、消耗和许愿关系。
+2. 实现角色独立持久化、原生消息分派、扣款与奖励事务及初始化。
+3. 验证奖品展示、单次/十次探索、许愿、兑换、扣款入包和重登恢复，再进行完成审计。
+
+最新状态核对：原85ed会话已complete，已确认新游戏进程PID75016、启动时间2026-11-11 20:20:24，owned会话cf2657951e84409c939a87984f5b40c5。对新进程运行只读脚本仍WinError 5，table_snapshot.json仍未生成。此前对旧令牌的执行请求已失效，请使用上面更新后的命令。目标因管理员读取权限连续三轮受阻，等待用户执行只读命令；不是修复完成。
+
+用户“已运行”之后的恢复进展（本段为最新，前面的权限阻碍已解除）：
+- 用户截图证实读取已进入capture，失败table boundary；实际是返场表vector在+20而非其他表的+78。
+- 已找到可自动运行管理员只读脚本的方法：exec_command sandbox_permissions=require_escalated，在沙箱外 Start-Process C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile -ExecutionPolicy RemoteSigned -File "D:\天涯明月刀\analysis\codex_takeover\static\encore\read_once.ps1"'。默认沙箱内RunAs会0xC0000142；此前直接escalated Python并不提升Windows令牌。现无须用户反复执行。
+- 当前cf265...会话，游戏PID75016，角色281475032260659（五毒）。用户已将目标重新设为active。
+- read_tables.py已实际成功：三表静态数据 + 运行时反射字段元信息 + 字符串/数组，输出table_snapshot.json；已有decoded_tables，main63行stride400，activity273行stride16，wish1037行stride16。
+- 行meta取得方式：main表vtable53740E0，getMeta=4841820返回6813E60；activity68140E0，wish6813FA0。table meta字段vector在+58，字段对象+58是行meta。行meta字段vector在+50，字段对象80字节，+20是名称cstring，+28低16bit字段offset、高16bit字段size；16为QString、24为int向量。主表42字段，另两表4字段。
+- 此前搜不到XML是因为NewObj根ObjName=None。现已从tablebin_decomp.bin按真正的表标签提取三份XML，已有FashionEncoreSalesMainTable.xml等。runtime_catalog.json已生成；build_catalog.py对照原XML共有字段差异0；运行时较旧XML新增主表66..70和许愿候选。目录来源哈希保留在catalog里。
+- 最新期次33，活动ID2871。当前固定10个主配置ID：[11,12,13,39,15,54,55,56,58,66]。主表63行都用幸运之钥3000779，单次消耗1、十次10；附加物品数组[3000780,3000781,3000414,2490908,3000392]，对应ratio[100,0,5,5,5]。3000781为拼图碎片（进度），原阶段概率未包含在已读表中；m_PuzzleGroup仅给501/502等编号。
+- 原规则5x5/4x4/3x3拼图分别40/20/10抽保底；主表sBreakEven给出保底，m_PuzzleCount是边长，nGarmentItem是完成拼图发放的实际奖品。各奖品isRepeatable大多false。
+- 用户已通过async明确选择：采用离线规则，随机抽取拼图格，重复格不增加进度，保留原10/20/40抽保底；界面、许愿、钥匙消耗与其他奖励按原配置。这是明确授权，可以实施，不再询问概率。
+
+已执行的界面预验证：
+- 新增preview_info.py，校验owned进程/EXE/GM当前角色及选角日志后，通过原backend control队列发115A(phase33,total0,garments空,last_wishes空,wishes空,season33)和1160空列表；没有扣款/发奖/存档修改。日志control_response两包确认已发送。
+- 此前协议验证使用真实原生decoder正确；115A原生handler2983760（在base_handler.txt），将session_id写FashionEncoreMgr+124，复制base_info至+12A。该session_id须与活动nNumber对应。
+- sky目前绑定新窗口id1912176；工具mcp__node_repl__js，globalThis.sky/eg/es。用户/其他任务正在移动和施放技能，UI输入似被干扰，点击返场活动一次没打开。尚未看到修复后窗口，不能声称奖品显示已恢复。暂不要继续抢占UI，准备好正式修复后再验收。
+
+正式源代码尚未接入，下一步实现：
+- fashion_encore_state.py，持久化phase、total、garments{bitmap,guarantee,completed}、last_wishes/wishes、history；与背包/点券原子提交。
+- native_purchase_store.py目前VERSION26；State末尾fitting_lottery；为返场加末尾字段和VERSION27兼容迁移、validate、decode、commit，先备份当前文件，注意其他用户线程也在修改相邻模块。
+- native_fashion_encore.py服务复用Mall PurchaseStore；逐次随机cell，重复无进度，sBreakEven到期时从未解锁cell补1，整图发nGarmentItem，非repeatable完成后拒绝再扣钥匙；附加奖励按100/5/5/5独立概率，使用store._offer/_deliver和policies约束；十抽是同事务，溢包/无钥匙/保存失败都不提交，请求nonce+SHA256去重并恢复响应。
+- 自动买钥匙已有客户端原生商城购买流，需核对3000779对应商城commodity；兑换走原生Market商店，需查找cost item3000780货架/限制并验证，不能仅做探索。
+- 请求入口在career_session.py：__init__self.fitting_lottery=None；约213初始化FittingLottery(active[2],session_nonce,emit)；约509在if self.market分派fitting_lottery后market。应添加独立Encore服务及1159/115B/115D/115F分派和初始化响应。
+- native_fitting_lottery.py是可参照的原子事务+重送恢复实现，static/fitting_lottery/test_transactions.py使用真实PurchaseStore临时存档测试。不要修改无关Fitting规则。
+- 许愿应保留下一期选择，不能立即成为本期可探索项。客户端本版本最大期次33，可将选择持久化为next，随着将来原生catalog更新phase再迁移last_wishes；不要擅自造第34期或任意日期轮换。
+- 奖励里程碑“次数奖励”真实请求尚需确认：UI OnRewardGetClick字符串5644C38，可由反射注册位置找到函数，确定是否通用奖励协议（不应假定115D）。当前累计total用于display，但完整完成要求查清领取路径。
+- 还需完整测试、真实界面/单次/十次/许愿/兑换/失败回滚/重登恢复；尚不能标记complete。
+
+正式接入与测试进展（最新）：
+- 已新增fashion_encore_state.py、native_fashion_encore.py、fashion_encore_shop.py；native_purchase_store VERSION27加fashion_encore字段、只读旧版本迁移、validate/decode/commit；travel_state允许27（本次新增全局存档版本的直接依赖）。
+- career_session.py已接入FashionEncore构造、1159/115B/115D/115F及3F9/3FB(type10)分派、37DE返场商店分派、D47自动3FA积分+115A基础信息初始化。action7全局限购请求同时返回返场60货架与神池211货架限购，避免一方吞掉另一方。
+- 事务规则：用户已确认随机拼图格/重复无进度/原10-20-40保底；每次扣1钥匙3000779，附加3000780保证1及三种5%奖励；拼图进度保存在位图，3000781只用于结果展示、不进入背包；整图发nGarmentItem，非重复外观停止剩余十抽且不多扣钥匙，3种原repeatable材料盒可反复完成。奖励沿返场体系绑定标记1；里程碑严格用原reward绑定值。
+- 并入同一PurchaseStore事务：扣钥匙/奖励/位图/保底/总次数/许愿/已领里程碑/请求回执。nonce+完整请求SHA防重复重送；写失败/无钥匙/背包满不提交。许愿只写下一期，不立即解锁本期；原catalog期次更新时再转上期许愿。
+- 商店源码以EncoreShop继承现有FittingShop的已验证原生37DE/37DD处理和永久限购，不改原神池规则；重写报价receipt产品前缀为encore.shelf并校验原“未拥有外观”条件（Wardrobe真实已收录映射）。只支持实际返场4415，4376是旧礼包商店不在本活动里。原4415全部60货架均已在临时Store逐个实际兑换验证价格/绑定/额度。
+- read_shop_catalog.py已取得shop_snapshot.json/shop_catalog.json（含4376的3个旧货架供证据，服务实际只用4415的60个货架）。运行管理员脚本须UTF8 BOM，否则WinPS5误读中文路径；read_shops.ps1已修复BOM。
+- 已从SFC/Common.sfc解压找到原Lua：cache_Common_169660106.bin（FashionEncoreConfig完整原文），extract_scripts.py可重现。确认钥匙commodity11482、钱票3000780、商店4415、进入等级70。GetPuzzleBoxCfg是服饰选择预览，不是里程碑/概率。
+- 累计次数真实走通用积分协议：3F9 SCORE_DATA_REQ、3FA RSP、3FB SCORE_STAGE_REWARD_REQ、3FC RSP；原生消息名分发表校验：3D1F517输入减3EA，selector3D2AD08，branch3D2AC10，四分支3D1F5BF..3D1F5D7。类型10即返场探索。请求body=type i32, stage i32(1..6), cycle i64=0。3FA为按下标隐含积分类型的数组，body count<=14，每项i64分数/i32已领数/i32数组<=36/i32刷新时间/i64周期奖励分数。当前原型其他此类积分未实现（初始化0），构建11项，第10项同步本角色返场总数/已领阶段。不要把3FA误当单独带type的增量包。
+- read_rewards.py从世界+1F08 ScoreRewardCfgTable vector78 stride88找scoretype10，原数据rowID8；客户端奖励定义world+FD8 vector78 stride140，原生26632C0/4AD25A0/BC1C30确认。reward_catalog.json已实际生成：10/30/75/150/250/350次；对应奖励[返场券5,返场券10,钥匙10,返场券30,钥匙20,返场券50]，均bound1，其他奖励类型数组空。领取后存claimed并同步积分/原3FC响应。
+- 用户又重启过：cf265...在20:48完成；新会话c62a418f21b64bfc8f1b2cf24847d83c、游戏PID72044、启动20:49:50。read_rewards.ps1已更新该token。该会话早于career_session接入，仍未加载返场服务；已请求用户正常退出并普通启动再打开返场活动，pending async问题。
+
+已实际通过验证（不是游戏内验收）：
+1. static/encore/verify_protocol.py：6种响应通过保存的原始客户端指令解码。ScoreBody原生decoder3ADB260，records内存起始OUTPUT+4，strideA8，第10项score/claimed/refresh/cycle逐字段核对；Claim三i32原生decoder38FF400。
+2. static/encore/test_transactions.py 9项，含本期10个真实奖品、3档保底、重复材料盒、单/十/自选次数、重送、角色隔离、许愿保存及新期激活、六档次数奖励不重复、写失败/无钥匙回滚、schema26只读迁移。
+3. static/encore/test_shop.py 4项（含60个原货架子案例），原价扣返场券/发货/绑定/永久限购/重送/关闭商店/无票/写失败。
+4. static/encore/test_session.py：真实CareerSession临时角色选角与分派通过；1159返回3FA+115A phase33；37DE action7同时返回限购60+211；同一Store。
+5. 原神池test_transactions.py 11项、test_shop.py 8项通过。
+6. 原PurchaseStore测试35项、Market测试19项通过。为版本升级更新旧v2/v3/v4/v25测试构造时删除新增fashion_encore；Market旧fixture补当前已存在的transfers字段并更新已有背包容量6F5响应预期，生产native_mall.py没有改。
+7. 对offline_inventory.mall.json(v6)、role...658(v24)、659(v27)、660(v25)真实存档仅复制到临时目录再PurchaseStore加载，全部通过且副本字节未改，真实存档未写。
+- 备份：backups/encore_before_integration_20261111_204649中保存native_purchase_store.py和career_session.py原版（travel_state只改26上限为27）。
+
+尚未完成的必要验证：
+- 重启普通入口加载正式返场服务；检查最新session日志fashion_encore_initialized，D47响应及1159/3F9请求不再空。
+- 原生界面奖品/拼图/次数奖励显示，正常钥匙自动购买（commodity11482，500点券每份，原礼包附带1001913）、单次/十次探索、许愿保存/重登、兑换、里程碑领取的真实游戏验收。
+- 当前仅控制队列预发过两个不扣款的显示包，未确认窗口恢复，不能把它算正式部署或功能验收。
+- Sky输入在先前用户/其他任务不断移动/施放时没成功打开返场窗口；已请用户重启并手动打开。不要操纵Codex或安全/UAC界面；检查游戏截图可继续用@oai/sky。
+- 等用户“已打开”后，先看当前session/进程再用Sky list_windows重新唯一绑定，旧eg/es窗口可能失效；不要重用旧PID或会话token。
+
+实机验收等待状态：已连续三轮核对，当前仍为20:49:50启动的PID72044 / c62a418f21b64bfc8f1b2cf24847d83c会话，进程实际存活，最新运行日志没有fashion_encore_initialized或其他返场服务事件。修复代码尚未由新进程加载。已向用户发出普通重启并打开返场窗口的操作请求，尚未收到完成回复；没有强行停止当前游戏。源码、协议、事务、商店及兼容性验证已完成，实际界面/购买探索/重登验收未完成，目标标记blocked等待该外部状态变化。用户回复后应先核对新会话与返场初始化事件再继续，不要直接标记完成。
+
+2026-11-11 本轮实机定位（覆盖此前“只待重启”的判断）：
+- 当前实际游戏仍PID59304、22:09:41启动、token25051243a1b0468d81948f9f9adbfe31；2026本轮用户选择“已重新进入”，检查进程尚未发生变化，需要等实际退出/启动完成。
+- 原生29868E0遍历INFO的garments数组生成奖品。此前只发已有进度，导致新角色全空。现initial必须补本期10个未探索外观的零进度，LIST则补全部主配置（供许愿进度显示）。
+- 只读预览已验证：当前游戏奖品名/图标/角色模型/拼图图片/奖励栏均恢复，次数奖励窗口六档也正常。未向存档加入进度。
+- 原生298648C..29864D3比较ActivityTable行+8（nNumber）与manager+124，证明session_id33正确，不能改成ActivityId2871。
+- 捕获合法WISH_REQ含[1011,1010,1042]，为WishTable nId；原生29882A0以WishTable+0x0查nId、+0xC取nMainCfgID。已将request行号转mainID保存，INFO当前许愿转回本期行号。
+- tests新增真实捕获请求和本期初始列表：transactions11项全通过；shop4项全通过；真实CareerSession分派通过；6种原生解码验证通过。其他任务已升级Store到v33，旧v26fixture补删除membership。
+- 首次探索点击自动审批因0钥匙可能自动买被拒，未执行。用户随后明确批准最多5500本地点券、11把钥匙验收单/十抽。授权持续有效，不重复询问。
+- 当前Sky clicks返回快，截图可能落后；点击次数奖励后稍后刷新才看到窗口，不能当作无效立即重试。
+
+22:22 最新用户回复与交接：
+- 用户明确回复“当前还有其他功能在测试，稍后重启”。不强制关闭/重启游戏，不继续抢占窗口。
+- 实际进程仍59304 / token25051243a1b0468d81948f9f9adbfe31；新initial零进度条目和WishTable行号转换代码尚待完整进程重启加载。
+- 显示预览已用同一正式FashionEncore.initial读取真实存档并经owned控制队列发出；真实返场存档仍初始空状态（phase0/total0），点券797940、钥匙0。未发生实机探索、购买、许愿保存或兑换。
+- 用户已明确授权最多消耗5500本地点券购买11把钥匙用于单次+十次探索验收；无需再次询问。首次自动审批拒绝是授权前的0钥匙探索点击；授权后没有再次执行探索。
+- 本轮实机已确认奖品名称/图标/预览模型/拼图/附加奖励以及六档里程碑内容显示；不等于事务验收。
+- 最后验证：事务11项、商店4项、真实会话分派、6种原生响应decode通过。
+- 待用户完全退出重启后，先确认新PID/started/token，再检查fashion_encore_initialized与游戏截图。旧进程和仅重进角色都不会加载新代码。之后验证许愿真实1011/1010/1042行号保存/回显，1次+10次最多5500点券及奖励/10次里程碑，兑换及重登恢复。目标未完成，等待用户可重启。

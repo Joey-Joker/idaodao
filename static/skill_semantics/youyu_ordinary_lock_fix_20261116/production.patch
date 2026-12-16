@@ -1,0 +1,213 @@
+--- a/fashion_youyu_transaction.py
++++ b/fashion_youyu_transaction.py
+@@ -42,7 +42,7 @@
+ 
+ class Transactions:
+     def __init__(self,peers):
+-        self.peers=peers;self.registry=peers.registry;self.reserved={};self.reply_busy=set()
++        self.peers=peers;self.registry=peers.registry;self.reserved={};self.reply_busy=set();self.ordinary_depth={}
+         from fashion_youyu_groups import Groups
+         self.groups=Groups(self.registry)
+ 
+@@ -68,6 +68,7 @@
+         leases=tuple(side.snapshot.lease for side in effects.sides)
+         if any(lease.token in self.reserved for lease in leases):raise ValueError('Youyu participant already has a transaction')
+         if any(lease.token in self.reply_busy for lease in leases):raise ValueError('Youyu participant has ordinary replies in flight')
++        if any(lease.token in self.ordinary_depth for lease in leases):raise ValueError('Youyu participant is executing ordinary gameplay')
+         job=_Job(effects,uuid.uuid4().hex,min(side.snapshot.observed_at+FRESH_SECONDS for side in effects.sides))
+         job.relation=self.groups.reserve(effects,job.token)
+         for lease in leases:self.reserved[lease.token]=job
+@@ -101,12 +102,26 @@
+             self._own()
+             return self.active is not None or self.lease.token in self.manager.reserved
+ 
++    def _begin_gameplay(self):
++        """调用方持Registry短锁，将准入检查与普通执行占用原子化。"""
++        self._own()
++        if self.blocked:raise ValueError('Youyu owner state is reserved')
++        depth=self.manager.ordinary_depth;token=self.lease.token
++        depth[token]=depth.get(token,0)+1
++
++    def _end_gameplay(self):
++        # 回调可以合法关闭角色；只解除旧token占用，不重新要求lease存活。
++        depth=self.manager.ordinary_depth;token=self.lease.token
++        depth[token]-=1
++        if depth[token]==0:del depth[token]
++
+     def run_gameplay(self,callback,*args,**kwargs):
+-        """暂装期间不运行Entry/NPC/Store普通更新；网络收包/断线仍由socket循环处理。"""
+-        with self.manager.registry.lock:
+-            self._own()
+-            if self.blocked:raise ValueError('Youyu owner state is reserved')
+-            return callback(*args,**kwargs)
++        """暂装期间不运行普通更新；各socket的Entry/Store计算不占共享长锁。"""
++        with self.manager.registry.lock:
++            self._begin_gameplay()
++        try:return callback(*args,**kwargs)
++        finally:
++            with self.manager.registry.lock:self._end_gameplay()
+ 
+     def start(self,effects):
+         with self.manager.registry.lock:
+--- a/fashion_youyu_cast.py
++++ b/fashion_youyu_cast.py
+@@ -74,7 +74,7 @@
+     def __init__(self,manager,lease,entry,context,host):
+         self.manager=manager;self.entry=entry;self.host=host;self.root=None;self.current=None;self.publication=None
+         self.tx=manager.transactions.owner(lease,entry,context,commit=self._charge,speed_owner=host)
+-        self._reply_iterator=None;self._reply_packets=deque();self._reply_call=False;self._known_phases=deque(maxlen=256)
++        self._reply_iterator=None;self._reply_packets=deque();self._reply_call=0;self._known_phases=deque(maxlen=256)
+         self.closed=False
+         self._deferred_cast=None;self._deferred_until=None;self._deferred_approval=None
+         self.peer_publication_error=None
+@@ -88,16 +88,24 @@
+     def run_gameplay(self,callback,*args,**kwargs):
+         with self.tx.manager.registry.lock:
+             if self.manager.delivery.blocked(self):raise ValueError('Youyu committed feedback pending')
+-            try:return self.tx.run_gameplay(callback,*args,**kwargs)
+-            finally:self._refresh_delivery()
++            self.tx._begin_gameplay()
++        try:return callback(*args,**kwargs)
++        finally:
++            with self.tx.manager.registry.lock:
++                try:self._refresh_delivery()
++                finally:self.tx._end_gameplay()
+ 
+     def run_steps(self,iterator):
+         """逐next加gate；暂停时保留传入iterator，调用方下一轮复用它。"""
+         while True:
+             with self.tx.manager.registry.lock:
+                 if self.blocked:return
++                self.tx._begin_gameplay()
++            try:
+                 try:packet=self.run_gameplay(next,iterator)
+                 except StopIteration:return
++            finally:
++                with self.tx.manager.registry.lock:self.tx._end_gameplay()
+             yield packet
+ 
+     def _refresh_delivery(self):
+@@ -144,23 +152,36 @@
+         with self.tx.manager.registry.lock:
+             self.tx._own()
+             if not self.can_dispatch:raise ValueError('Youyu ordinary reply batch still pending')
+-            self._reply_call=True;self._reply_busy()
+-            try:
+-                packets=self.run_gameplay(callback,*args)
++            self._reply_call+=1;self._reply_busy()
++        try:
++            packets=self.run_gameplay(callback,*args)
++            with self.tx.manager.registry.lock:
+                 if not self.closed:self._reply_packets.extend(packets or())
+-                return packets
+-            finally:self._reply_call=False;self._reply_busy()
++            return packets
++        finally:
++            with self.tx.manager.registry.lock:
++                self._reply_call-=1;self._reply_busy()
++
++    def _ordinary_step(self,factory):
++        if self._reply_iterator is None:self._reply_iterator=iter(factory())
++        return next(self._reply_iterator)
+ 
+     def ordinary_replies(self,factory):
+         while True:
+             with self.tx.manager.registry.lock:
+                 self.tx._own()
+                 if self.closed or self.blocked or self._reply_packets:return
+-                if self._reply_iterator is None:self._reply_iterator=iter(factory());self._reply_busy()
+-                try:packet=self.run_gameplay(next,self._reply_iterator)
++                self._reply_call+=1;self._reply_busy()
++            try:
++                try:packet=self.run_gameplay(self._ordinary_step,factory)
+                 except StopIteration:
+-                    self._reply_iterator=None;self._reply_busy();return
+-                if not self.closed:self._reply_packets.append(packet)
++                    with self.tx.manager.registry.lock:self._reply_iterator=None
++                    return
++                with self.tx.manager.registry.lock:
++                    if not self.closed:self._reply_packets.append(packet)
++            finally:
++                with self.tx.manager.registry.lock:
++                    self._reply_call-=1;self._reply_busy()
+             yield packet
+ 
+     def response_sent(self,connection,packet):
+@@ -310,7 +331,7 @@
+         elif request['spell_id']==LEAVE:
+             tokens.extend(lease.token for lease in self.tx.manager.groups.leave_participants(self.tx.lease)
+                           if lease is not self.tx.lease)
+-        return any(token in self.tx.manager.reply_busy or token in self.tx.manager.reserved
++        return any(token in self.tx.manager.reply_busy or token in self.tx.manager.ordinary_depth or token in self.tx.manager.reserved
+             or self.manager.delivery.blocked_lease(registry.peers[token].lease)for token in tokens)
+ 
+     def _resume_cast(self):
+@@ -505,7 +526,7 @@
+             self.manager.delivery.close(self)
+             self.manager.snapshots.pop(self.tx.lease.token,None)
+             self.tx.manager.peers.publish(self.tx.lease,None)
+-            self._reply_iterator=None;self._reply_packets.clear();self._reply_call=False;self._reply_busy()
++            self._reply_iterator=None;self._reply_packets.clear();self._reply_busy()
+             self.publication=None
+             self._cleanup=None
+             self.root=None;self.current=None
+--- a/career_session.py
++++ b/career_session.py
+@@ -583,7 +583,10 @@
+                     if len(self._youyu_requests)>=MAX_OUTBOX:raise ValueError('Youyu deferred request queue full')
+                     self._youyu_requests.append((mid,inner))
+                     return []
+-                return owner.dispatch(self._complete_request,mid,inner)
++                owner.tx._begin_gameplay()
++            try:return owner.dispatch(self._complete_request,mid,inner)
++            finally:
++                with owner.tx.manager.registry.lock:owner.tx._end_gameplay()
+         def _complete_request(self,mid,inner):
+             packets=self._dispatch_request(mid,inner)
+             if packets is None and self._next_response is not None:return self._next_response(inner)
+@@ -934,17 +937,28 @@
+                 yield from owner.ordinary_replies(self._iter_replies)
+                 if self.player_combat is not None and self.player_combat.blocked:return
+                 if owner._reply_iterator is not None or self.fashion_youyu is not owner:return
+-            while self._youyu_requests and owner.can_dispatch:
+-                mid,inner=self._youyu_requests.popleft()
+-                packets=owner.dispatch(self._complete_request,mid,inner)
++            while self._youyu_requests:
++                with owner.tx.manager.registry.lock:
++                    if not owner.can_dispatch:break
++                    owner.tx._begin_gameplay()
++                    mid,inner=self._youyu_requests.popleft()
++                try:packets=owner.dispatch(self._complete_request,mid,inner)
++                finally:
++                    with owner.tx.manager.registry.lock:owner.tx._end_gameplay()
+                 yield from packets or()
+                 if self.player_combat is not None and self.player_combat.blocked:return
+                 if self.fashion_youyu is not owner:return
+             if self._youyu_requests and owner._deferred_cast is None:return
+-            if owner.can_dispatch:
++            with owner.tx.manager.registry.lock:
++                scene_dispatch=owner.can_dispatch
++                if scene_dispatch:owner.tx._begin_gameplay()
++            if scene_dispatch:
+                 # 场景控制可能在提交后关闭本owner；先交付完整原生批次，
+                 # 不把它放进关闭时会释放的普通逐包generator。
+-                yield from owner.dispatch(self._scene_control_replies)
++                try:packets=owner.dispatch(self._scene_control_replies)
++                finally:
++                    with owner.tx.manager.registry.lock:owner.tx._end_gameplay()
++                yield from packets
+                 if self.fashion_youyu is not owner:return
+             if not resumed:yield from owner.ordinary_replies(self._iter_replies)
+         def _scene_control_replies(self):
+--- a/fashion_youyu_delivery.py
++++ b/fashion_youyu_delivery.py
+@@ -189,6 +189,9 @@
+                 if(publication.phase.get(token)is not packet or self.registry.clock()>publication.phase_until
+                    or publication.sent[token]!=len(publication.roots[token])):return True
+             else:raise ValueError('Youyu delivery phase kind changed')
++            # 源普通回调结束后才复核动作寿命；保留原待发凭据，已提交Buff/Speed不受阻。
++            if (ticket.kind=='default'or ticket.raw==publication.ack)and publication.source.token in owner.tx.manager.ordinary_depth:
++                return True
+             connection.sendall(wire(packet))
+             if ticket.kind=='root':
+                 keys={scope[0]:publication.keys[lease]for lease,scope in publication.scopes.items()}

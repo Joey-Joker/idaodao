@@ -1,0 +1,116 @@
+{
+  "schema": "overnight-locomotion-checkpoint-v1",
+  "created": 1793642258.8226688,
+  "human_authorization": "剩余项目请您帮我修改测试，我要睡觉了",
+  "manual_testing_no_longer_required_for_this_scope": true,
+  "scope": [
+    "four-direction rolls",
+    "first/second jump and held third qinggong",
+    "run/qinggong switching",
+    "equipped mount",
+    "original我意凌云 books and real skill route"
+  ],
+  "shared_constraint": "No client start until all-career description/Qisha-Wuqu-Pojun task completes;then sole identity owner freezes/starts once combined",
+  "current_session": "73208591e1824a5db6d5b0a047f51d24",
+  "current_state": "complete_after_crash;no live process available",
+  "sole_start_stop_owner": "01a18a19-5295-7343-8e96-77dea0322721",
+  "production_owned_files_all_released": true,
+  "production_sha256": {
+    "native_roll_completion.py": "a09a7ec767f3d99c63fd52e5fe5aeb77f4d1e6a339007a49f8800e9bdf42ff33",
+    "native_entry_motion.py": "2c9c96dabba9a7d9e172940fdb1a397bdf96f57a9fcf44f5acd55f06b45af207",
+    "native_roll_ground.py": "b3fa25dfa7cd1e31889c6f2086e686b6095d88cc289f6c1127989b06973b6bdc",
+    "static/npc/terrain_bridge.js": "e332af7c9c2280b5c3bfadd64ed5793825cb9b266ddb0e926a76e96074b8eb23",
+    "native_skill_test_control.py": "5dc81ac06a55048d41a3b82a0b425fb4c48de58e91cd345f1ca7ba74db44b5dc"
+  },
+  "evidence_sha256": {
+    "static/movement/ROLL_GROUND_REPAIR_READY_20261103.json": "2f5beddeabdfe7de331205d00601c76da03d83ea9c70c9acbe14d8cf5faffd5e",
+    "static/movement/CURRENT_BOOK_COPY_QA_20261103.json": "7f1a70226656598c552ebc235060873394b6a9e92509431915ce66b5a5a349ed",
+    "static/movement/soar_descend_audit_20261103.json": "eb3d1e0eb2ff18a2d07366e17ac29e744eaa453af62ec2e8feec301e3f881b36",
+    "static/movement/jump_stage_scope_proposal_20261103.json": "3a5a38837a07dc2158d308d5d32854ef99f95b326d5899dd5cf99596674c4277"
+  },
+  "completed": [
+    "Human confirmed4 directions move;then reported short distance and open-ground stuck/pullback",
+    "Production rolls now600cm explicit offline policy,other4career fallback300cm;original source cost and collision retained",
+    "HS1/3/4 no longer inherit completed-action800ms hold",
+    "Fresh owned sample before height reply;bounded2 roll requery,knownonfootAirfalse,scale/layer/source guards,unchanged5s deadline",
+    "16 production-only route/Store-failure/Mana/scene/flow/distance checks plus actual-JS VM and old position Node suite passed",
+    "QA dispatch fixed original4HS intrinsic proof and actual union3,self;10 normal-handler tests passed,no187 grants or arbitrary hidden routes",
+    "Latest real schema21 yuan1 copied to temporary directory;one existingbook use,persist schema22,replay,reload all passed and every unrelatedStatefield preserved",
+    "All3 real inventory files unchanged and both real2490080 books remain at35/36",
+    "947 saved native samples contain44 actualAirtrue and agree with original bit18/forced/extra predicate;no wallclock prevents skill-specific attribution"
+  ],
+  "unresolved": [
+    "No live6m arrival or open-ground collision regression yet",
+    "No complete original14 career我意凌云 producer definitions until fixed collector executes",
+    "Second/third fullSkill rows and originalproducer source exist,but11012/11013/19050 definitions and marker lifecycle not recovered",
+    "Native45 only readsheight;SoarD=horizontal speedfactor;no justified Slide6args to46wire mapping;do not guess other fields",
+    "No keyboard-hold physical proof;synthetic C2S always labelled and native UI/role context must be genuine"
+  ],
+  "collectors": {
+    "special_jump64_and_switch2": {
+      "cli": "E:\\Python315\\python.exe -B analysis/codex_takeover/static/movement/read_special_jump_resources.py --session <new_owned_running32hex>",
+      "sha256": {
+        "static/movement/read_special_jump_resources.py": "6330e905babc51c061e7893937a8a38cabb0328b388587d4ee5cd2b9ed40e541",
+        "static/movement/special_jump_resource_reader.py": "45fbe4f238df2947e0cf9d108c0c316b5ff724a6b4253109801851892793cb75",
+        "static/movement/special_jump_resource_request.json": "882b5b828d09ecfc49d77c175f52b93b8ab783c4431ca11ff2efa3e10cba73a6"
+      },
+      "executed_live": false
+    },
+    "roll_behavior8": {
+      "cli": "E:\\Python315\\python.exe -B analysis/codex_takeover/read_roll_motion_resources.py --session <new_owned_running32hex>",
+      "sha256": {
+        "read_roll_motion_resources.py": "6fde19e2b5666b775c3464eb371a53b48c93b057cff51e81793a6664872a7726",
+        "static/movement/roll_motion_reader_20261103.py": "ea37c20bfd82245e74fcfcaa65e474141a08d95dec289be60ffc83975466edc2",
+        "static/movement/roll_motion_request_20261103.json": "4f11ee3e20671462c4286462897ae16ca42b9c6696d626f19b965daf02a23fe4"
+      },
+      "executed_live": false
+    },
+    "ordinary_jump_behavior3": {
+      "cli": "E:\\Python315\\python.exe -B analysis/codex_takeover/read_jump_motion_resources.py --session <new_owned_running32hex>",
+      "sha256": {
+        "read_jump_motion_resources.py": "9a1f78edcae9b5766409df3bb4465be2a4cf2be3ac8082bbfe102a72b9eb5270",
+        "static/movement/jump_motion_reader_20261103.py": "4484af3c13fcaa91c1e525d8ccc831420ecf0d4a1dce9a87a69ba3b4d8c4bc1a",
+        "static/movement/jump_motion_request_20261103.json": "61e860c1afb7d2523c178978b2767bfe4f0026cfdb9dfdcafad21f49d2b2d706"
+      },
+      "executed_live": false
+    },
+    "stage_buff_templates4": {
+      "cli": "E:\\Python315\\python.exe -B analysis/codex_takeover/static/movement/read_jump_stage_buffs.py --session <new_owned_running32hex>",
+      "sha256": {
+        "static/movement/read_jump_stage_buffs.py": "ea05e8f9e0ac47207d76d718762d573f1fb2428d79e1a998fb4c8b9b0058edb5",
+        "static/movement/jump_stage_buff_reader.py": "b2d81fd18c45552746355a2347b203466ccb23ffc1caa3f858284b0478a639ec",
+        "static/movement/jump_stage_buff_request.json": "c41edb9ff44ada74c30bcf0f420194a2b2b9c92fc4c5ec13a30598acd8d1e3ae"
+      },
+      "executed_live": false
+    },
+    "active_stage_facts4": {
+      "cli": "E:\\Python315\\python.exe -B analysis/codex_takeover/static/movement/read_active_jump_facts.py --session <new_owned_running32hex> --phase pre_jump|first_jump|second_jump|after_land",
+      "sha256": {
+        "static/movement/read_active_jump_facts.py": "7e43068361f172850c011daad537e76d8378dd60271f673a9591d3c52afb4371",
+        "static/movement/active_jump_fact_reader.py": "c94f9553bb551275dfbcc68b36a703c89ac68ccf1b7dc5f729ed50da6b07e247",
+        "static/movement/active_jump_fact_request.json": "63d9fc2f120110224c531f005758147a4d05d0e28f78453fd860381789e11fd1"
+      },
+      "executed_live": false
+    }
+  },
+  "next_steps": [
+    "Wait for sole owner all-career completion and explicit shared runtime slot;do not launch or read completed732",
+    "Freeze must include new lazy native_roll_ground.py and finalNativeTestControl;oldb187/207/197 manifests are historical only",
+    "After original native/manual role selection659+fully ready scene,record fresh host-timestamped samples if owner added trace timestamps",
+    "Use original normal C2S grant runner to test4HS self roots and actual arrival,pullback,groundheight,one-cost;do not infer physics from issued31",
+    "After safe casts materialize cached behavior if necessary,run fixed8 and3 read-only collectors once;empty movementgroups remainsunknown",
+    "Run fixed64skill+2switchBuff and4stageBuff collectors;inspect original QS/behavior before implementing source-qualified missing routes",
+    "Use fixed659 active-state snapshots around normal jumps to distinguish native existingmarker generation from missingserver state;never auto-add fromACK",
+    "Mount/dismount and firstjump normal route need actualnative sample validation;book actualUI only when available,temporary-copy backend check alreadypassed",
+    "Preserve latestGod13level17 and alluser progress;never restore freeze-time role hashes or create test roles"
+  ],
+  "heading_followup": {
+    "source_owner": "identity",
+    "live_verified": false,
+    "logical_facing": "physics+E0/E4 via original actor+D0/view+230",
+    "instant_physics_vector": "physics+D8/DC diagnostic only",
+    "position_and_fresh_origin_JS_regression": "both passed",
+    "proof": "static/skill_semantics/native_facing_static_proof_20261103.json",
+    "native_facing_fact_sha256": "0b049ad42508045ccba483a75030eef80ebae1a794dcfb87bb894da8b114e9d0"
+  }
+}

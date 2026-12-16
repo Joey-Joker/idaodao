@@ -1,0 +1,20 @@
+--- native_career_phase_sources.before.py
++++ native_career_phase_sources.py
+@@ -7,7 +7,7 @@
+ """
+ import copy,pickle
+ from collections import OrderedDict
+-from native_dungeon_damage import catalog_from_profile,_raw_node,_resolve
++from native_dungeon_damage import catalog_from_profile,_profile_catalog,_raw_node,_resolve
+ 
+ 
+ def _special_catalog(controller,row):
+@@ -59,7 +59,7 @@
+         cached=(profile_key,OrderedDict());controller._career_damage_resolution_cache=cached
+     rows=cached[1];key=pickle.dumps(node,protocol=5)
+     if key not in rows:
+-        _,leaves,notes=_overlay(catalog_from_profile(controller.profile),node)
++        _,leaves,notes=_overlay(pickle.loads(_profile_catalog(profile_key)),node)
+         rows[key]=(leaves,notes)
+         if len(rows)>128:rows.popitem(last=False)
+     else:rows.move_to_end(key)

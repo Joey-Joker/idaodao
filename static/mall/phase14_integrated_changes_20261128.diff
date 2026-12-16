@@ -1,0 +1,66 @@
+--- D:\天涯明月刀\analysis\codex_takeover\static\mall\phase14_vip_observer_identity_20261128.production_before.js
++++ D:\天涯明月刀\analysis\codex_takeover\static\learning\status_vip_observer_20261127.js
+@@ -169,7 +169,9 @@
+    const b=budget(io),packet=address(ptr(this.context.r13)),opcode=b.u(packet);
+    if(opcode!==0x1f55&&opcode!==0x1f5f)return;
+    const id=identity(b,t.connection),target=pointer(b.q(at(0x4eb2538)));
+-   finish(b,id);t.candidate={identity:id,packet,opcode,target,hostBefore:io.now(),time64:null};
++   finish(b,id);
++    if(generation!==null&&!sameIdentity(generation.identity,id))invalidate();
++    t.candidate={identity:id,packet,opcode,target,hostBefore:io.now(),time64:null};
+   }
+   function clockTime(opcode){return function(){
+    const t=top(this,'tick',0x1b8n),c=t.candidate;
+
+--- D:\天涯明月刀\analysis\codex_takeover\static\mall\phase14_paint_unmount_20261128.before.py
++++ D:\天涯明月刀\analysis\codex_takeover\native_hair_palette.py
+@@ -216,10 +216,13 @@
+     success = response(UNMOUNT_RESULT, struct.pack('>iQ',0,rid))
+     with transaction_lock(store):
+         previous_state = store.state
++        replay = False
+         try:
+             store.assert_current_save()
+             state = store.state
+-            if any(key in rec.get('history',{}) for rec in state.fashion_dyes.values()):
++            replay = any(key in rec.get('history',{}) for rec in state.fashion_dyes.values())
++            if replay:
++                fashion.mall._restore()
+                 return [*fashion.mall.snapshot_packets(),fashion.initial(),snapshot(state),success]
+             fid = mounted_palettes(state).get(rid)
+             if fid is None:
+@@ -250,7 +253,7 @@
+             store._consume_exchange_items(proposed,*costs()[boards()[board][2]]['Unmount'])
+             cleanup = fashion.commit(bag=proposed.items,sets=sets,dyes=records)
+         except (ValueError,OSError) as error:
+-            if isinstance(error,OSError) and store.state is not previous_state:raise
++            if replay or store.state is not previous_state:raise
+             fashion.emit('hair_palette_unmount_rejected',rid=rid,reason=str(error))
+             return [response(UNMOUNT_RESULT,struct.pack('>iQ',-120008,rid))]
+         return [*cleanup,*fashion.mall.snapshot_packets(),fashion.initial(),snapshot(store.state),success,
+
+--- D:\天涯明月刀\analysis\codex_takeover\static\mall\phase14_qizhen_claim_wallet_20261128.production_before.py
++++ D:\天涯明月刀\analysis\codex_takeover\native_fitting_lottery.py
+@@ -410,4 +410,6 @@
+         if mid==DRAW_REQ and request[0] in BOUND_WENXIN_ACTIVITIES:policy='bound-wenxin-published-rates'
+         if mid==DRAW_REQ and request[0] in POINT_WENXIN_ACTIVITIES:policy='point-wenxin-published-rates'
+         self.emit('fitting_lottery_committed',actor=self.mall.actor,opcode=mid,request=request,policy=policy)
+-        return [*self.mall.snapshot_packets(),packet,*self.shop.condition_updates(),self.initial()]
++        packets=self.mall.snapshot_packets()
++        if mid==REWARD_REQ and request[0]==QIZHEN_ACTIVITY:packets.extend((self.mall.account(),self.mall.money()))
++        return [*packets,packet,*self.shop.condition_updates(),self.initial()]
+
+--- D:\天涯明月刀\analysis\codex_takeover\static\mall\phase14_qizhen_claim_wallet_20261128.test_before.py
++++ D:\天涯明月刀\analysis\codex_takeover\static\test_qizhen_milestone_consumer_20261126.py
+@@ -116,7 +116,10 @@
+     def assert_replay(self, replies, original):
+         self.assertEqual([p for p in replies if roles.op(p) in (0x3a68, 0x6cd)],
+                          [self.mall.account(), self.mall.money()])
+-        self.assertEqual([p for p in replies if roles.op(p) not in (0x3a68, 0x6cd)], original)
++        self.assertEqual([p for p in original if roles.op(p) in (0x3a68, 0x6cd)],
++                         [self.mall.account(), self.mall.money()])
++        self.assertEqual([p for p in replies if roles.op(p) not in (0x3a68, 0x6cd)],
++                         [p for p in original if roles.op(p) not in (0x3a68, 0x6cd)])
+ 
+     def cold(self):
+         self.session.close()

@@ -1,0 +1,678 @@
+--- before/housing_villa_catalog.py
++++ after/housing_villa_catalog.py
+@@ -9,6 +9,7 @@
+ SOURCE = Path(__file__).with_name('static') / 'mall/villa_original_catalog_20261128.json'
+ MAP = 260007
+ PLANE = 517315
++MATERIAL_SAVE_VERSION = 273
+ 
+ 
+ @cache
+@@ -57,6 +58,16 @@
+     return {int(tid): row for tid, row in json.loads(source.read_bytes())['rows'].items()}
+ 
+ 
++def furniture_material(tid):
++    return int(furniture().get(tid, {}).get('iBindEntityId', 0)) or tid
++
++
++@cache
++def variant_materials():
++    return frozenset(int(row['iBindEntityId']) for row in furniture().values()
++                     if int(row.get('iBindEntityId', 0)))
++
++
+ @cache
+ def bag_furniture():
+     return {int(row['iItemRewardId']): tid for tid, row in furniture().items()
+--- before/housing_villa_placement.py
++++ after/housing_villa_placement.py
+@@ -83,7 +83,8 @@
+         rid, template = row[:2]
+         base = placed[rid].template
+         if (template not in (0, base)
+-                and int(catalog.furniture().get(template, {}).get('iBindEntityId', 0)) != base):
++                and (template not in catalog.furniture()
++                     or catalog.furniture_material(template) != catalog.furniture_material(base))):
+             return False
+         seen.add(rid)
+     return True
+@@ -104,7 +105,7 @@
+         return
+     if (type(layout) is not dict
+             or not {'land', 'version', 'entities', 'receipts'} <= layout.keys()
+-            or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'merged', 'statuses', 'water', 'grass', 'ground', 'voxels'}):
++            or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'warehouse_sources', 'merged', 'statuses', 'water', 'grass', 'ground', 'voxels'}):
+         raise ValueError('别业家具存档结构无效')
+     land, version = layout['land'], layout['version']
+     if (type(land) is not int or land not in catalog.local_lands()
+@@ -155,10 +156,20 @@
+                 or len(source) == 3 and not 0 <= source[2] <= 255
+                 or placed[int(rid)].fengshui != (source[2] if len(source) == 3 else 0)):
+             raise ValueError('别业背包家具与原物品不一致')
++    warehouse_sources = layout.get('warehouse_sources', {})
++    if type(warehouse_sources) is not dict:
++        raise ValueError('别业仓库材料来源无效')
++    for rid, tid in warehouse_sources.items():
++        if (type(rid) is not str or re.fullmatch('[1-9][0-9]*', rid) is None
++                or int(rid) not in placed or rid in sources or type(tid) is not int
++                or tid not in warehouse or tid == placed[int(rid)].template
++                or tid != catalog.furniture_material(placed[int(rid)].template)):
++            raise ValueError('别业仓库材料与实体不一致')
+     counts = Counter(row.template for row in placed.values())
+     for row in placed.values():
+         if (not row.rid or row.rid == land
+-                or (row.template not in warehouse and str(row.rid) not in sources)
++                or (warehouse_sources.get(str(row.rid), row.template) not in warehouse
++                    and str(row.rid) not in sources)
+                 or row.template not in catalog.furniture() or not in_land(row, land)
+                 or not _valid_parent(placed, row.rid, row.parent, land)):
+             raise ValueError('别业家具坐标、来源或父节点无效')
+@@ -249,12 +260,17 @@
+             for index in range(0, len(rows), 1000)]
+ 
+ 
++def warehouse_counts(layout):
++    sources = layout.get('bag_sources', {})
++    materials = layout.get('warehouse_sources', {})
++    return Counter(materials.get(str(row.rid), row.template) for row in entities(layout).values()
++                   if str(row.rid) not in sources)
++
++
+ def warehouse_snapshot(state, *, updated=None):
+     from housing_furniture import warehouse_packet
+ 
+-    sources = state.villa_furniture.get('bag_sources', {})
+-    placed = Counter(row.template for row in entities(state.villa_furniture).values()
+-                     if str(row.rid) not in sources)
++    placed = warehouse_counts(state.villa_furniture)
+     return warehouse_packet(state.furniture if updated is None else updated, full=updated is None,
+                             land_placements=placed)
+ 
+@@ -265,7 +281,8 @@
+ 
+     placed = entities(draft.villa_furniture)
+     sources = draft.villa_furniture.get('bag_sources', {})
+-    counts = Counter(placed[rid].template for rid in rids if str(rid) not in sources)
++    materials = draft.villa_furniture.get('warehouse_sources', {})
++    counts = Counter(materials.get(str(rid), placed[rid].template) for rid in rids if str(rid) not in sources)
+     if any(draft.furniture[tid]+count > MAX_COUNT for tid, count in counts.items()):
+         raise PurchaseError('家具仓库容量不足')
+     bag = Counter(tuple(sources[str(rid)]) for rid in rids if str(rid) in sources)
+@@ -435,6 +452,7 @@
+             return reject(ENTITY_NOT_FOUND)
+         draft = deepcopy(owner_store.state)
+         sources = deepcopy(layout.get('bag_sources', {}))
++        materials = deepcopy(layout.get('warehouse_sources', {}))
+         mappings = []
+         if setting_status:
+             row, = command.entities
+@@ -446,7 +464,7 @@
+                 return reject(ENTITY_NOT_FOUND)
+             from native_items import NormalItem
+ 
+-            quantities = Counter(row.template for row, (kind, _) in zip(command.entities, command.sources)
++            quantities = Counter(catalog.furniture_material(row.template) for row, (kind, _) in zip(command.entities, command.sources)
+                                  if kind == 2)
+             if any(tid not in catalog.furniture() or draft.furniture.get(tid, 0) < count
+                    for tid, count in quantities.items()):
+@@ -454,7 +472,7 @@
+             bag_sources = {}
+             for row, (kind, source) in zip(command.entities, command.sources):
+                 if kind == 2:
+-                    if row.fengshui or source != (row.template, row.fengshui, 1):
++                    if row.fengshui or source != (catalog.furniture_material(row.template), 0, 1):
+                         return reject(WAREHOUSE_SHORTAGE)
+                 elif kind == 1:
+                     item = next((item for item in draft.items
+@@ -496,6 +514,8 @@
+                 placed[rid] = replace(row, rid=rid, parent=identities.get(row.parent, row.parent))
+                 if row.rid in bag_sources:
+                     sources[str(rid)] = bag_sources[row.rid]
++                elif catalog.furniture_material(row.template) != row.template:
++                    materials[str(rid)] = catalog.furniture_material(row.template)
+                 changed.append(placed[rid])
+             if any(not _valid_parent(placed, row.rid, row.parent, land) for row in changed):
+                 return reject(INVALID_PARENT)
+@@ -557,6 +577,7 @@
+             for rid in seen:
+                 del placed[rid]
+                 sources.pop(str(rid), None)
++                materials.pop(str(rid), None)
+             update = entity_update(ENTITY_REMOVE, tuple(row.rid for row in reversed(removal)),
+                                    merged=command.merged)
+         reply = (single_wire.reply(single_command, version+1) if single_entity else
+@@ -564,6 +585,8 @@
+                             lands=tuple((target, value+1) for target, value in versions.items())))
+         draft.villa_furniture = dict(land=land, version=version+1,
+             entities=[pack_create_entity(row).hex() for row in placed.values()], receipts={})
++        if materials:
++            draft.villa_furniture['warehouse_sources'] = materials
+         for field in ('water', 'grass', 'ground', 'voxels'):
+             if field in layout:
+                 draft.villa_furniture[field] = deepcopy(layout[field])
+--- before/housing_villa_scheme_apply.py
++++ after/housing_villa_scheme_apply.py
+@@ -22,9 +22,8 @@
+ 
+ 
+ def source_counts(layout):
+-    rows = placement.entities(layout)
+     sources = layout.get('bag_sources', {})
+-    warehouse = Counter(row.template for row in rows.values() if str(row.rid) not in sources)
++    warehouse = placement.warehouse_counts(layout)
+     bag = Counter(tuple(source) for source in sources.values())
+     return warehouse, bag
+ 
+@@ -103,6 +102,9 @@
+     if saved.get('bag_sources'):
+         layout['bag_sources'] = {str(identities[int(rid)]): list(source)
+                                  for rid, source in saved['bag_sources'].items()}
++    if saved.get('warehouse_sources'):
++        layout['warehouse_sources'] = {str(identities[int(rid)]): tid
++                                       for rid, tid in saved['warehouse_sources'].items()}
+     if saved.get('statuses'):
+         layout['statuses'] = [[identities[rid], speed, direction] for rid, speed, direction in saved['statuses']]
+     if saved.get('merged'):
+--- before/housing_villa_schemes.py
++++ after/housing_villa_schemes.py
+@@ -93,7 +93,7 @@
+         for layout in layouts:
+             if (type(layout) is not dict
+                     or not {'land', 'version', 'entities', 'receipts'} <= layout.keys()
+-                    or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'merged', 'statuses', 'water', 'grass', 'ground', 'voxels'}):
++                    or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'warehouse_sources', 'merged', 'statuses', 'water', 'grass', 'ground', 'voxels'}):
+                 raise ValueError('别业方案布局无效')
+             if layout['receipts'] != {}:
+                 raise ValueError('别业方案不能携带现场编辑回执')
+--- before/native_purchase_store.py
++++ after/native_purchase_store.py
+@@ -64,6 +64,7 @@
+ from housing_villa_grass import SAVE_VERSION as VILLA_GRASS_SAVE_VERSION
+ from housing_villa_ground import SAVE_VERSION as VILLA_GROUND_SAVE_VERSION
+ from housing_villa_voxels import SAVE_VERSION as VILLA_VOXEL_SAVE_VERSION
++from housing_villa_catalog import MATERIAL_SAVE_VERSION as VILLA_MATERIAL_SAVE_VERSION
+ from housing_villa_schemes import (SAVE_VERSION as VILLA_SCHEME_SAVE_VERSION,
+                                   APPLY_SAVE_VERSION as VILLA_SCHEME_APPLY_SAVE_VERSION,
+                                   SURFACE_SAVE_VERSION as VILLA_SCHEME_SURFACE_SAVE_VERSION,
+@@ -71,7 +72,7 @@
+                                   MERGE_SAVE_VERSION as VILLA_MERGE_SAVE_VERSION,
+                                   CROSS_MERGE_SAVE_VERSION as VILLA_CROSS_MERGE_SAVE_VERSION,
+                                   PUBLIC_TERRAIN_SAVE_VERSION as VILLA_PUBLIC_TERRAIN_SAVE_VERSION)
+-SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCALE_SAVE_VERSION,VILLA_STATUS_SAVE_VERSION,VILLA_WATER_SAVE_VERSION,VILLA_GRASS_SAVE_VERSION,VILLA_GROUND_SAVE_VERSION,VILLA_VOXEL_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,VILLA_PUBLIC_TERRAIN_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
++SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCALE_SAVE_VERSION,VILLA_STATUS_SAVE_VERSION,VILLA_WATER_SAVE_VERSION,VILLA_GRASS_SAVE_VERSION,VILLA_GROUND_SAVE_VERSION,VILLA_VOXEL_SAVE_VERSION,VILLA_MATERIAL_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,VILLA_PUBLIC_TERRAIN_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
+ MAX_BYTES=2*1024*1024;MAX_RECEIPTS=4096
+ MAX_LINES=450  # Native cart50: up to7 main grants + first-price split + first bonus.
+ RANKING_MONEY={'MONEY_BANGYIN':'bound_silver','MONEY_BANGYUAN':'bound_points'}
+@@ -543,11 +544,12 @@
+         from housing_furniture import BLUEPRINT_BY_FURNITURE,MAX_COUNT
+         from housing_template_books import (AUTO_TEMPLATE_ONE_FURNITURE, assets as villa_book_assets,
+                                              validate_templates)
+-        from housing_villa_catalog import furniture as villa_catalog_furniture
++        from housing_villa_catalog import furniture as villa_catalog_furniture, variant_materials
+         villa_catalog = villa_catalog_furniture()
+         if type(s.furniture) is not dict or any(type(tid) is not int or
+                 (tid not in BLUEPRINT_BY_FURNITURE and tid not in villa_book_assets()[1]
+                  and tid not in AUTO_TEMPLATE_ONE_FURNITURE
++                 and tid not in variant_materials()
+                  and not (tid in villa_catalog and villa_catalog[tid].get('bVillaOnly') == 'TRUE'))
+                 for tid in s.furniture):
+             raise PurchaseError('Invalid housing furniture catalog')
+--- before/VILLA_REPAIR_CURRENT.txt
++++ after/VILLA_REPAIR_CURRENT.txt
+@@ -1,5 +1,5 @@
+ 目标：修复本地离线游戏的别业功能。
+-当前进度（2026-12-02）：入口、底板、模板、私地方案/融合外观、缩放/状态、水体、草皮/地面及7304权限同步已接通；新增公摊水体世界账本、真实窄网格及跨区原子事务，schema270。最新48模块557项与完整离线CareerSession通过。公摊其他编辑/方案、体素/独立修复、完整自动融合、未决材料归属和用户画面验收仍待完成；保持离线，总目标active。
++当前进度（2026-12-02）：已接通别业入口/底板/私地家具与方案、共建权限、共享水体/草皮/地面及Z0占用；本轮修复斜墙实体与仓库材料编号分流，创建/移动/回收/方案与共建RID修复保留实际材料来源，schema273兼容旧来源。最新54模块681项及完整离线CareerSession通过。完整自动融合、公摊普通家具与未决材料归属、高Z/独立修复及用户画面验收仍待完成；保持离线，总目标active。
+ 验收：原入口可获得并查询土地、进入别业、摆放/移动/回收家具，角色独立，重登恢复，失败不丢库存；客户端回包通过原解码器。
+ 2026-11-28：已定位 HousingFurniture 对 72CE/72C6/71AD/71AF/71B1 固定拒绝。原土地、竞拍、家具编解码证据位于 static/mall/villa_*20261120.json；家具仓库和须弥事务可复用。
+ 已实施：housing_villa_catalog/protocol/auction/directory：128块住宅目录、浏览筛选分页/推荐/整线/详情/出价、银两托管、跨角色退款邮件、原子日志恢复、到期权属和本人土地查询。
+@@ -158,3 +158,5 @@
+ 2026-12-02底层非水占用续修：新增housing_villa_voxels，原71B9 type2仅开放已证Z0占用，type1保留占用、type2保留平面水、type0同时清底层位与水格。私地落实际所有者、公摊owner0世界shared_water可选voxels，schema272兼容271只读；未开放高Z/独立修复/非空pool。原2e2f0c0/2e2f1b0及两笔刷调用者补证，144组原指令探针确认底层位影响编辑占用判断，而高层位/传入Z不影响该消费者，不称三维几何已完成。每次完整水体71B6/71BF之后原7216重放，含水体编辑、隐式邻区修边、查询/进场/重载及方案；2209位分1000/1000/209三包，无空数组伪造格子。场景只跟踪已交付位，失权时清位或由清水快照重置，队列累计容量计入所有重放包。私地与隐式公摊方案支持占用冻结、真实矩形旋转/恢复和空方案清除，世界/双角色/版本/回执同事务，保留已声明本地权属生命周期。相同请求SHA d7879a0e51f1095a3b670ed7b1562666b0a3f61b91151581c4e4a76e73cb09b3：旧处理器-1无变更，当前成功71BA/71BF/7216/7303并存[46,0,0]，双方角色档不变、临时目录清理。新增25专项8.057秒通过；最终52模块657项98.994秒及完整离线CareerSession一项27.886秒通过，完整会话核验原7216解码应用/owner0/角色档不变/观察者一次/重放/查询重载/方案恢复/退出清位。全部62源文件哈希核验零未知漂移。报告static/mall/villa_base_voxel_{repair,contract,reproduction,regression,session}_20261202.json和diff，备份backups/villa_base_voxel_20261202。未启动游戏/联系官方/改正式档；高Z、公摊普通家具与方案家具、独立修复/完整融合及原有未决业务/最终画面仍在总目标内，保持active。
+ 
+ 2026-12-02家具编辑丢失底层占用修复：检查普通家具路径发现重建villa_furniture时只保留water/grass/ground，上轮新增voxels遗漏。临时真实占用事务后移动家具成功，旧处理器字段消失None而非[[3,4,0],[46,46,0]]，已保存失败基线；生产仅在既有字段保留列表加入voxels，不改schema272。新增9专项2.160秒通过，覆盖摆放/移动/最后一件回收/伙伴缩放/灯光旋转状态/三种跨地块纯融合更新/重放/失败回滚/重载；原版本和操作地块契约未放宽。完整离线CareerSession补私地设置占用后移动家具、重开存档及查询仍原7216回放，再正常清除测试占用，最终1项28.824秒通过。最终53模块666项106.672秒全部通过，测试期间源码哈希稳定；64源文件核验，仅已登记生产/会话测试两文件变化，无未知漂移。报告static/mall/villa_voxel_furniture_{repair,before,regression,session}_20261202.json及diff，备份backups/villa_voxel_furniture_20261202。另新增原独立修复sender证据villa_dirty_repair_contract_20261202.json：8组私地/横竖单格公摊、voxel命中/未命中离线探针；原71BF先应用水体、dirty非零才调用修边发送器，传入RID用于查voxel但实际消息的RID/操作/版本保持零，未命中不发。只执行空水格fixture并在网络边界截获，未执行网络函数或非空包边整个循环；不能据此把零RID当通用当前土地别名/绕过版本，原服后续上下文关联仍待证，未开放独立修复。未启动游戏/联系官方/改正式角色档；全部总目标剩余项保持active。
++
++2026-12-02斜墙材料链修复：原资源iBindEntityId注册到记录+4，原刷子GetRealTid写实体template、2962730独立构造source；8组原指令探针确证808/823/840/855各使用801/816/833/849。旧处理器对实体808+材料801的原解码成功请求返回-7812559，基础墙材料又被持久仓库目录拒绝。现按原绑定目标接纳材料库存、对kind2校验并扣基础材料，新增可选warehouse_sources记录变体实际来源；仓库已摆数、回收、方案差额/旋转换RID及进场共建重复RID修复共同保留来源。无此字段的旧布局继续按原实体材料退款，避免改变旧账。完整融合外观按相同绑定材料校验，拒绝跨材料。schema273，旧272变体2224档只读重开及下一次回收升级不变更旧扣库语义。15专项2.776秒通过，含四组斜墙、混合实体耗同库存、伪造来源、容量/写失败回滚、重放、重登、单地块方案与双所有者方案/RID修复。最终54模块681项113.542秒及完整离线CareerSession一项30.471秒通过；会话实际路由创建808扣801，重开来源保留、重放仅回执、回收数量2→1→2且无808库存，原解码全部消费。测试期源码哈希稳定；测试后仅恢复native_purchase_store原CRLF，归一化字节和AST完全一致并登记。66源/数据文件审计零未知漂移。报告static/mall/villa_wall_material_{repair,contract,before,regression,session,line_endings}_20261202.json与diff，备份backups/villa_wall_material_20261202。未启动游戏/联系官方/改正式角色档；本阶段为材料/变体链修复，完整自动邻接融合仍未完成，不改变既有未决材料归属策略，总目标active。
+--- before/housing_villa_scene.py
++++ after/housing_villa_scene.py
+@@ -109,9 +109,10 @@
+         layout = draft.villa_furniture
+         layout['entities'] = [pack_create_entity(replace(row, rid=identities.get(row.rid, row.rid),
+             parent=identities.get(row.parent, row.parent))).hex() for row in rows.values()]
+-        if 'bag_sources' in layout:
+-            layout['bag_sources'] = {str(identities.get(int(rid), int(rid))): value
+-                                     for rid, value in layout['bag_sources'].items()}
++        for field in ('bag_sources', 'warehouse_sources'):
++            if field in layout:
++                layout[field] = {str(identities.get(int(rid), int(rid))): value
++                                 for rid, value in layout[field].items()}
+         if 'merged' in layout:
+             layout['merged'] = [[identities.get(row[0], row[0]), *row[1:]] for row in layout['merged']]
+         if 'statuses' in layout:
+--- before/static/mall/test_housing_villa_base_voxel.py
++++ after/static/mall/test_housing_villa_base_voxel.py
+@@ -238,7 +238,7 @@
+         self.assertEqual(voxels.notifications(self.home, rows, rows), [])
+         self.assertEqual(voxels.notifications(self.home, reset=True), [])
+ 
+-    def test_legacy_schema_271_loads_read_only_and_next_edit_uses_272(self):
++    def test_legacy_schema_271_loads_read_only_and_next_edit_uses_current(self):
+         document = json.loads(self.store.path.read_bytes()); document['version'] = 271
+         original = json.dumps(document, ensure_ascii=False).encode()
+         self.store.path.write_bytes(original)
+@@ -246,7 +246,7 @@
+         self.assertEqual(self.store.path.read_bytes(), original)
+         self.housing.store = self.store = self.base.store = fresh
+         self.submit([self.home])
+-        self.assertEqual(json.loads(fresh.path.read_bytes())['version'], 272)
++        self.assertEqual(json.loads(fresh.path.read_bytes())['version'], saves.VERSION)
+ 
+ 
+ class VillaVoxelSchemeTests(unittest.TestCase):
+--- before/static\test_mall_villa_template_application_20261126.py
++++ after/static\test_mall_villa_template_application_20261126.py
+@@ -1110,6 +1110,49 @@
+             OBSERVED['base_voxels'].update(furniture_move_preserves_private_voxels=True,
+                 private_reopen_preserves_bits=True,private_requery_replay_after_move=True)
+ 
++            # 临时角色夹具补两份原基础墙材料，再走真实会话的斜墙创建/回收。
++            draft = deepcopy(reloaded_store.state)
++            original_wall_stock = draft.furniture.get(801)
++            draft.furniture[801] = 2
++            reloaded_store._commit(draft)
++            wall = replace(row,rid=0x7500000000000096,template=808,mask=3,
++                           parent=placement.floor_rid(new_land),fengshui=0)
++            version = reloaded_store.state.villa_furniture['version']
++            body = (struct.pack('>ii',96,1)+pack_create_entity(wall)
++                +struct.pack('>BHBH',2,801,0,1)+struct.pack('>iBBBQi',0,0,0,1,new_land,version))
++            self.assertEqual(native_decode(0x71AD,body),(0,len(body)))
++            wall_command = frame(0x71AD,body)
++            wall_replies = reloaded.handle_request(0x71AD,wall_command)
++            self.assertEqual(struct.unpack_from('>ii',wall_replies[0],12),(96,0))
++            wall_rid = struct.unpack_from('>Q',wall_replies[0],32)[0]
++            self.assertEqual(reloaded_store.state.furniture[801],1)
++            self.assertEqual(reloaded_store.state.villa_furniture['warehouse_sources'],{str(wall_rid):801})
++            fresh = PurchaseStore(reloaded_store.path,actor,reloaded_store.policies)
++            self.assertEqual(fresh.state.villa_furniture['warehouse_sources'],{str(wall_rid):801})
++            self.assertEqual(placement.entities(fresh.state.villa_furniture)[wall_rid].template,808)
++            after_create = reloaded_store.path.read_bytes()
++            self.assertEqual(reloaded.handle_request(0x71AD,wall_command),[wall_replies[0]])
++            self.assertEqual(reloaded_store.path.read_bytes(),after_create)
++            partner_villa.poll(partner_travel)
++            version = reloaded_store.state.villa_furniture['version']
++            body = struct.pack('>iiQiBQi',97,1,wall_rid,0,1,new_land,version)
++            self.assertEqual(native_decode(0x71B1,body),(0,len(body)))
++            wall_recycled = reloaded.handle_request(0x71B1,frame(0x71B1,body))
++            self.assertEqual(struct.unpack_from('>ii',wall_recycled[0],12),(97,0))
++            self.assertEqual(reloaded_store.state.furniture[801],2)
++            self.assertNotIn(808,reloaded_store.state.furniture)
++            self.assertNotIn('warehouse_sources',reloaded_store.state.villa_furniture)
++            for packet in wall_replies+wall_recycled:
++                self.assertEqual(native_decode(roles.op(packet),packet[12:]),(0,len(packet)-12))
++            partner_villa.poll(partner_travel)
++            draft = deepcopy(reloaded_store.state)
++            if original_wall_stock is None: del draft.furniture[801]
++            else: draft.furniture[801] = original_wall_stock
++            reloaded_store._commit(draft)
++            OBSERVED['wall_material'] = dict(entity=808,material=801,stock=[2,1,2],
++                source_persisted_and_reopened=True,replay_ack_only=True,no_variant_stock=True,
++                real_career_session_dispatch=True,native_packets_decoded=True)
++
+             # 原UI仍传两块私地；服务端按原形状隐式捕获其公共地形。
+             scheme_body = struct.pack('>iii2Q', 0, 8, 2, new_land, land)+client_info
+             scheme_saved = reloaded.handle_request(schemes.SAVE, frame(schemes.SAVE, scheme_body))
+--- before/static/mall/inspect_villa_wall_material_20261202.py
++++ after/static/mall/inspect_villa_wall_material_20261202.py
+@@ -0,0 +1,94 @@
++"""原墙体实际实体与仓库材料分流；只解释保留指令，不运行游戏。"""
++from hashlib import sha256
++import json
++from pathlib import Path
++import sys
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
++import housing_villa_catalog as catalog
++from static.mall.emulate_empty_actor import CPU, OUTPUT
++from static.mall.inspect_villa_entity_create_transform_20261130 import function_evidence, native
++from static.mall.inspect_villa_building_resource_boundary_20261201 import window
++from static.mall.inspect_villa_edit_flags_and_refresh_20261201 import run_window
++
++
++def source_probe(selected):
++    global_address = 0x29627AD+7+0x45828A4
++    manager, table, metadata = (OUTPUT+n for n in (0x100000, 0x110000, 0x120000))
++    class SourceCPU(CPU):
++        def bytes(self, address, size):
++            if address == global_address and size == 8:
++                return manager.to_bytes(8, 'little')
++            return super().bytes(address, size)
++    cpu = SourceCPU(b'')
++    action, source, result, flag = (OUTPUT+n for n in (0x100, 0x200, 0x300, 0x400))
++    cpu.write(manager+0x1D58, table, 8)
++    cpu.write(action+0x18, source, 8)
++    cpu.write(source+0x10, selected, 2)
++    cpu.write(source+0x14, 2, 4)
++    binding = int(catalog.furniture()[selected].get('iBindEntityId', 0))
++    cpu.write(metadata+4, binding, 4)
++    cpu.reg.update(rcx=action, rdx=result, r8=flag)
++    start = 0x2962730
++    boundaries = {0x29627C2, 0x296281B, 0x296287E, 0x296286D}
++    modeled = []
++    while True:
++        site = run_window(cpu, start, boundaries)
++        if site in (0x296287E, 0x296286D):
++            break
++        if site == 0x29627C2:
++            if (cpu.get('rcx'), cpu.get('edx')) != (table, selected):
++                raise ValueError('原source查表未使用实际来源编号')
++            cpu.put('rax', metadata)
++            modeled.append(dict(site=hex(site), operation='original catalog row fixture', selected=selected,
++                                iBindEntityId=binding))
++        else:
++            cpu.put('rax', 1)
++            modeled.append(dict(site=hex(site), operation='one available source item fixture'))
++        start = site+5
++    actual = cpu.bytes(result, 6)
++    expected = bytes([2])+(binding or selected).to_bytes(2, 'little')+bytes([0, 1, 0])
++    if actual != expected:
++        raise ValueError(('原仓库source记录不符', selected, actual.hex(), expected.hex()))
++    return dict(selected=selected, binding=binding, kind=actual[0], material=int.from_bytes(actual[1:3], 'little'),
++                fengshui=actual[3], count=int.from_bytes(actual[4:6], 'little'),
++                native_bytes=actual.hex(), interpreted_instructions=cpu.steps, modeled=modeled)
++
++
++if __name__ == '__main__':
++    functions = [function_evidence(a) for a in (0x2962730, 0x29627A0, 0x29627E5, 0x274A090)]
++    windows = [window(a, b) for a, b in ((0x489B060, 0x489B0CB),
++        (0x2E1945A, 0x2E1946F), (0x2E195AD, 0x2E195C0),
++        (0x2E17C88, 0x2E17C92), (0x2E17CF2, 0x2E17CFA),
++        (0x36DB355, 0x36DB369), (0x36DB4AA, 0x36DB4C2))]
++    asm = {r['address']: r['asm'] for f in functions+windows for r in f['instructions']}
++    checks = {'0x489b065': 'add rcx, 4',
++              '0x489b087': 'lea rdx, [rip + 0x96cff2]',
++              '0x29627cc': 'mov eax, dword ptr [rax + 4]',
++              '0x29627d1': 'cmovne esi, eax',
++              '0x29627d7': 'mov word ptr [rbx + 1], si',
++              '0x2e19464': 'call 0x2e2bf20',
++              '0x2e195bb': 'call 0x2e17a60',
++              '0x36db361': 'mov eax, dword ptr [r10 + 0x10]',
++              '0x36db4ad': 'call 0x2962730'}
++    for address, expected in checks.items():
++        if asm[address] != expected:
++            raise ValueError((address, expected, asm[address]))
++    if native.string(0x5208080) != 'iBindEntityId':
++        raise ValueError('原材料绑定字段名变化')
++    pairs = [(801, 808), (816, 823), (833, 840), (849, 855)]
++    probes = [source_probe(tid) for pair in pairs for tid in pair]
++    output = Path(__file__).with_name('villa_wall_material_contract_20261202.json')
++    report = dict(schema='villa-wall-material-contract-v1', as_of='2026-12-02',
++        producer=dict(path=str(Path(__file__)), sha256=sha256(Path(__file__).read_bytes()).hexdigest()),
++        identity=dict(exe=str(native.EXE_PATH), exe_sha256=sha256(native.EXE_PATH.read_bytes()).hexdigest(),
++                      dump_sha256=sha256(native.DUMP).hexdigest(), map_sha256=sha256(native.MAP_PATH.read_bytes()).hexdigest()),
++        instruction_checks=checks, functions=functions, windows=windows, source_probes=probes,
++        observed=['原iBindEntityId注册到资源记录+4；原仓库source打包优先以该字段替换来源编号。',
++                  '原刷子GetRealTid结果进入动作实体template；发送器独立从动作source构造材料记录。',
++                  '四组墙体的斜向实体与基本墙材料不同；source数量1，仓库来源风水0。'],
++        limits=['元数据行和仓库可用数是明确标出的fixture；原查表容器与库存管理器未执行。',
++                '本报告不恢复自动邻接融合规则，不证明画面效果。'],
++        scope=dict(offline_only=True, game_started=False, production_saves_modified=False, network_send_executed=False))
++    output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
++    print(json.dumps(dict(report=str(output), probes=len(probes), materials=[p['material'] for p in probes]), ensure_ascii=False))
+--- before/static/mall/test_housing_villa_wall_material.py
++++ after/static/mall/test_housing_villa_wall_material.py
+@@ -0,0 +1,255 @@
++"""原斜向墙请求的材料守恒、重登与方案；全部使用临时角色档。"""
++from copy import deepcopy
++from dataclasses import replace
++import json
++import struct
++import unittest
++from unittest.mock import patch
++
++import housing_villa_placement as placement
++import housing_villa_scheme_apply as schemes_apply
++import native_purchase_store as saves
++from housing_placement_protocol import VILLA_CREATE, VILLA_MOVE, VILLA_RECYCLE, pack_create_entity
++from housing_villa_auction import SAVE_FAILED
++from housing_furniture import MAX_COUNT
++from static.mall import test_housing_villa_placement as fixtures
++from static.mall.test_housing_placement_protocol import native_decode
++
++
++class VillaWallMaterialTests(unittest.TestCase):
++    def setUp(self):
++        self.base = fixtures.VillaPlacementTests()
++        self.base.setUp()
++        self.addCleanup(self.base.doCleanups)
++        self.store, self.housing, self.land = self.base.store, self.base.housing, self.base.land
++        draft = deepcopy(self.store.state)
++        draft.furniture = {801: 4, 816: 4, 833: 4, 849: 4}
++        self.store._commit(draft)
++        self.row = replace(self.base.item, template=808, mask=3)
++
++    def create(self, row=None, *, material=801, version=0, merged=(), error=0):
++        row = self.row if row is None else row
++        packet = self.base.frame(VILLA_CREATE, rows=(row,), version=version, merged=merged,
++                                 sources=(struct.pack('>BHBH', 2, material, 0, 1),))
++        replies = self.base.submit(VILLA_CREATE, packet, error)
++        return packet, replies
++
++    def placed(self):
++        return next(iter(placement.entities(self.store.state.villa_furniture).values()))
++
++    def test_original_diagonal_request_debits_basic_material_and_replays_once(self):
++        packet, replies = self.create()
++        row = self.placed()
++        self.assertEqual((row.template, self.store.state.furniture[801]), (808, 3))
++        self.assertNotIn(808, self.store.state.furniture)
++        self.assertEqual(self.store.state.villa_furniture['warehouse_sources'], {str(row.rid): 801})
++        saved = self.store.path.read_bytes()
++        self.assertEqual(self.base.submit(VILLA_CREATE, packet), [replies[0]])
++        self.assertEqual(self.store.path.read_bytes(), saved)
++        self.assertEqual(self.base.reopen().state.villa_furniture, self.store.state.villa_furniture)
++
++    def test_four_original_diagonal_walls_use_their_own_basic_material(self):
++        for version, (material, tid) in enumerate(((801, 808), (816, 823), (833, 840), (849, 855))):
++            with self.subTest(template=tid):
++                row = replace(self.row, rid=self.row.rid+version, template=tid)
++                self.create(row, material=material, version=version)
++                self.assertEqual(self.store.state.furniture[material], 3)
++        self.assertEqual(placement.warehouse_counts(self.store.state.villa_furniture),
++                         {801: 1, 816: 1, 833: 1, 849: 1})
++        self.assertEqual(len(self.base.reopen().state.villa_furniture['warehouse_sources']), 4)
++
++    def test_query_move_and_recycle_preserve_material_and_no_variant_stock(self):
++        self.create()
++        row = self.placed()
++        packet = placement.warehouse_snapshot(self.store.state)
++        self.assertEqual(native_decode(0x72C0, packet[12:]), (0, len(packet)-12))
++        count = struct.unpack_from('>I', packet, 13)[0]
++        rows = [struct.unpack_from('>HBII', packet, 17+i*11) for i in range(count)]
++        self.assertIn((801, 0, 3, 1), rows)
++        self.assertNotIn(808, [r[0] for r in rows])
++        moved = replace(row, position=(88000., 318000., 23000.))
++        self.base.submit(VILLA_MOVE, self.base.frame(VILLA_MOVE, rows=(moved,), version=1))
++        self.assertEqual(self.base.reopen().state.villa_furniture['warehouse_sources'], {str(row.rid): 801})
++        packet = self.base.frame(VILLA_RECYCLE, rows=(row.rid,), version=2)
++        replies = self.base.submit(VILLA_RECYCLE, packet)
++        self.assertEqual(self.store.state.furniture[801], 4)
++        self.assertNotIn('warehouse_sources', self.store.state.villa_furniture)
++        self.assertEqual(self.base.submit(VILLA_RECYCLE, packet), [replies[0]])
++        self.assertEqual(self.base.reopen().state.furniture[801], 4)
++        self.assertNotIn(808, self.store.state.furniture)
++
++    def test_wrong_source_fengshui_and_count_do_not_change_disk_or_stock(self):
++        before = self.store.path.read_bytes()
++        for source in ((808, 0, 1), (816, 0, 1), (801, 1, 1), (801, 0, 2)):
++            with self.subTest(source=source):
++                packet = self.base.frame(VILLA_CREATE, rows=(self.row,),
++                    sources=(struct.pack('>BHBH', 2, *source),))
++                self.base.submit(VILLA_CREATE, packet, placement.WAREHOUSE_SHORTAGE)
++                self.assertEqual(self.store.path.read_bytes(), before)
++
++    def test_mixed_real_templates_share_one_material_stock_limit(self):
++        draft = deepcopy(self.store.state); draft.furniture[801] = 1; self.store._commit(draft)
++        rows = (replace(self.row, template=801), replace(self.row, rid=self.row.rid+1))
++        sources = (struct.pack('>BHBH', 2, 801, 0, 1),)*2
++        packet = self.base.frame(VILLA_CREATE, rows=rows, sources=sources)
++        before = self.store.path.read_bytes()
++        self.base.submit(VILLA_CREATE, packet, placement.WAREHOUSE_SHORTAGE)
++        self.assertEqual(self.store.path.read_bytes(), before)
++        draft = deepcopy(self.store.state); draft.furniture[801] = 2; self.store._commit(draft)
++        self.base.submit(VILLA_CREATE, packet)
++        self.assertEqual((self.store.state.furniture[801], placement.warehouse_counts(self.store.state.villa_furniture)),
++                         (0, {801: 2}))
++
++    def test_create_and_recycle_write_failures_are_atomic(self):
++        before = self.store.path.read_bytes()
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=OSError('isolated material save failure')):
++            self.create(error=SAVE_FAILED)
++        self.assertEqual(self.store.path.read_bytes(), before)
++        self.assertEqual(self.store.state.villa_furniture, {})
++        self.create()
++        row = self.placed(); before = self.store.path.read_bytes()
++        packet = self.base.frame(VILLA_RECYCLE, rows=(row.rid,), version=1)
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=OSError('isolated refund save failure')):
++            self.base.submit(VILLA_RECYCLE, packet, SAVE_FAILED)
++        self.assertEqual(self.store.path.read_bytes(), before)
++        self.assertEqual(self.store.state.furniture[801], 3)
++        self.assertEqual(self.store.state.villa_furniture['warehouse_sources'], {str(row.rid): 801})
++
++    def test_recycle_capacity_checks_material_warehouse(self):
++        self.create(); row = self.placed()
++        draft = deepcopy(self.store.state); draft.furniture[801] = MAX_COUNT; self.store._commit(draft)
++        before = self.store.path.read_bytes()
++        self.base.submit(VILLA_RECYCLE, self.base.frame(VILLA_RECYCLE, rows=(row.rid,), version=1),
++                         placement.WAREHOUSE_SHORTAGE)
++        self.assertEqual(self.store.path.read_bytes(), before)
++
++    def test_fusion_variant_is_checked_against_shared_material(self):
++        merged = ((self.row.rid, 802, 0., 0., 0., 1.),)
++        self.create(merged=merged)
++        row = self.placed()
++        self.assertEqual(self.store.state.villa_furniture['merged'], [[row.rid, *merged[0][1:]]])
++        packet = self.base.frame(VILLA_MOVE, rows=(row,), version=1,
++            merged=((row.rid, 823, 0., 0., 0., 1.),))
++        before = self.store.path.read_bytes()
++        self.base.submit(VILLA_MOVE, packet, placement.ENTITY_NOT_FOUND)
++        self.assertEqual(self.store.path.read_bytes(), before)
++
++    def test_persisted_material_cannot_reference_another_entity_or_bag_source(self):
++        self.create(); row = self.placed(); original = self.store.state.villa_furniture
++        for material in (816, 808, True):
++            layout = deepcopy(original); layout['warehouse_sources'][str(row.rid)] = material
++            with self.assertRaises(ValueError): placement.validate(layout, self.store.state.furniture)
++        layout = deepcopy(original); layout['warehouse_sources']['123'] = 801
++        with self.assertRaises(ValueError): placement.validate(layout, self.store.state.furniture)
++        layout = deepcopy(original); layout['bag_sources'] = {str(row.rid): [123, 0]}
++        with self.assertRaises(ValueError): placement.validate(layout, self.store.state.furniture)
++
++    def test_schema_272_legacy_variant_keeps_original_debit_and_read_only_reload(self):
++        row = replace(self.row, template=2224)
++        draft = deepcopy(self.store.state); draft.furniture = {2224: 0}
++        draft.villa_furniture = dict(land=self.land, version=1,
++            entities=[pack_create_entity(row).hex()], receipts={})
++        self.store._commit(draft)
++        document = json.loads(self.store.path.read_bytes()); document['version'] = 272
++        saves._replace_purchase_bytes(self.store.path, json.dumps(document, ensure_ascii=False).encode())
++        before = self.store.path.read_bytes(); fresh = self.base.reopen()
++        self.assertEqual(fresh.path.read_bytes(), before)
++        self.store = self.base.store = self.housing.store = self.base.mall.store = fresh
++        self.base.submit(VILLA_RECYCLE, self.base.frame(VILLA_RECYCLE, rows=(row.rid,), version=1))
++        self.assertEqual(self.store.state.furniture, {2224: 1})
++        self.assertEqual(json.loads(self.store.path.read_bytes())['version'], saves.VERSION)
++
++
++class VillaWallMaterialSchemeTests(unittest.TestCase):
++    def setUp(self):
++        from static.mall.test_housing_villa_scheme_apply import VillaSchemeApplyTests
++        self.base = VillaSchemeApplyTests(); self.base.setUp()
++        self.addCleanup(self.base.doCleanups)
++        self.store = self.base.store; self.fixture = self.base.fixture
++        draft = deepcopy(self.store.state); draft.furniture[801] = 4; self.store._commit(draft)
++        row = replace(self.fixture.item, rid=self.fixture.item.rid+10, template=808, mask=3)
++        packet = self.fixture.frame(VILLA_CREATE, rows=(row,), version=1,
++            sources=(struct.pack('>BHBH', 2, 801, 0, 1),))
++        self.fixture.submit(VILLA_CREATE, packet)
++        self.wall = next(r for r in placement.entities(self.store.state.villa_furniture).values() if r.template == 808)
++        self.base.save()
++
++    def test_save_recycle_restore_rotation_and_replay_keep_source_after_guid_remap(self):
++        self.fixture.submit(VILLA_RECYCLE, self.fixture.frame(VILLA_RECYCLE, rows=(self.wall.rid,), version=2))
++        self.assertEqual(self.store.state.furniture[801], 4)
++        command = self.base.command(rotation=1); replies = self.base.submit(command)
++        wall = next(r for r in placement.entities(self.store.state.villa_furniture).values() if r.template == 808)
++        self.assertNotEqual(wall.rid, self.wall.rid)
++        self.assertEqual(self.store.state.villa_furniture['warehouse_sources'], {str(wall.rid): 801})
++        self.assertEqual(self.store.state.furniture[801], 3)
++        before = self.store.path.read_bytes()
++        self.assertEqual(self.base.submit(command), [replies[0]])
++        self.assertEqual(self.store.path.read_bytes(), before)
++        self.assertEqual(self.fixture.reopen().state.villa_furniture, self.store.state.villa_furniture)
++
++    def test_scheme_reuse_and_failed_apply_leave_material_and_layout_intact(self):
++        before_stock = deepcopy(self.store.state.furniture)
++        self.base.submit(self.base.command(rotation=2))
++        self.assertEqual(self.store.state.furniture, before_stock)
++        before = self.store.path.read_bytes()
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=OSError('isolated material scheme failure')):
++            self.base.submit(self.base.command(rotation=3), SAVE_FAILED)
++        self.assertEqual(self.store.path.read_bytes(), before)
++        self.assertEqual(self.store.state.furniture, before_stock)
++
++    def test_scheme_shortage_uses_basic_material_and_never_creates_variant_stock(self):
++        self.fixture.submit(VILLA_RECYCLE, self.fixture.frame(VILLA_RECYCLE, rows=(self.wall.rid,), version=2))
++        draft = deepcopy(self.store.state); draft.furniture[801] = 0; self.store._commit(draft)
++        before = self.store.path.read_bytes()
++        self.base.submit(self.base.command(), SAVE_FAILED)
++        self.assertEqual(self.store.path.read_bytes(), before)
++        self.assertNotIn(808, self.store.state.furniture)
++
++class VillaWallMaterialUnionTests(unittest.TestCase):
++    def test_two_owner_guid_repair_remaps_sources_and_keeps_inventories(self):
++        from static.mall.test_housing_villa_legacy_scene_ids import VillaLegacySceneIdentityTests
++        base = VillaLegacySceneIdentityTests(); base.setUp(); self.addCleanup(base.doCleanups)
++        for source in (base.store, base.owner):
++            draft = deepcopy(source.state)
++            layout = draft.villa_furniture
++            rows = list(placement.entities(layout).values())
++            rows[0] = replace(rows[0], template=808)
++            layout['entities'] = [pack_create_entity(r).hex() for r in rows]
++            layout['warehouse_sources'] = {str(rows[0].rid): 801}
++            layout['merged'][0][1] = 802
++            draft.furniture[801] = 3
++            source._commit(draft)
++        before = [deepcopy(s.state.furniture) for s in (base.store, base.owner)]
++        base.start(); base.finish()
++        for source in (base.store, base.owner):
++            wall = next(r for r in placement.entities(source.state.villa_furniture).values() if r.template == 808)
++            self.assertNotEqual(wall.rid, base.shared_parent)
++            self.assertEqual(source.state.villa_furniture['warehouse_sources'], {str(wall.rid): 801})
++            fresh = saves.PurchaseStore(source.path, source.actor, source.policies)
++            self.assertEqual(fresh.state.villa_furniture, source.state.villa_furniture)
++        self.assertEqual([s.state.furniture for s in (base.store, base.owner)], before)
++
++    def test_two_owner_scheme_remaps_sources_without_cross_owner_material_settlement(self):
++        from static.mall.test_housing_villa_multi_apply import VillaMultiApplyTests
++        base = VillaMultiApplyTests(); base.setUp(); self.addCleanup(base.doCleanups)
++        for source in (base.store, base.owner):
++            draft = deepcopy(source.state)
++            row, = placement.entities(draft.villa_furniture).values()
++            row = replace(row, template=808)
++            draft.villa_furniture['entities'] = [pack_create_entity(row).hex()]
++            draft.villa_furniture['warehouse_sources'] = {str(row.rid): 801}
++            draft.furniture[801] = 3
++            source._commit(draft)
++        record = base.save()
++        for source in (base.store, base.owner): base.move(source)
++        before = [deepcopy(s.state.furniture) for s in (base.store, base.owner)]
++        base.submit()
++        for source in (base.store, base.owner):
++            wall, = placement.entities(source.state.villa_furniture).values()
++            self.assertEqual(source.state.villa_furniture['warehouse_sources'], {str(wall.rid): 801})
++        self.assertEqual([s.state.furniture for s in (base.store, base.owner)], before)
++        self.assertEqual(base.store.state.villa_schemes['slots']['0'], record)
++
++
++if __name__ == '__main__':
++    unittest.main()

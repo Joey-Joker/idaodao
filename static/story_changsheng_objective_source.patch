@@ -1,0 +1,20 @@
+--- a/static/story_school_openings.json
++++ b/static/story_school_openings.json
+@@ -56765,7 +56765,7 @@
+             "instance": 300017,
+             "x": 145423,
+             "y": 266284,
+-            "layer": 1
++            "layer": 0
+           }
+         ]
+       },
+@@ -56806,7 +56806,7 @@
+             "instance": 300012,
+             "x": 141388,
+             "y": 265334,
+-            "layer": 1
++            "layer": 0
+           }
+         ]
+       },

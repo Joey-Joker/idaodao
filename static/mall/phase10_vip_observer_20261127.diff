@@ -1,0 +1,61 @@
+--- static\mall\phase10_vip_observer_20261127.source.before.js
++++ static\learning\status_vip_observer_20261127.js
+@@ -132,10 +132,22 @@
+    const index=f.indexOf(frame);if(index>=0)f.length=index;
+    if(f.length===0)threads.delete(inv.threadId);
+   }
++  function invalidate(){
++   generation=null;
++   for(const f of threads.values())for(const frame of f)frame.candidate=null;
++  }
+   function guarded(fn){return function(...args){
+    if(!enabled)return;
+    const lastError=this.lastError;
+-   try{fn.apply(this,args);}catch(e){drop(e);}finally{this.lastError=lastError;}
++   try{fn.apply(this,args);}catch(e){
++    const f=threads.get(this.threadId);
++    if(f)for(let i=f.length-1;i>=0;i--){
++     const frame=f[i];if(frame.kind==='handler')continue;
++     if(generation!==null&&frame.connection===generation.identity.s&&!frame.foreignActor)invalidate();
++     break;
++    }
++    drop(e);
++   }finally{this.lastError=lastError;}
+   };}
+   function entry(kind,init){return {
+    onEnter:guarded(function(){this.__vipObserverFrame=push(this,kind);if(init)init.call(this,this.__vipObserverFrame);}),
+@@ -178,13 +190,14 @@
+    finish(b,id);commit('clock',id,{offset,time64:c.time64,target:c.target,opcode,scope:t.id,thread:this.threadId});
+   };}
+   function callbackCandidate(){
+-   const d=top(this,'dispatch',0x68n);d.candidate=null;
++   const d=top(this,'dispatch',0x68n);d.candidate=null;d.foreignActor=false;
+    if(d.opcode!==0xda3)return;
+    if(ptr(this.context.rbp)!==d.connection||ptr(this.context.r15)!==d.payload||Number(BigInt.asUintN(32,ptr(this.context.rsi)))!==d.opcode)
+     throw Error('dispatcher_register_scope');
+    const b=budget(io),node=pointer(ptr(this.context.rbx));
+    if(b.u(node)!==0xda3||b.q(node+8n)!==at(0x1d15dd0))throw Error('DA3_callback_target');
+    const id=identity(b,d.connection);finish(b,id);
++   if(generation!==null&&!sameIdentity(generation.identity,id))invalidate();
+    d.candidate={identity:id,handlerStarted:false};
+   }
+   function handlerEnter(h){
+@@ -194,7 +207,8 @@
+     throw Error('DA3_direct_call_scope_required');
+    c.handlerStarted=true;
+    const b=budget(io);
+-   if(b.u(d.payload)!==0xda3||String(b.q(d.payload+4n))!==c.identity.actor)throw Error('DA3_outer_RID_mismatch');
++   if(b.u(d.payload)!==0xda3)throw Error('DA3_outer_RID_mismatch');
++   if(String(b.q(d.payload+4n))!==c.identity.actor){d.foreignActor=true;throw Error('DA3_outer_RID_mismatch');}
+    b.finish();h.dispatch=d;h.candidate=c;h.packet=d.payload;
+   }
+   function copyDone(){
+@@ -220,7 +234,7 @@
+    if(active===controller)active=null;
+   }
+   const controller={base,io,identity,component,finish,sameIdentity,
+-   get generation(){return generation;},invalidate(){generation=null;},stop,
++   get generation(){return generation;},invalidate,stop,
+    stats(){return {...counts,active_scopes:Array.from(threads.values()).reduce((n,f)=>n+f.length,0),threads:threads.size,stopped};}
+   };
+   try{

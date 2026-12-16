@@ -1,0 +1,54 @@
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_dirty_acceptance_20261204\native_local_server.before.py
++++ D:\天涯明月刀\analysis\codex_takeover\native_local_server.py
+@@ -55,7 +55,8 @@
+ class FrameReader:
+     def __init__(self,*,allow_npc_stop_echo=False,allow_attribute_echo=False,allow_instance_entry_echo=False,
+                  allow_calendar_info_echo=False,allow_knack_info_echo=False,allow_statistics_echo=False,
+-                 allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,on_echo=None):
++                 allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,
++                 allow_mode_info_echo=False,on_echo=None):
+         self.pending = bytearray()
+         self.allow_npc_stop_echo=allow_npc_stop_echo;self.on_echo=on_echo
+         self.recent_npc_stops=deque(maxlen=32)
+@@ -72,6 +73,7 @@
+         self.allow_login_3fa_echo=allow_login_3fa_echo
+         self.allow_manor_info_echo=allow_manor_info_echo
+         self.allow_actor_info_echo=allow_actor_info_echo
++        self.allow_mode_info_echo=allow_mode_info_echo
+         self.recent_sent_echoes=deque(maxlen=32)
+ 
+     def note_response(self,inner):
+@@ -130,6 +132,10 @@
+         # cafed8d6 retained a bare 5369 header after villa return. Only the
+         # complete 28-byte reply sent here can earn a one-use echo credit.
+         if self.allow_actor_info_echo and len(inner)==28 and struct.unpack_from('>III',inner)==(28,0x5369,0x5369):
++            self.recent_sent_echoes.append(bytes(inner))
++        # 3afd0c10 retained this bare 0492 header while entering villa. The
++        # complete 29-byte reply must have finished sending on this connection.
++        if self.allow_mode_info_echo and len(inner)==29 and struct.unpack_from('>III',inner)==(29,0x492,0x492):
+             self.recent_sent_echoes.append(bytes(inner))
+ 
+     def feed(self, chunk):
+@@ -437,11 +443,13 @@
+             emit('native_manor_info_echo_ignored',mid=mid,length=len(packet))
+         elif mid==0x5369:
+             emit('native_actor_info_echo_ignored',mid=mid,length=len(packet))
++        elif mid==0x492:
++            emit('native_mode_info_echo_ignored',mid=mid,length=len(packet))
+ 
+     def _send_response(self,connection,response,session=None,reader=None):
+         """One original socket write,or a sealed handler-owned replacement."""
+         payload=wire(response) # Codec validation still precedes any send.
+-        after_write=int.from_bytes(response[4:8],'big') in (0x1d6c,0x3fa,0x5018,0xda3,0x5369)
++        after_write=int.from_bytes(response[4:8],'big') in (0x1d6c,0x3fa,0x5018,0xda3,0x5369,0x492)
+         if reader is not None and not after_write:reader.note_response(response)
+         if session is None or not session.send_owned_response(connection,response):
+             connection.sendall(payload)
+@@ -485,6 +493,7 @@
+             reader = FrameReader(allow_npc_stop_echo=True,allow_attribute_echo=True,allow_instance_entry_echo=True,
+                                  allow_calendar_info_echo=True,allow_knack_info_echo=True,allow_statistics_echo=True,
+                                  allow_login_3fa_echo=True,allow_manor_info_echo=True,allow_actor_info_echo=True,
++                                 allow_mode_info_echo=True,
+                                  on_echo=lambda packet:self._echo_ignored(packet,emit))
+             emit('connected', peer=list(address))
+             self.connected.set()

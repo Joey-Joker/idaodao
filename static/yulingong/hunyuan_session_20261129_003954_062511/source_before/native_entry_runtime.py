@@ -1,0 +1,774 @@
+"""Socket-owner adapter for explicitly reconstructed career entry families.
+
+Only original leaf coefficients enter the existing damage calculator. Entry
+and phase Store proposals commit before owned transient statuses advance.
+No hidden child is learned, no arbitrary client child becomes an authority.
+"""
+import copy,hashlib,math,struct,time
+from dataclasses import replace
+from native_entry_skills import POLICY,CONTROL,fields,damaging,healing
+from native_dungeon_damage import quote_player_attack,catalog_from_profile,DamageRejected
+from native_dungeon_packets import append_damage_feedback,build_unit_powers,build_unit_dead,build_npc_stop
+from native_skill_cooldowns import binding as cd_binding,build_skill_cooldown
+from skill_support import build_cast_failure
+from native_purchase_store import copy_store_draft
+import dungeon_journal
+from native_career_action_read import active as action_read,now as action_now
+
+def controller(r):
+    active=getattr(r.c,'active',())or[]
+    return getattr(active[0],'entry_skills',None)if active else None
+def _snapshot(r,request,*,npc_position_at=None):
+    e=controller(r)
+    if e is None or e.actor!=r.mall.actor or r.c.profile['id']!=e.profile['id']or not r.c.scene_ready:raise ValueError('entry_role_scene_unavailable')
+    if not request.get('observe_only')and not e.handles(request['spell']):raise ValueError('entry_not_learned')
+    if r.store.state.powers[0][0]<=0:raise ValueError('player_dead')
+    private=r.active();ctx=r.context if private else None;cosmetic=None
+    if r.context and not private:
+        from fashion_private_scene import context as fashion_room_context
+        cosmetic=fashion_room_context(r,e,request)
+        if cosmetic is None:raise ValueError('entry_instance_loading')
+        ctx=cosmetic;private=True
+    location=r.store.state.travel.get('location')or{}
+    mid=ctx['map_id']if ctx else location.get('map_id');scene=r.c.npcs.scene
+    if not mid and not private and r.c.scene_ready:
+        travel=getattr(r.c,'travel',None);current=getattr(travel,'location',None)
+        candidate=current.get('map_id')if isinstance(current,dict)else None
+        if type(candidate)is int and candidate>0 and candidate==getattr(r.c.npcs,'map_id',None):mid=candidate
+    if not mid:raise ValueError('entry_map_unavailable')
+    action_view=action_read(r)
+    native=r.entry_sample(scene,r.mall.actor,mid)
+    if not native:raise ValueError('fresh_native_position_unavailable')
+    cosmetic_battle=None
+    if cosmetic is not None:
+        from fashion_private_scene import battle as fashion_room_battle
+        cosmetic_battle=fashion_room_battle(e,request['spell'],native,observe_only=request.get('observe_only')is True)
+    image_cast=r.casts.get((request.get('spell'),request.get('flow')))
+    from native_career_image_entry import target as image_target,context as image_context
+    requested_target=image_target(image_cast,request.get('target',0))
+    from native_dungeon_units import target as unit_target,request_target,position as unit_position
+    if not requested_target and image_cast is not None:
+        requested_target=request_target(image_cast['request'])
+    from native_dungeon_shenwumen_bamen import ShenwumenBamen
+    bamen=(r.document_mechanics if type(r.document_mechanics)is ShenwumenBamen else None)
+    if bamen is not None:
+        node=bamen.nodes.get(requested_target)
+        if node is not None and (not node['visible'] or node['hp'][0]<=0):
+            raise ValueError('八门护法已离场，不能继续作为攻击目标')
+    if (request.get('spell')==18103001 and e.profile['id']==0 and e.profile.get('_description_semantics_enabled')is True
+        and not request.get('observe_only') and not requested_target):
+        raise ValueError('target_required')
+    from native_career_image_remote import cast_selection as remote_selection
+    remote=remote_selection(r,e,request.get('spell'),request.get('flow'))
+    from native_tianxiang_fusion import stopping as liufeng_stopping
+    if liufeng_stopping(e,request.get('spell')):requested_target=0
+    from native_longshou_party_combat import service as shared_service,entry_target as shared_entry_target
+    shared=shared_service(r)if private else None
+    shared_npc=shared.member.encounter.npc if shared is not None else None
+    observing_empty=shared_npc is not None and shared_npc['hp'][0]<=0 and request.get('observe_only') and not requested_target
+    shared_actor=shared_npc['actor']if shared_npc is not None and not observing_empty else 0
+    from native_zhenwu_self_request import owns as self_request_owned
+    self_owned=self_request_owned(e,image_cast,request.get('spell'))
+    training_wave=False
+    training_cast=False
+    training_hint=''
+    if private and mid==12303:
+        from story_tangmen import PUPPET_XP,puppet_wave
+        training_wave=puppet_wave(r) is not None
+        training_cast=training_wave and request.get('spell')==PUPPET_XP
+        training_hint='傀儡试炼请使用万点繁星'
+    if private and mid==13555:
+        from story_yushan import XP
+        training_wave=r.school_event.training()
+        training_cast=training_wave and request.get('spell')==XP
+        training_hint='玉山授招请使用沧溟九歌'
+    if private and mid==13901:
+        from story_chonghua import XP
+        training_wave=r.school_event.training()
+        training_cast=training_wave and request.get('spell')==XP
+        training_hint='杀意教学请使用重华乱舞'
+    if private and mid==14302:
+        from story_wuyue import XP
+        training_wave=r.school_event.training()
+        training_cast=training_wave and request.get('spell')==XP
+        training_hint='杀意教学请使用五仙灭地'
+    self_owned=self_owned or training_cast
+    selected_npc=None
+    if self_owned:
+        requested_target=0;b=None
+        encounter=shared.member.encounter.npc if shared is not None else r.boss
+        encounter_battle=bool(encounter and encounter.get('aggro'))
+    else:
+        if shared_actor:selected_npc=shared_entry_target(r,requested_target or shared_actor)
+        b=selected_npc.before if selected_npc is not None else unit_target(r,requested_target)if private and shared is None else None
+    from native_zhenpai_recast import input_owned as town_root
+    if b is not None and b['hp'][0]<=0 and town_root(e,request.get('spell')):requested_target=0;b=None
+    target=b['actor']if b and b['hp'][0]>0 else None
+    if private and target and not requested_target:
+        from native_dungeon_quwuyi import Quwuyi
+        mechanic=getattr(r,'document_mechanics',None)
+        if type(mechanic)is Quwuyi and not mechanic.target_allowed(b):target=None
+        from native_dungeon_jiaowang import Jiaowang
+        from native_dungeon_conglongyu import Conglongyu
+        from native_dungeon_sisters import Sisters
+        from native_dungeon_heloumingyue import Heloumingyue
+        if type(mechanic)in(Jiaowang,Conglongyu,Sisters,Heloumingyue):
+            projected=r._npc(b)
+            if not projected.visible or not projected.enemy:target=None
+    if private and not self_owned and not observing_empty and b is not r.boss and r.boss and r.boss['hp'][0]<=0:raise ValueError('boss_encounter_complete')
+    from native_career_entity_runtime import friend_target
+    friend=friend_target(r,e,request.get('spell'),0 if liufeng_stopping(e,request.get('spell'))else request.get('target',0),flow=request.get('flow'))
+    if r.intros and r.boss and r.intros.blocked(r.boss['row']['boss_id']):raise ValueError('boss_introduction')
+    if requested_target and (target or private)and requested_target!=target and friend is None and remote is None:raise ValueError('foreign_selected_target')
+    if friend is not None:target=friend['actor']
+    powers=copy.deepcopy(r.effect.powers);powers.update(r.store.state.powers)
+    physical=tuple(native['physical_position'])+(native['position'][3],)
+    context=dict(scope=(r.mall.actor,mid,scene,ctx['id']if ctx else 0),powers=powers,target=target,target_is_player=False,target_is_boss=bool(b and b.get('target_is_boss',True)),
+        distance=0,position=physical,
+        wire_position=tuple(native['position']),battle=cosmetic_battle if cosmetic is not None else encounter_battle if self_owned else bool(b and b.get('aggro')),private=private)
+    if action_view is not None:context=action_view.context(context)
+    if private and target and request.get('spell')==18108001 and image_cast is not None and not request_target(image_cast['request']):
+        context['heguang_implicit_target']=True
+    if training_cast:context['story_training_cast']=True
+    elif training_wave:context['story_training_hint']=training_hint
+    if target:
+        dest=friend['position'] if friend else selected_npc.physical if selected_npc is not None else unit_position(b,action_now(r) if action_view is not None or npc_position_at is None else npc_position_at)[0]
+        context.update(target_powers={0:tuple(friend['hp']if friend else b['hp'])},target_position=dest,
+                       distance=math.dist(physical[:3],dest[:3]))
+    if private and npc_position_at is not None:context['_npc_position_at']=npc_position_at
+    if friend is not None:context.update(original_owned_sister_target=True,target_is_enemy=False,target_is_boss=False)
+    context=image_context(image_cast,context,root=request.get('spell'),flow=request.get('flow'))
+    if e.common and e.common_entries:context['equipment']=e.common.equipment_snapshot(r.store.state,now=r.store.wall_clock())
+    if action_view is not None:
+        from native_career_cast_bridge import bind_owner
+        bind_owner(r,e,context)
+        # Historical geometry is not a newly received native posture proof.
+        # Retain observed facts under their own original time/position only.
+        if action_view.observation is not None:
+            observed=action_view.observation.facts()
+            context['action_native_observation']=observed
+            if observed['available']:
+                for key in ('original_native_is_air','native_height'):
+                    if key in observed['values']:context[key]=observed['values'][key]
+        return context
+    context['native_status']=copy.deepcopy(native.get('native_status',{}))
+    context['native_position_sequence']=native.get('placement_sequence',0)
+    from fashion_moon_rest import ROOT as MOON_REST
+    if request.get('spell')==MOON_REST:context['moon_rest_sign_in_total']=r.store.state.welfare['total']
+    facts=getattr(r.c,'skill_facts',None)
+    if facts is not None:
+        context['native_grounded']=facts.grounded(context['scope'],native)
+        if hasattr(facts,'height'):context['native_height']=facts.height(context['scope'],native)
+    from native_air_fact import project as project_air
+    from native_career_cast_bridge import bind_owner
+    bind_owner(r,e,context)
+    from native_facing_fact import project as project_facing
+    from native_follow_mode_fact import project as project_follow
+    from fashion_paired_flight import project_idle
+    context=project_idle(context,native)
+    return project_follow(project_facing(project_air(context,native),native),native)
+def _metadata(e,spell):
+    row=e.row(spell);cd=row.get('cdLength',0);mp=row.get('costMP',0)
+    if type(cd)not in(int,float)or not math.isfinite(cd)or cd<0:raise ValueError('Original cooldown invalid')
+    if type(mp)is not int or mp<0:raise ValueError('Original MP cost invalid')
+    return mp,int(min(2**31-1,cd))
+
+
+def air_rush_cost(e,context):
+    amount,_=_metadata(e,1103200)
+    current,maximum=context['powers'][1]
+    if current<amount:raise ValueError('insufficient_mp')
+    return current-amount,maximum
+
+def shared_entry_binding(owner, entry, binding, context):
+    if binding is None:
+        return None
+    from native_bianfu_entry import allows_recast as bianfu_cancel
+    if bianfu_cancel(entry, context['scope'], binding['id']):
+        # 已提交护盾的取消入口17103101原组0时长为0，保留首次开启的冷却。
+        return dict(binding, groups=[])
+    groups = [group for group in binding['groups'] if group['duration_ms'] > 0]
+    from native_career_sequence import allows_recast
+    if groups and allows_recast(entry, context['scope'], binding['id']):
+        summons = owner.c.fashion_summons
+        retained = []
+        for group in groups:
+            key = (entry.actor, group['id'])
+            source = (binding['id'], summons.cooldowns.get(key), int(group['duration_ms']))
+            own_full_cd = (group['id'] not in (0, 9)
+                           and group['duration_ms'] == binding['native_cd_ms']
+                           and summons.shared_group_sources.get(key) == source)
+            if not own_full_cd:
+                retained.append(group)
+        groups = retained
+    return dict(binding, groups=groups)
+
+
+def authority(r,action,proposal):
+    world=getattr(r.c,'world_mobs',None)
+    world_owns=world is not None and world.active()
+    if action=='dedicated_driver':
+        from native_career_driver_parent import cast_authority
+        return cast_authority(world if world_owns else r,proposal)
+    if action=='dedicated_wudu':
+        from native_career_dedicated_bridge import wudu_authority
+        return wudu_authority(world if world_owns else r,proposal)
+    from native_entry_owned_authority import dispatch_owned_entry_authority,NOT_OWNED
+    owned=dispatch_owned_entry_authority(r.c,action,proposal)
+    if owned is not NOT_OWNED:return owned
+    if world_owns:
+        from native_entry_world import authority as world_authority
+        return world_authority(world,action,proposal)
+    e=controller(r)
+    if action=='snapshot':context=_snapshot(r,proposal)
+    elif action=='commit' and e is not None:
+        context=_snapshot(r,dict(spell=proposal['spell'],flow=proposal['flow'],target=0))
+    else:raise ValueError('Invalid entry authority action')
+    shared_binding=None
+    if action in ('snapshot','commit') and not proposal.get('observe_only'):
+        sid=proposal['spell'];shared_binding=shared_entry_binding(r,e,cd_binding(sid),context)
+        groups=() if shared_binding is None else shared_binding['groups']
+        if groups:
+            summons=r.c.fashion_summons
+            group_now=action_now(r) if action_read(r) is not None else summons.clock()
+            if any(group_now<summons.cooldowns.get((r.mall.actor,g['id']),0) for g in groups):
+                raise ValueError('时装动作尚在公共或共享冷却')
+    if action=='snapshot':return context
+    sid=proposal['spell'];flow=proposal['flow'];key=(sid,flow)
+    if context['scope']!=proposal['scope']:raise ValueError('Entry scope changed before commit')
+    from native_common_skills import validate_mount_replacement_commit
+    validate_mount_replacement_commit(e,proposal,context)
+    from literal_skill_books import commit_context as cosmetic_commit_context
+    context=cosmetic_commit_context(r.terrain,proposal,context)
+    from fashion_weather_skills import validate_commit as validate_weather
+    validate_weather(e,proposal,context)
+    from fashion_spatial_skills import validate_commit as validate_fashion_spatial
+    validate_fashion_spatial(e,proposal,context)
+    from fashion_peach_skills import validate_commit as validate_peach
+    validate_peach(e,proposal,context)
+    from fashion_wear_skills import validate_mode
+    validate_mode(e,proposal['spell'])
+    from fashion_prologue_skills import validate_commit as validate_prologue
+    validate_prologue(e,proposal,context)
+    from native_shenbing_active_dispatch import charge_prepare as prepare_shenbing_charge,charge_committed as committed_shenbing_charge
+    shenbing_charge=prepare_shenbing_charge(r,proposal,context)
+    for index in proposal['costs']:
+        if tuple(context['powers'].get(index,()))!=tuple(proposal['expected_powers'].get(index,())):raise ValueError('Entry resource changed before commit')
+    # Revalidate current resource pairs,MP/CD and expected controller version.
+    from native_bianfu_entry import charge_metadata,validate_before_store as validate_bianfu,committed as committed_bianfu
+    mp,cd=_metadata(e,sid);mp,cd,recast=charge_metadata(e,proposal,mp,cd)
+    from native_career_sequence import charge_metadata as career_charge_metadata
+    mp,cd,career_recast=career_charge_metadata(e,proposal,mp,cd,context);recast=recast or career_recast
+    from native_zhenpai_recast import charge_metadata as town_charge_metadata
+    mp,cd,town_recast=town_charge_metadata(e,proposal,mp,cd);recast=recast or town_recast;now=action_now(r)
+    if not recast and now<r.cooldowns.get(r._cd_key(sid),0):raise ValueError('cooldown')
+    from native_career_cast_bridge import check_release_hold
+    check_release_hold(e,r,sid,recast=recast)
+    cast=r.casts.get(key)
+    if cast and(cast['accepted']or cast['charged']):raise ValueError('entry_flow_already_accepted')
+    if not cast:
+        cast=dict(request=dict(selected_target_id=0,target_raw='',target_type=3,caster_direction=proposal['direction']),charged=False,hit=False,accepted=False)
+        r.casts[key]=cast
+    prefix=hashlib.sha256(repr((proposal['scope'],sid,flow,proposal['generation'])).encode()).hexdigest()
+    receipt='entry:'+prefix+':cost';private=context['private']
+    if private and receipt in r.context['casts']:raise ValueError('entry_cost_receipt_duplicate')
+    proposed=copy_store_draft(r.store.state);changes=copy.deepcopy(proposal['costs'])
+    current,maximum=proposed.powers[1]
+    # Compiled Mana costs and original costMP share a single proposal.
+    current=changes.get(1,(current,maximum))[0]
+    if current<mp:raise ValueError('insufficient_mp')
+    if mp and sid!=1103200:changes[1]=(current-mp,maximum)
+    for index,pair in changes.items():
+        if index in(0,1,4):proposed.powers[index]=tuple(pair)
+    if private:proposed.travel['instance']['casts']=(proposed.travel['instance']['casts']+[receipt])[-256:]
+    from native_shenbing_passive_entry import prepare as rose_prepare,validate_before_store as rose_validate,committed as rose_committed
+    rose=rose_prepare(e,proposal,context,r.store,proposed,changes)
+    if rose is not None:proposed,changes=rose.after_state,rose.changes
+    packets=[]
+    binding=cd_binding(sid)
+    if cd and binding and 'bianfu_transition'not in proposal and '_town_window'not in proposal:
+        packets.append(build_skill_cooldown(binding,total_ms=cd))
+    if sid==20162407:
+        from cooldown_protocol import CooldownRow,build_cooldown_instance
+        group,=(g for g in binding['groups']if g['id']==0);group_ms=int(group['duration_ms'])
+        packets.append(build_cooldown_instance([CooldownRow(0,0,group_ms,group_ms)]))
+    resets=[]
+    for reset in proposal.get('common_cooldown_resets',[]):
+        if(sid!=1105013 or r.c.profile['id']!=3 or reset.get('skill_group')!=13121001
+            or reset.get('operation')!='Replace'or type(reset.get('value'))is not int or reset['value']!=0
+            or reset.get('source_skill')!=1105013):raise ValueError('Unproved original Common cooldown reset')
+        target_binding=cd_binding(13121001);resets.append((13121001,target_binding))
+        if target_binding:packets.append(build_skill_cooldown(target_binding,total_ms=0,remaining_ms=0))
+    local_fx=None
+    if 'bianfu_transition'in proposal:
+        import native_bianfu_local_bridge as local_bridge
+        registry=(local_bridge.private_registry(r,e,context)if private and(r.boss is not None or getattr(r,'shared_npc',None)is not None)
+                  else local_bridge.empty_registry(r,e,context))
+        local_fx=local_bridge.prepare(e,proposal['bianfu_transition'],context,
+            registry=registry,draft_state=proposal['state'])
+        proposal['state']=local_fx.state_after
+        proposal['packets'].extend(local_fx.packets)
+        local_bridge.validate(local_fx,context['powers'])
+    try:
+        validate_bianfu(e,proposal,context['powers'])
+        rose_validate(e,rose,proposal,context)
+        from native_career_cast_bridge import prepare_commit as prepare_career,installed as install_career
+        career=prepare_career(r,e,proposal,context,proposed,changes,bianfu=local_fx,
+            initial_cooldowns={r._cd_key(sid):now+cd/1000}if not recast else{})
+        if career is not None:proposed,changes=career.store,career.changes
+        from native_dungeon_jiuchi import Jiuchi
+        if type(getattr(r,'document_mechanics',None))is Jiuchi:r.document_mechanics.gate_proposal(proposal,context,career)
+        # One final pool transition owns one SYNC1. Encode before the Store;
+        # the earlier draft may differ after description/passive composition.
+        power_packet=build_unit_powers(r.mall.actor,powers=changes)if changes else None
+        if private and sid==11013500 and context['scope'][1]==13811 and r.context['plane_id']==517211:
+            from story_shaolin_array import demonstrated
+            demonstrated(proposed.story_opening)
+        if career is not None or rose is not None or private or 'bianfu_transition'in proposal or any(index in(0,1,4)for index in changes):r._commit(proposed)
+        rose_committed(e,rose)
+    except (ValueError,OSError):r.casts.pop(key,None);raise
+    # Custom0 is an existing non-saved career pool. Virtual named atoms and
+    # buffs are scene transient;none is silently assigned a guessed wire ID.
+    committed_bianfu(e,proposal,context['powers'])
+    if local_fx is not None:local_bridge.committed(local_fx,context['powers'])
+    packets.extend(install_career(r,e,proposal,career))
+    if power_packet is not None:packets.insert(0,power_packet)
+    r.effect.powers.update(changes);r._cancel_followups('career_entry',except_key=key)
+    scope=dict(actor=r.mall.actor,scene=context['scope'][2],map_id=context['scope'][1],instance=context['scope'][3],boss=context['target'])
+    cast.update(accepted=True,charged=True,hit=False,entry_controller=id(e),entry_generation=proposal['generation'],entry_scope=scope,
+        entry_prefix=prefix,instance=r.instance,scene=r.scene)
+    if sid==16102001 and recast:cast['wuhen_recast_interruption']=e.interruption_serial
+    if not recast:r.cooldowns[r._cd_key(sid)]=now+cd/1000
+    if sid==20162407:
+        group_now=action_now(r) if action_read(r) is not None else summons.clock();until=group_now+group_ms/1000
+        summons.cooldowns[(e.actor,0)]=until;summons.performance_gcd=(e.actor,until,group_ms)
+    elif shared_binding:
+        group0=[g for g in shared_binding['groups']if g['id']==0]
+        if group0:
+            summons=r.c.fashion_summons
+            group,=group0;group_ms=int(group['duration_ms'])
+            group_now=action_now(r) if action_read(r) is not None else summons.clock();until=group_now+group_ms/1000
+            summons.cooldowns[(e.actor,0)]=until;summons.performance_gcd=(e.actor,until,group_ms)
+            from cooldown_protocol import CooldownRow,build_cooldown_instance
+            packets.append(build_cooldown_instance([CooldownRow(0,0,group_ms,group_ms)]))
+    if shared_binding and any(g['id']!=0 for g in shared_binding['groups']):
+        summons=r.c.fashion_summons
+        group_now=action_now(r) if action_read(r) is not None else summons.clock()
+        packets.extend(summons._install_shared_groups(e.actor,shared_binding,group_now))
+    if career is not None:r.cooldowns.update(dict(career.action.primitive.cooldown_after))
+    if binding and cd:r.active_cd_bindings[binding['cd_id']]=binding
+    for group,target_binding in resets:
+        r.cooldowns.pop(r._cd_key(group),None)
+        if target_binding:r.active_cd_bindings.pop(target_binding['cd_id'],None)
+    r.emit('career_entry_cost_committed',spell=sid,flow=flow,policy=POLICY,changes=changes,receipt=receipt if private else None)
+    from native_zhenpai_recast import committed as town_committed
+    packets=town_committed(r,e,proposal,packets,active_bindings=r.active_cd_bindings)
+    return dict(scope),committed_shenbing_charge(r,proposal,shenbing_charge,packets)
+
+def owns_visual(r,packet):
+    e=controller(r)
+    return bool(e and len(packet)>=24 and int.from_bytes(packet[4:8],'big')==0x15f and int.from_bytes(packet[16:24],'big')==e.actor and packet in e.issued)
+def accept(r,packet):
+    from native_career_phase_guard import invoke
+    from fashion_shuangfei import phase_scope
+    e=controller(r);phase=e.authorize(packet)if e is not None else None
+    with phase_scope(r,e,phase):
+        if phase and phase['kind']=='default' and r.active() and (e.profile['id']==5 or e.profile.get('_description_semantics_enabled')is True):
+            callback=_accept
+            if (phase['root'],phase['skill'])==(18112101,18112201) and 18112200 in e.profile.get('_knack_deco_groups',()):
+                callback=_accept_guixuan
+            with r.wudu_entry_pose():
+                return invoke(r,e,packet,callback)
+        return invoke(r,e,packet,_accept)
+
+
+def _accept_guixuan(r,packet):
+    from npc_terrain import TerrainBridge
+    from native_career_target_runtime import phase_waiting
+    from native_career_target_motion_bridge import ATTR
+    e=controller(r)
+    if not isinstance(r.terrain,TerrainBridge) or phase_waiting(e):return _accept(r,packet)
+    tickets=[]
+    try:return _accept(r,packet,ground_hints=tickets)
+    finally:
+        if tickets:
+            motion=getattr(e,ATTR,{}).get(id(r))
+            claimed={request.ticket for row in motion.rows.values() if row['pending'].raw==packet
+                     for request in row['pending'].job.requests} if motion is not None else set()
+            r.terrain.cancel_heights(ticket for ticket in tickets if ticket not in claimed)
+
+
+def _accept(r,packet,*,ground_hints=None):
+    started=time.perf_counter()
+    e=controller(r)
+    if e is None or not owns_visual(r,packet):return None
+    phase=e.authorize(packet)
+    if phase is None:return []
+    key=(phase['root'],phase['flow']);cast=r.casts.get(key)
+    if not cast or cast.get('entry_controller')!=id(e)or cast.get('entry_generation')!=phase['generation']:return []
+    if phase['kind']=='default'and phase.get('done'):return []
+    from native_longshou_party_combat import gate_phase
+    if gate_phase(r,e,packet,phase):return []
+    from native_career_image_transfer import accept as accept_remote_image
+    remote_result=accept_remote_image(r,e,packet,phase)
+    if remote_result is not None:return remote_result
+    try:context=_snapshot(r,dict(spell=key[0],flow=key[1],target=cast['entry_scope']['boss']or 0,
+        observe_only=bool(phase.get('literal_book_anchor')and e.data['entries'][key[0]].get('literal_temporary_sources')
+            or phase.get('mount_replacement_serial')and e.data['entries'][key[0]].get('mount_replacement'))))
+    except ValueError:e.cancel('scope_unavailable');cast['hit']=True;return []
+    actual=dict(actor=e.actor,map_id=context['scope'][1],scene=context['scope'][2],instance=context['scope'][3],boss=context['target'])
+    if actual!=cast['entry_scope']:e.cancel('scope_changed');cast['hit']=True;return []
+    if phase['kind']!='default':
+        from native_changsheng_fusion_puppet import open_visual as fusion_puppet_open
+        opened=fusion_puppet_open(r,e,phase,packet)
+        if opened is not None:return opened
+        from native_basic_attack_motion import accept_open as accept_basic_open
+        basic_open=accept_basic_open(r,packet,phase,context)
+        from native_zhenwu_target_visuals import phase_visual as zhenwu_phase_visual,phase_packets
+        return basic_open if basic_open is not None else phase_packets(e,phase,[zhenwu_phase_visual(e,phase,packet,context)])
+    receipt='entry:'+cast['entry_prefix']+f':{phase["ordinal"]}:{phase["skill"]}'
+    if context['private']and receipt in r.context['casts']:return []
+    context['_chuanfeng_phase_receipt']=receipt
+    from native_changsheng_fusion_puppet import wait_phase as fusion_puppet_wait
+    if fusion_puppet_wait(r,e,packet,phase,context):return []
+    from native_xueyi_sister_command import prepare_context as xueyi_command_context
+    if xueyi_command_context(r,e,packet,phase,context):return []
+    from native_career_umbrella_source import prepare_context as umbrella_context
+    waiting,context=umbrella_context(r,e,packet,phase,context)
+    if waiting:return []
+    import native_career_motion_bridge as description_motion
+    description_move=None
+    from native_career_sister_combat import SISTER_ONLY,source_visual
+    sister_only=e.profile.get('_description_semantics_enabled')is True and e.profile['id']==11 and phase['root']in SISTER_ONLY
+    if e.profile.get('_description_semantics_enabled')is True and not sister_only:
+        description_move=description_motion.begin_or_ready(r,e,packet,phase,context,[])
+        if isinstance(description_move,description_motion.Pending):return []
+    from native_entry_motion import prepare as prepare_motion,committed as committed_motion
+    motion=None if sister_only or description_motion.owns_phase(e,phase,packet)else prepare_motion(r,packet,phase,context)
+    if motion and motion.get('pending'):return []
+    if motion and motion.get('shenbing_context') is not None:context=motion['shenbing_context']
+    visual=description_move.visual if description_move is not None else motion['packet']if motion else packet
+    from native_basic_attack_motion import prepare as prepare_basic_motion,committed as committed_basic_motion
+    basic_motion=None if sister_only or description_motion.owns_phase(e,phase,packet)else prepare_basic_motion(r,visual,phase,context)
+    if basic_motion:visual=basic_motion['packet']
+    if sister_only:visual=source_visual(r,e,phase,visual,context)
+    from native_career_description_selection import MARKER as GUIXUAN_PULSE,phase_visual as description_phase_visual
+    visual=description_phase_visual(e,phase,visual,context)
+    from native_career_sequence import phase_context
+    row,context=phase_context(e,phase,context)
+    from native_career_phase_sources import can_damage as career_can_damage,caster as career_caster,shangshan_pursuit_row
+    row=shangshan_pursuit_row(row,description_move)
+    if e.data['entries'][phase['root']].get('literal_book'):
+        context=dict(context,literal_book_root=phase['literal_book_anchor'])
+    import native_career_phase_bridge as career_bridge
+    worker=career_bridge.working_controller(e,phase)
+    if worker is not e:worker._career_mirror_source=e
+    import fashion_spirit_formation as spirit
+    formation=None
+    state=e.fresh_state(context['scope']);status_packets=[];changes={};reason=None
+    reason=e.range_reason(key[0],row,context)
+    if context.get('story_training_hint') and (damaging(row) or career_can_damage(e,row)):
+        reason=context['story_training_hint']
+    if reason is None and motion and (key[0] in (1101800,1103200) or row.get('career_flight_stage') or motion.get('document_motion_blocked')):
+        reason=motion.get('reason')
+    if reason is None and row.get('career_flight_stage') and context['scope'][1]==13952:
+        from story_lingyun import require_snow_sister
+        # 地形查询期间妹妹可能离场，移动真正发出前再按同一角色状态判定。
+        try:require_snow_sister(state,context['scope'])
+        except ValueError as error:
+            reason=str(error)
+            visual=packet
+    try:
+        if row['id']!=phase['root']and e.data['entries'][phase['root']].get('literal_book'):
+            from literal_skill_books import context_now as cosmetic_context
+            context=cosmetic_context(row,context)
+        if reason is None and phase['skill']!=key[0]:worker.check(row,state,context)
+        if reason is None:
+            from native_career_phase_precast import prepare as prepare_actual_precast
+            state,context,visual,precast_packets,precast_costs=prepare_actual_precast(worker,e,phase,row,state,context,visual)
+            status_packets.extend(precast_packets);changes.update(precast_costs)
+        if reason is None and phase['skill']!=key[0]:
+            _,extra_costs=worker.operations(row,'CostExtraFunc',state,context,status_packets);changes.update(extra_costs)
+            if key[0] in spirit.ROOTS:
+                formation=spirit.stage(r.c.fashion_summons,worker,key[0],row,state,context,
+                                      cast['request']['caster_direction'])
+            else:
+                casts,extra=worker.operations(row,'LogicFunc',state,context,status_packets);changes.update(extra)
+                import fashion_juling_rest as juling
+                if key[0]==juling.ROOT:juling.settle(worker,casts,state,context,status_packets)
+                if phase.get('literal_stop_source') is not None:
+                    from fashion_stop_skills import finish_umbrella
+                    finish_umbrella(worker,phase,state,status_packets)
+        if reason is None and key[0]==1103200 and motion and motion.get('issued_motion'):
+            changes[1]=air_rush_cost(e,context)
+    except ValueError as exc:reason=str(exc)
+    from native_zhenwu_target_visuals import phase_visual as zhenwu_phase_visual
+    visual=zhenwu_phase_visual(e,phase,visual,context)
+    from native_career_prepare_visual import phase_visual as prepare_phase_visual
+    visual=prepare_phase_visual(e,phase,visual,context)
+    if reason is None:
+        from native_career_image_area import automatic as automatic_image_area
+        automatic=automatic_image_area(r,e,packet,phase,row,context,state,changes,visual,worker,status_packets,motion=description_move)
+        if automatic is not None:
+            if basic_motion:committed_basic_motion(r,basic_motion)
+            if motion:committed_motion(r,phase,motion,accepted=True)
+            return automatic
+    career_phase=career_bridge.prepare(r,e,phase,row,context,state,changes)if reason is None else None
+    from native_dungeon_units import target as unit_target,stage_hits,committed_hp,position as unit_position
+    from native_longshou_party_combat import service as shared_service,entry_target as shared_entry_target
+    shared=shared_service(r)if context['private']else None
+    plan=None;reply=visual
+    if shared is not None:b=shared_entry_target(r,context['target']).before if context['target']else None
+    else:b=unit_target(r,context['target']) if context['private'] else None
+    career_batch=None
+    from native_player_combat_skills import DAFA,GUIXUAN,ZHENWU_XP,WUDU_BLACK,TAIBAI_HUIFENG
+    from native_zhenwu_fusion import ROOTS as DAQUYING
+    from native_player_combat_heguang import pojun_area_phase
+    from native_wudu_feique_ground import ROOT as FEIQUE, FORM as FEIQUE_GROUND
+    if reason is None and career_phase is not None and (
+        shared is None or key[0] in (DAFA,GUIXUAN,ZHENWU_XP,*DAQUYING)
+        or pojun_area_phase(e,phase)
+        or (key[0],phase['skill']) in ((FEIQUE,FEIQUE_GROUND),(WUDU_BLACK,WUDU_BLACK),(TAIBAI_HUIFENG,TAIBAI_HUIFENG))
+    ):
+        from native_career_primary_batch import quote as quote_career_batch
+        from native_career_action_owner import StaleOwnerPosition
+        try:
+            career_batch=quote_career_batch(r,e,packet,visual,phase,row,context,state,changes,
+                                            ground_hints=ground_hints if shared is None else None)
+            if career_batch is not None:
+                career_phase=career_batch.phase;plan=career_batch.primary
+                if plan is not None:
+                    actor=career_batch.quotes[0]['target']
+                    b=shared_entry_target(r,actor).before if shared is not None else unit_target(r,actor)
+        except StaleOwnerPosition:raise
+        except (ValueError,DamageRejected)as exc:reason=str(exc);career_phase=None
+    if career_batch is not None:pass
+    elif reason is None and b and(career_can_damage(e,row)if career_phase is not None else damaging(row)):
+        try:
+            caster=r._player(context['position'])
+            if career_phase is not None:caster,_,_=career_caster(e,caster,row)
+            else:
+                data=copy.deepcopy(caster.skill_catalog)
+                from native_dungeon_damage import _raw_node
+                data['nodes'][str(row['id'])]=_raw_node(row)
+                # The exact selected leaf is quoted,never the entry's full graph.
+                caster=replace(caster,learned_skills=(*caster.learned_skills,row['id']),skill_catalog=data)
+            if shared is None:npc=r._npc(b)
+            else:
+                from native_dungeon_damage import npc_from_node
+                npc=npc_from_node(b,now=r.clock())
+                npc=e.modify_combatant(npc)
+            if b.get('step'):
+                npc=replace(npc,position=context['target_position'])
+            from native_shenbing_hit import quote_player as quote_shenbing_hit
+            from native_entry_event_bridge import quote_arguments
+            from native_career_image_damage import quote_player as quote_image_primary
+            plan=quote_image_primary(career_phase,career_bridge.quote_owner(career_phase,r),row['id'],caster,npc,root=key[0],context=context,policy='offline-dungeon-combat-v1',rng=career_bridge.quote_rng(career_phase,r),aggregate_combo=False,
+                **career_bridge.quote_arguments(career_phase,quote_arguments(e,phase,context)))
+            if plan['damage']:reply=append_damage_feedback(visual,[(b['actor'],plan['damage'],plan['new_hp'][0],int(any(h['critical']for h in plan['hits'])))])
+            from native_career_image_damage import quoted_hit as image_quoted_hit,feedback as image_feedback
+            image_hit=image_quoted_hit(career_phase)if career_phase is not None else None
+            if image_hit is not None:reply=image_feedback(image_hit,visual)
+        except (DamageRejected,ValueError) as exc:reason=getattr(exc,'code',str(exc))
+    proposed=copy_store_draft(r.store.state)
+    if reason:
+        state=e.fresh_state(context['scope']);status_packets=[];changes={};plan=None
+    else:
+        from native_entry_effects import apply
+        apply(worker,r.c.profile,key[0],row,state,context,plan,status_packets,changes,now=action_now(r),phase=phase)
+        if motion and motion.get('issued_motion'):
+            state['air_until']=action_now(r)+motion.get('air_seconds',0)
+            if motion.get('air_seconds',0)>0:state['status']['owned_air_geometry']=True
+    from native_entry_motion import clear_failed_air_state
+    clear_failed_air_state(r,phase,motion,state,status_packets)
+    from native_career_image_damage import isolate_original_target_effects,sanitize_original_packets
+    state,removed_image_effects=isolate_original_target_effects(r,e,context,e.fresh_state(context['scope']),state)
+    status_packets,removed_image_wire=sanitize_original_packets(r,e,context,status_packets,removed_image_effects)
+    if removed_image_effects or removed_image_wire:r.emit('career_image_original_effects_unexecuted',effects=list(removed_image_effects),packets=list(removed_image_wire))
+    from native_basic_attack_hit_effects import prepare as prepare_basic_hit,committed as committed_basic_hit
+    basic_hit=prepare_basic_hit(r,phase,row,context,plan)
+    for index,pair in changes.items():
+        if index in(0,1,4):proposed.powers[index]=tuple(pair)
+    from native_career_image_damage import subject_plan
+    settlement_plan=subject_plan(career_phase,plan)if plan and career_batch is None else plan
+    private_hits=(career_batch.quotes if career_batch is not None else (dict(target=b['actor'],damage_plan=settlement_plan),)if plan else ())
+    if context['private'] and key[0] in (18117001,16400000,15400001) and any(q['damage_plan']['damage']>0 for q in private_hits):
+        lesson=proposed.story_opening
+        training=(key[0],context['scope'][1],r.context['plane_id'],lesson.get('quest'))
+        if ((training==(18117001,13703,517303,30613) and 2<=lesson['bits']<62)
+                or (training==(15400001,10300,501301,1909) and 2<=lesson['bits']<18)
+                or (training==(16400000,10501,502301,3612) and 24<=lesson['bits']<50)):
+            lesson['bits'] |= 1
+    from native_dungeon_combat import begin as begin_jiuchi,validate as validate_jiuchi,installed as install_jiuchi
+    jiuchi=(career_phase.heloumingyue if career_phase is not None and career_phase.heloumingyue is not None
+        else begin_jiuchi(r,proposed)if context['private']else None)
+    primary_deaths=stage_hits(r,proposed,private_hits,career_bridge.quote_rng(career_phase,r),jiuchi=jiuchi,
+        impact_receipt=career_batch.selection.receipt if career_batch is not None else receipt,root=key[0])if context['private']and shared is None else ()
+    if context['private']:proposed.travel['instance']['casts']=(proposed.travel['instance']['casts']+[receipt])[-256:]
+    from native_dungeon_shenwumen_bamen import ShenwumenBamen
+    bamen=(r.document_mechanics if type(r.document_mechanics)is ShenwumenBamen else None)
+    bamen_transition=bamen.stage_hits(proposed,private_hits) if bamen is not None and context['private'] and shared is None else None
+    # Even a whiff gets one phase receipt;retry after a failed commit is safe.
+    career=career_bridge.finish(career_phase,state,context,plan,changes,proposed,
+        allocator_start=worker.serial,primary_deaths=primary_deaths,
+        resolved=career_batch is not None,motion=description_move,primary_quotes=career_batch.quotes if career_batch is not None else(),jiuchi=jiuchi)if reason is None else None
+    if career_batch is not None:
+        from native_career_primary_batch import validate as validate_career_batch
+        validate_career_batch(career_batch)
+    if career is not None:proposed,changes=career.store,career.changes
+    yulingong_phase=context['private'] and 'yulingong' in proposed.travel['instance']
+    yulingong_profile=career.yulingong_profile if career is not None else None
+    if yulingong_phase and career is None and r.yulingong_transaction is not None:
+        yulingong_profile=r.yulingong_transaction[0](proposed)
+        if yulingong_profile is not None:
+            changes.update((i,tuple(pair)) for i,pair in proposed.powers.items()
+                           if r.store.state.powers.get(i)!=pair)
+    jiuchi_transition=jiuchi.seal(proposed)if jiuchi is not None and career is None else None
+    if (context['private'] and context['scope'][1] in (521721,13952,13960) and reason is None
+            and row.get('career_flight_stage') and motion and motion.get('issued_motion')):
+        from story_lingyun import credit_flight
+        if credit_flight(proposed,state['status'],row['career_flight_stage'],changes):
+            from native_system_chat import build_system_chat
+            destination = {13952:'飞至血衣墓场，寻找信娘与咒哥。',13960:'飞至大荒台，寻找李青莲。',521721:'飞至摘星亭，寻找云中君。'}[context['scope'][1]]
+            status_packets.append(build_system_chat('【一飞冲天】'+destination,
+                                                   server_time=int(r.store.wall_clock())))
+    validate_jiuchi(jiuchi_transition,proposed)
+    from native_career_target_runtime import phase_prepare as prepare_target_motion,pending as target_pending,installed as install_target_motion
+    target_move=prepare_target_motion(r,e,career,packet,phase,shared_hits=private_hits if shared is not None and key[0]==GUIXUAN else None)
+    if target_pending(target_move):return []
+    from native_career_image_damage import prepare_subject_settlement,validate_subject_settlement
+    image_settlement=prepare_subject_settlement(career_phase,plan)if plan else None
+    if image_settlement is not None:validate_subject_settlement(image_settlement)
+    if reason is None and(phase.get('literal_stop_source')is not None
+        or e.data['entries'][phase['root']].get('literal_book')and row['id']!=phase['root']):
+        from fashion_speed_skills import stage as stage_cosmetic_speed
+        state=stage_cosmetic_speed(e,state,context,status_packets)
+    if reason is None and row['id']!=phase['root']and e.data['entries'][phase['root']].get('literal_book'):
+        from literal_skill_books import phase_battle_valid
+        battle_row,battle_context=(formation.terminal,formation.context)if formation is not None else(row,context)
+        if not phase_battle_valid(r.terrain,e,battle_row,phase,battle_context):return [build_cast_failure(phase['root'],phase['flow'])]
+    def finish_phase(state=state,shared_store_transition=None):
+        nonlocal proposed
+        ready_career=career
+        store_ms=None
+        if shared_store_transition is not None:
+            from native_career_phase_bridge import bind_shared_store
+            ready_career=bind_shared_store(career,proposed,shared_store_transition)
+        if career is not None or context['private']or any(i in(0,1,4)for i in changes)or reason is None and(phase.get('literal_stop_source')is not None
+            or e.data['entries'][phase['root']].get('literal_book')and row['id']!=phase['root']):
+            if bamen_transition is not None and bamen_transition['failed']:
+                proposed=bamen.prepare_failure(proposed,bamen_transition)
+            store_started=time.perf_counter()
+            if yulingong_phase:r._commit(proposed,yulingong_prepared=True)
+            else:r._commit(proposed)
+            store_ms=round((time.perf_counter()-store_started)*1000,1)
+        career_result=career_bridge.installed(ready_career)
+        document_packets=install_jiuchi(jiuchi_transition)
+        if career_result is not None:state=career_result['state'];status_packets.extend(career_result['packets'])
+        if reason is None:
+            from native_career_wudu_baohun import first_stage_committed
+            first_stage_committed(e,phase,state)
+        from fashion_temporary_skills import changes as temporary_changes
+        status_packets.extend(temporary_changes(e,e.state,state))
+        if reason is None and worker is not e and career_result is None:e.serial=worker.serial
+        e.state=state;r.effect.powers.update(changes);phase['done']=True
+        if reason is None:
+            if phase.get('literal_stop_source') is not None:phase['literal_stop_committed']=True
+            from fashion_fan_skills import phase_committed as fan_phase_committed
+            fan_phase_committed(e,phase)
+            if formation is not None:status_packets.extend(spirit.install(r.c.fashion_summons,key[0],formation))
+        if basic_motion:committed_basic_motion(r,basic_motion)
+        if motion:committed_motion(r,phase,motion,accepted=reason is None)
+        # 仅清状态的原二段不向客户端发送技能动作。
+        logical_stop=phase.get('literal_stop_source') is not None and phase['ordinal']==2 and not row['behaviorID']
+        cast_feedback=career_batch.visuals if career_batch is not None else (reply,)
+        result=list(status_packets) if logical_stop else [*cast_feedback,*status_packets]
+        if bamen_transition is not None:
+            result.extend(bamen.install_hits(bamen_transition))
+        if reason is None:
+            from native_dungeon_mechanics import action_committed as document_action_committed
+            result.extend(document_action_committed(r))
+        if b and shared is None and e.controlled(b['actor']):
+            b['aggro']=True
+            if b.get('step'):
+                b['physical'],b['wire']=unit_position(b,action_now(r));b['step']=None
+                result.append(build_npc_stop(b['actor'],b['wire'],0.))
+            if b is r.boss and r.pending_height and r.pending_height['kind']=='move':r.pending_height=None
+        if changes:result.append(build_unit_powers(e.actor,powers=changes))
+        if plan and shared is None:
+            if career_result is not None:
+                final_plan=next((q['damage_plan']for q in reversed(career_result['quotes'])if q['target']==b['actor']),plan)
+                final_hp=committed_hp(r,b,final_plan)
+                final_dingli=final_plan['new_dingli']
+                if any(p.target.actor==b['actor']and 'dingli'in p.changes for p in career.action.primitive.targets):
+                    # 同事务的定力效果已接续原伤害并安装，不能再用效果前报价覆盖。
+                    final_dingli=b['dingli']
+                if image_settlement is not None:final_dingli=image_settlement.expected_dingli
+                b['hp']=tuple(final_hp);b['dingli']=tuple(final_dingli)
+            else:b['hp']=committed_hp(r,b,plan);b['dingli']=tuple(plan['new_dingli'])
+            b['aggro']=True
+            result.append(build_unit_powers(b['actor'],hp=b['hp'],dingli=b['dingli']))
+            if b is r.boss and r.wudu_tracking and not(career is not None and career.action.external_wudu):result.extend(r.wudu_tracking.after_hit(key[0],plan))
+            r.emit('dungeon_player_hit',instance=r.instance,stage=r.index+1,spell=key[0],resolved=row['id'],damage=plan['damage'],hp=b['hp'],policy=POLICY)
+            if plan['killed']:
+                result.append(build_unit_dead(b['actor'],timestamp=int(time.time())))
+                if b is r.boss:r.next_stage=r.clock()+3
+                from native_career_wudu_baohun import keep_roll_after_kill
+                if not context.get('story_training_cast'):
+                    if not keep_roll_after_kill(r,e,phase):e.cancel('boss_defeated')
+                    cast['hit']=True
+        for hit in private_hits if shared is None else():
+            node=unit_target(r,hit['target'])
+            if node is b:continue
+            quote=hit['damage_plan']
+            final_plan=next((q['damage_plan']for q in reversed(career_result['quotes'])if q['target']==node['actor']),quote)if career_result is not None else quote
+            node['hp']=committed_hp(r,node,final_plan)
+            final_dingli=final_plan['new_dingli']
+            if career is None or not any(p.target.actor==node['actor']and 'dingli'in p.changes for p in career.action.primitive.targets):node['dingli']=tuple(final_dingli)
+            node['aggro']=True
+            result.append(build_unit_powers(node['actor'],hp=node['hp'],dingli=node['dingli']))
+            if quote['killed']:
+                result.append(build_unit_dead(node['actor'],timestamp=int(time.time())))
+                if node is r.boss:r.next_stage=r.clock()+3
+        if phase['last']:cast['hit']=True
+        from native_dungeon_jiaowang_combat import installed as install_jiaowang
+        result.extend(install_jiaowang(r,([plan]if plan else[])+[q['damage_plan']for q in private_hits]))
+        result.extend(document_packets)
+        result.extend(install_target_motion(r,e,target_move))
+        result.extend(committed_basic_hit(r,basic_hit))
+        from native_dungeon_combat import finish_targets
+        result.extend(finish_targets(career.action.jiuchi if career is not None else jiuchi_transition))
+        r.emit('career_entry_phase_committed',root=key[0],skill=row['id'],flow=key[1],ordinal=phase['ordinal'],reason=reason,receipt=receipt if context['private']else None,policy=POLICY,
+               coefficient_policy=__import__('native_career_phase_sources').coefficient_policy(row),
+               elapsed_ms=round((time.perf_counter()-started)*1000,1),store_ms=store_ms)
+        from native_zhenwu_target_visuals import phase_packets
+        from native_xueyi_sister_command import order_packets as order_xueyi_command
+        if context['private'] and reason is None and not logical_stop:
+            direct_number=shared is None and key[0]==GUIXUAN and phase['ordinal']>2 and GUIXUAN_PULSE in row
+            # 无动作的持续伤害由跳字通道负责。气血、定力和死亡已有独立回包。
+            numbers_sent=False
+            if direct_number:
+                from npc_terrain import show_committed_damage
+                numbers_sent=show_committed_damage(r.terrain,context['scope'],(hit['damage_plan'] for hit in private_hits))
+            if numbers_sent:
+                result[:len(cast_feedback)]=[visual]
+            else:
+                from npc_terrain import show_native_damage_if_missing
+                for cast_packet in cast_feedback:
+                    if cast_packet is not visual:
+                        show_native_damage_if_missing(r.terrain,context['scope'],cast_packet,
+                                                      owned_source=plan['caster'] if plan is not None else None)
+        result=phase_packets(e,phase,order_xueyi_command(e,phase,result),
+                             motion=description_move if reason is None else None)
+        action=action_read(r)
+        if action is not None:action.record_phase(phase,receipt)
+        if yulingong_profile is not None:result.extend(r.yulingong_transaction[1](yulingong_profile))
+        return result
+
+    if shared is not None and shared.pending is not None:
+        from native_longshou_party_combat import stage_phase
+        from native_career_target_motion_bridge import release_shared
+        shared_motion=release_shared(target_move)
+        if shared_motion is not None:target_move=None
+        return stage_phase(r,phase,packet,context,plan,career,private_hits,proposed,finish_phase,target_motion=shared_motion)
+    return finish_phase()

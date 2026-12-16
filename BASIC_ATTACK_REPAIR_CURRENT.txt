@@ -1,0 +1,60 @@
+普攻分段与伤害飘字修复，2026-11-02 夜间定稿交接
+
+用户目标：五毒十字望月恢复分段攻击与伤害数字，检查其他职业同类问题。
+当前状态：联合冷源已定稿停笔，最终227路线及5项delivery验证通过，尚未重启加载及手动视觉验收。
+最终回执：static/combat/FINAL_JOINT_BASIC_AUDIT_20261102.json，SHA239ceae8d7b052ab39d41dcb28f378a478d13152cf1a454ef47be66a17ca3b44。
+联合候选：static/learning/joint_repair_candidate_20261102.json，SHA583ccaf2433854e5a41bca9d009539048250d7a794272f92fbbfbd3563963d1e，140py/185源。
+交接清单：static/combat/BASIC_ATTACK_PATCH_READY_20261102.json。
+该清单SHA是穿风联合窄合并前的基线，不能拿它否定之后经协调的合法增量。
+
+运行边界
+- 保留会话f885eed33a044a09b05394f800e79e86；game53052，owner118728。
+- active skills_release_freeze.json始终为18c43324c7db76e0741989eb1d5c9202ffd49ca328a1c3722add3c82e17e1512。
+- 历史唯一启停executor是身份线程01a18a19-5295-7343-8e96-77dea0322721，本聊天不启停。
+- 当前窗口归用户手动验证；不恢复自动输入/施放/RPM，未获这轮具体重启时机确认。
+- 话本线程01a18f60-46d8-78e0-8b99-690bbcfcedbb获人类允许，统筹FIRST/self-selection、Basic、GM及穿风冷源窄合并和最终候选冻结。
+- 商城线程01a18a06-0a46-74e0-9278-a1061e611284保留穿风27项候选，等待统筹方接线；本聊天3个Entry共享文件已全部放行。
+
+已修内容
+- 十字望月17100001：17100101→17100201→17100301，每个新输入推进一段。
+- 14职业检查：13编号普攻恢复原段序；唐门强化乳燕14119001保留单段。
+- 丐帮原AutoCast byte+0x40为0/0/1/0/1，三输入组为[13118101]、[13118201,13118401]、[13118301,13118501]。
+  分组有原字段及连续SN依据；自动转接时机仍采用明确的既有离线hold，未冒称原服时序。
+- 根入口只发START确认；命中与event37跟随实际子段DEFAULT，避免有HP扣减但原生行为记录缺失，且不双重伤害。
+- 子段原PreCast清Buff、条件行为替换及strike保留；未消费或过期DEFAULT不能被新同根输入绕过。
+- 超时、中断或插入其他成功技能后普攻回首段；失败请求不修改当前游标；非普通攻击的游标不动。
+- 已验收的首段位移以及原后段、丐帮、少林有符号路径按精确阶段保留。
+  太白第三原CT_POSTPONE300ms/少林第三500ms，位移仅随open0x21，DEFAULT才结算伤害。
+- 人类明确同意少林本地模板：三原零伤段取丐帮同档四系数，damage type12保留少林自身11003101珠串来源。
+  native_basic_attack_damage.project在enhance_entry_leaf之前纯投影；原raw/函数及缓存不改，不伪称恢复了原少林数值。
+- 少林删除旧每段回MP、三段后强加11010020秒的错误本地桥；第三段实际命中才+10禅意9，实际NPC命中减一念菩提CD2/2/3秒。
+  CD原binding11003101已证；沿用实际charge总长，编码先于HP提交，提交后仅deadline CAS；空放/重放/失败不送额外收益。
+- 身份怪通过已预检owner的同步sealed authority上下文走其原注册表，无永久重绑或任意目标发现。
+- native_identity_contracts._Combat.atomic新增with owned_entry_atomic_rollback：外层持久化失败恢复Entry ledger/phase、effect及同一movement预测；serial不回退。
+
+必要生产与依赖
+- 新6模块：native_basic_attacks / native_basic_attack_precast / native_basic_attack_motion /
+  native_basic_attack_damage / native_basic_attack_hit_effects / native_entry_owned_authority。
+- 共同接线：EntrySkills、EntryRuntime/World、Skills原PATH门限精确basic例外、Coordinator身份owner、Contracts.atomic。
+- freezer已显式包含6个lazy模块、Basic原资源/输入组/少林本地政策/两组位移分类及其全部source SHA，另显式保留GM新lazy模块。
+  main(output)可生成独立candidate，不覆盖active；最终联合candidate由统筹线程在全部owner停笔后生成。
+- prepare_identity_deployment现同时备份release manifest及其全部依赖，未运行新的部署/启停。
+- 原始资料、重建脚本及只读采集保留static/combat/basic_attack*、f885*_basic*；本轮只读缓存资源已全部退出。
+  证据是本地原EXE/保留解包代码/Capstone/CPU解码及原缓存，未标为REA Evidence；无新安装或配置变更。
+
+验证（有交叉，不将组数相加为独立总数）
+- 51项：真实172→Skills→副本/野外/身份怪、14职业阶段/循环/超时/中断、少林本地模板及精确phase位移，通过。
+- 44项：原资源/reader/input group/source SHA、少林纯投影、身份原raw重试等，通过。
+- 17项：少林CD/Zen10项、身份外层故障6项、旧长生postpone消费兼容1项，通过。
+- 71项既有相关回归（FIRST冷源合并后）52.368秒全部通过。
+- 最终联合227实际路线审计无unmatched positive/profile mutation，5项delivery全过；只执行一次227。
+  原161源执行前后不变，发现22个既有lazy模块未列冻源；统筹仅扩freezer依赖并生成185源候选，运行代码不变。
+  新185逐项SHA与观察到的runtime模块闭包已复核，旧161只有freezer工具自身变更；保留原556d候选字节及完整补绑证据。
+  final回执分别标注原161前后校验、新185定稿时校验，不冒称185都在原回放前已列入清单；未重放227或再次运行5tests。
+- 长生旧单测每按只tick一次会停在第三段CHANT，现改真实consume_one等DEFAULT命中后再输入；未放宽生产的消费门槛。
+- 所有验证使用临时Store，真实角色职业/等级/装备/背包/钱包未为测试改动。
+
+剩余完成步骤
+1. 人类确认统一加载时机后，由历史身份owner备份及唯一正常重启；本聊天继续只读，不覆盖active18c。
+2. 手动选择五毒yuan1，靠近选中怪，连续施放十字望月三次：确认三段动作、每段对应HP与伤害数字；再测太白/真武等。
+不能以CPU接受event37代替真实画面已显示数字，也不能声称本轮已经重启或所有身份玩法已完成。

@@ -1,0 +1,792 @@
+{
+  "scope": "One scene-loader discovery experiment; no complete battle/world simulation",
+  "candidate_sha256": "6a8605c6c4fc76d36a21ef7017aed3ec00cde9dac38a0e10b1794de6a1b89bc9",
+  "candidate_bytes": 6441,
+  "parent_sha256": "7310aec8228c47a1f3abefab488803c80eb9ef6bfcfbe03ae6c292f8c1f42dba",
+  "response_inner_bytes": 2337,
+  "response_wire_bytes": 2341,
+  "decoded": {
+    "uid": 5555,
+    "actor": 55550001,
+    "name": "qs5555",
+    "career": 2,
+    "level": 1,
+    "model_bytes": 1304,
+    "model_count": 26,
+    "base_bytes": 1633,
+    "map_id": 10001,
+    "x": 269200,
+    "y": 362800,
+    "z": 0,
+    "layer": 0,
+    "direction": 0.0,
+    "power_points": [
+      280,
+      500,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "nonzero_fight": {
+      "0": 280,
+      "1": 500,
+      "2": 2,
+      "3": 2,
+      "5": 5,
+      "7": 9,
+      "8": 9,
+      "10": 5,
+      "51": 100,
+      "52": 100,
+      "57": 10000,
+      "58": 50,
+      "59": 500,
+      "60": 500,
+      "64": 50,
+      "65": 4,
+      "66": 1000,
+      "67": 1,
+      "69": 1000,
+      "74": 100,
+      "76": 326,
+      "77": 11,
+      "82": 999999,
+      "84": 1,
+      "85": 10,
+      "89": 2000,
+      "94": 500,
+      "131": 50000000,
+      "132": 7000,
+      "134": 2,
+      "140": 2,
+      "146": 2,
+      "162": 604800,
+      "163": 1
+    },
+    "weather": [
+      0,
+      0,
+      0
+    ],
+    "initial_name": "qs5555",
+    "extra": [
+      0,
+      1793205516
+    ]
+  },
+  "fields": [
+    {
+      "field": "dwUser_id/ullActor_id",
+      "inner_offset": 20,
+      "wire_bytes": 12
+    },
+    {
+      "field": "szActor_name",
+      "inner_offset": 32,
+      "wire_bytes": 11
+    },
+    {
+      "field": "stActor_full_model",
+      "inner_offset": 43,
+      "wire_bytes": 1304
+    },
+    {
+      "field": "iCareer",
+      "inner_offset": 1347,
+      "wire_bytes": 4
+    },
+    {
+      "field": "primary_attributes[6]",
+      "inner_offset": 1351,
+      "wire_bytes": 24
+    },
+    {
+      "field": "power_points[15]",
+      "inner_offset": 1375,
+      "wire_bytes": 60
+    },
+    {
+      "field": "iLevel/ullExp/iMap",
+      "inner_offset": 1435,
+      "wire_bytes": 16
+    },
+    {
+      "field": "stWeather current/transition/forecast_count",
+      "inner_offset": 1451,
+      "wire_bytes": 12
+    },
+    {
+      "field": "iPos_x/iPos_y/iLayer/fDirection",
+      "inner_offset": 1463,
+      "wire_bytes": 16
+    },
+    {
+      "field": "lastlogin/lastlogout/instance/scene/block",
+      "inner_offset": 1479,
+      "wire_bytes": 21
+    },
+    {
+      "field": "szActor_fake_name",
+      "inner_offset": 1500,
+      "wire_bytes": 5
+    },
+    {
+      "field": "exp_pool[6]/ullXiuwei/xiuwei_pool[6]",
+      "inner_offset": 1505,
+      "wire_bytes": 104
+    },
+    {
+      "field": "iCreate_time",
+      "inner_offset": 1609,
+      "wire_bytes": 4
+    },
+    {
+      "field": "stUsed_name",
+      "inner_offset": 1613,
+      "wire_bytes": 23
+    },
+    {
+      "field": "iPos_z/iLast_login_ip/ullPoetry_serial/chDisplay_mode",
+      "inner_offset": 1636,
+      "wire_bytes": 17
+    },
+    {
+      "field": "stFight[169]",
+      "inner_offset": 1653,
+      "wire_bytes": 676
+    },
+    {
+      "field": "stExtra total_game_time/curr_game_ts",
+      "inner_offset": 2329,
+      "wire_bytes": 8
+    }
+  ],
+  "decoded_memory_offsets": {
+    "stInfo": 12,
+    "map_id": 1620,
+    "x": 1644,
+    "y": 1648,
+    "z": 1929,
+    "fight": 1946
+  },
+  "evidence": {
+    "union": "3c32070 -> 3b05fd0",
+    "stInfo": "3934360",
+    "base": "3932eb0",
+    "fight": "3934100",
+    "group": "3c3c6f0 no UID/connect-id suffix",
+    "handler": "1d0f1b0; stInfo=input+0xc at1d0f379",
+    "attrs": "D:\\天涯明月刀\\analysis\\codex_takeover\\static\\attr_career2_level1.json",
+    "enum": "D:\\天涯明月刀\\analysis\\codex_takeover\\static\\attr_res_enum_values.json",
+    "attr_definitions": "D:\\天涯明月刀\\analysis\\codex_takeover\\static\\attr_definition_original.xml",
+    "spawn": "static/map_evidence_RoleRuntimeCfgTable.xml"
+  },
+  "attr_mapping": [
+    {
+      "enum": "E_RES_ATTR_MAX_HP",
+      "index": 0,
+      "resource_key": "attr_max_hp",
+      "resource_value": "280",
+      "wire_value": 280,
+      "precision": "1",
+      "enum_registration": "0x4c44bcf"
+    },
+    {
+      "enum": "E_RES_ATTR_MAX_MP",
+      "index": 1,
+      "resource_key": "attr_max_mp",
+      "resource_value": "500",
+      "wire_value": 500,
+      "precision": "1",
+      "enum_registration": "0x4c44bf0"
+    },
+    {
+      "enum": "E_RES_ATTR_NEIGONG_ATK_MIN",
+      "index": 2,
+      "resource_key": "attr_neigong_atk_min",
+      "resource_value": "2",
+      "wire_value": 2,
+      "precision": "1",
+      "enum_registration": "0x4c44c17"
+    },
+    {
+      "enum": "E_RES_ATTR_NEIGONG_ATK_MAX",
+      "index": 3,
+      "resource_key": "attr_neigong_atk_max",
+      "resource_value": "2",
+      "wire_value": 2,
+      "precision": "1",
+      "enum_registration": "0x4c44c3e"
+    },
+    {
+      "enum": "E_RES_ATTR_NEIGONG_DEF",
+      "index": 5,
+      "resource_key": "attr_neigong_def",
+      "resource_value": "5",
+      "wire_value": 5,
+      "precision": "1",
+      "enum_registration": "0x4c44c8c"
+    },
+    {
+      "enum": "E_RES_ATTR_WAIGONG_ATK_MIN",
+      "index": 7,
+      "resource_key": "attr_waigong_atk_min",
+      "resource_value": "9",
+      "wire_value": 9,
+      "precision": "1",
+      "enum_registration": "0x4c44cda"
+    },
+    {
+      "enum": "E_RES_ATTR_WAIGONG_ATK_MAX",
+      "index": 8,
+      "resource_key": "attr_waigong_atk_max",
+      "resource_value": "9",
+      "wire_value": 9,
+      "precision": "1",
+      "enum_registration": "0x4c44d01"
+    },
+    {
+      "enum": "E_RES_ATTR_WAIGONG_DEF",
+      "index": 10,
+      "resource_key": "attr_waigong_def",
+      "resource_value": "5",
+      "wire_value": 5,
+      "precision": "1",
+      "enum_registration": "0x4c44d4f"
+    },
+    {
+      "enum": "E_RES_ATTR_FENGMANG_ATK",
+      "index": 51,
+      "resource_key": "attr_fengmang_atk",
+      "resource_value": "100",
+      "wire_value": 100,
+      "precision": "1",
+      "enum_registration": "0x4c4538e"
+    },
+    {
+      "enum": "E_RES_ATTR_FENGMANG_DEF",
+      "index": 52,
+      "resource_key": "attr_fengmang_def",
+      "resource_value": "100",
+      "wire_value": 100,
+      "precision": "1",
+      "enum_registration": "0x4c453b5"
+    },
+    {
+      "enum": "E_RES_ATTR_LIJIE_LAST_TIME",
+      "index": 57,
+      "resource_key": "attr_lijie_last_time",
+      "resource_value": "10000",
+      "wire_value": 10000,
+      "precision": "1",
+      "enum_registration": "0x4c45478"
+    },
+    {
+      "enum": "E_RES_ATTR_LIJIE_RST_POWER",
+      "index": 58,
+      "resource_key": "attr_lijie_rst_power",
+      "resource_value": "50",
+      "wire_value": 50,
+      "precision": "1",
+      "enum_registration": "0x4c4549f"
+    },
+    {
+      "enum": "E_RES_ATTR_SPEED_WALK",
+      "index": 59,
+      "resource_key": "attr_speed_walk",
+      "resource_value": "500",
+      "wire_value": 500,
+      "precision": "1",
+      "enum_registration": "0x4c454c6"
+    },
+    {
+      "enum": "E_RES_ATTR_SPEED_SOAR",
+      "index": 60,
+      "resource_key": "attr_speed_soar",
+      "resource_value": "500",
+      "wire_value": 500,
+      "precision": "1",
+      "enum_registration": "0x4c454ed"
+    },
+    {
+      "enum": "E_RES_ATTR_DINGLI_MAX",
+      "index": 64,
+      "resource_key": "attr_dingli_max",
+      "resource_value": "50",
+      "wire_value": 50,
+      "precision": "1",
+      "enum_registration": "0x4c45589"
+    },
+    {
+      "enum": "E_RES_ATTR_DINGLI_RESTORE",
+      "index": 65,
+      "resource_key": "attr_dingli_restore",
+      "resource_value": "4",
+      "wire_value": 4,
+      "precision": "1",
+      "enum_registration": "0x4c455b0"
+    },
+    {
+      "enum": "E_RES_ATTR_XP_MAX",
+      "index": 66,
+      "resource_key": "attr_xp_max",
+      "resource_value": "1000",
+      "wire_value": 1000,
+      "precision": "1",
+      "enum_registration": "0x4c455d7"
+    },
+    {
+      "enum": "E_RES_ATTR_XP_RESTORE",
+      "index": 67,
+      "resource_key": "attr_xp_restore",
+      "resource_value": "1",
+      "wire_value": 1,
+      "precision": "1",
+      "enum_registration": "0x4c455fe"
+    },
+    {
+      "enum": "E_RES_ATTR_ZHANLI_RESTORE",
+      "index": 69,
+      "resource_key": "attr_zhanli_restore",
+      "resource_value": "1000",
+      "wire_value": 1000,
+      "precision": "1",
+      "enum_registration": "0x4c4564c"
+    },
+    {
+      "enum": "E_RES_ATTR_TEAM_RES_MAX",
+      "index": 74,
+      "resource_key": "attr_team_res_max",
+      "resource_value": "100",
+      "wire_value": 100,
+      "precision": "1",
+      "enum_registration": "0x4c4570f"
+    },
+    {
+      "enum": "E_RES_ATTR_TEAM_RES_RESTORE",
+      "index": 75,
+      "resource_key": "attr_team_res_restore",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45736"
+    },
+    {
+      "enum": "E_RES_ATTR_CUSTOM_0_MAX",
+      "index": 76,
+      "resource_key": "attr_custom_0_max",
+      "resource_value": "326",
+      "wire_value": 326,
+      "precision": "1",
+      "enum_registration": "0x4c4575d"
+    },
+    {
+      "enum": "E_RES_ATTR_CUSTOM_0_RESTORE",
+      "index": 77,
+      "resource_key": "attr_custom_0_restore",
+      "resource_value": "11",
+      "wire_value": 11,
+      "precision": "1",
+      "enum_registration": "0x4c45784"
+    },
+    {
+      "enum": "E_RES_ATTR_CUSTOM_3_MAX",
+      "index": 82,
+      "resource_key": "attr_custom_3_max",
+      "resource_value": "999999",
+      "wire_value": 999999,
+      "precision": "1",
+      "enum_registration": "0x4c45847"
+    },
+    {
+      "enum": "E_RES_ATTR_IDENTITY_QUYI_MAX",
+      "index": 94,
+      "resource_key": "attr_identity_quyi_max",
+      "resource_value": "500",
+      "wire_value": 500,
+      "precision": "1",
+      "enum_registration": "0x4c45895"
+    },
+    {
+      "enum": "E_RES_ATTR_IDENTITY_QUYI_RESTORE",
+      "index": 95,
+      "resource_key": "attr_identity_quyi_restore",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c458bc"
+    },
+    {
+      "enum": "E_RES_ATTR_HP_RESTORE",
+      "index": 84,
+      "resource_key": "attr_hp_restore",
+      "resource_value": "1",
+      "wire_value": 1,
+      "precision": "1",
+      "enum_registration": "0x4c458e3"
+    },
+    {
+      "enum": "E_RES_ATTR_MP_RESTORE",
+      "index": 85,
+      "resource_key": "attr_mp_restore",
+      "resource_value": "10",
+      "wire_value": 10,
+      "precision": "1",
+      "enum_registration": "0x4c4590a"
+    },
+    {
+      "enum": "E_RES_ATTR_MP_RESTORE_INTERVAL",
+      "index": 89,
+      "resource_key": "attr_mp_restore_interval",
+      "resource_value": "2000",
+      "wire_value": 2000,
+      "precision": "1",
+      "enum_registration": "0x4c459a6"
+    },
+    {
+      "enum": "E_RES_ATTR_CANNON_DMG_TO_SHIP_ADD",
+      "index": 112,
+      "resource_key": "attr_cannon_dmg_to_ship_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45d00"
+    },
+    {
+      "enum": "E_RES_ATTR_CANNON_DMG_TO_HUMAN_ADD",
+      "index": 113,
+      "resource_key": "attr_cannon_dmg_to_human_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45d27"
+    },
+    {
+      "enum": "E_RES_ATTR_CANNON_CAUSE_DAZZY_RATE_ADD",
+      "index": 114,
+      "resource_key": "attr_cannon_cause_dazzy_rate_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45d4e"
+    },
+    {
+      "enum": "E_RES_ATTR_CANNON_CAUSE_FIRE_RATE_ADD",
+      "index": 115,
+      "resource_key": "attr_cannon_cause_fire_rate_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45d75"
+    },
+    {
+      "enum": "E_RES_ATTR_CANNON_CAUSE_POWER_RUIN_RATE_ADD",
+      "index": 116,
+      "resource_key": "attr_cannon_cause_power_ruin_rate_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45d9c"
+    },
+    {
+      "enum": "E_RES_ATTR_CANNON_CAUSE_RUDDER_RUIN_RATE_ADD",
+      "index": 117,
+      "resource_key": "attr_cannon_cause_rudder_ruin_rate_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45dc3"
+    },
+    {
+      "enum": "E_RES_ATTR_CANNON_CAUSE_CANNON_RUIN_RATE_ADD",
+      "index": 118,
+      "resource_key": "attr_cannon_cause_cannon_ruin_rate_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45dea"
+    },
+    {
+      "enum": "E_RES_ATTR_SHIP_DMG_DEC",
+      "index": 119,
+      "resource_key": "attr_ship_dmg_dec",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45e11"
+    },
+    {
+      "enum": "E_RES_ATTR_SHIP_HP_ADD",
+      "index": 120,
+      "resource_key": "attr_ship_hp_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45e38"
+    },
+    {
+      "enum": "E_RES_ATTR_SHIP_FOOD_CARRY_ADD",
+      "index": 121,
+      "resource_key": "attr_ship_food_carry_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45e5f"
+    },
+    {
+      "enum": "E_RES_ATTR_ISLAND_COMMODITY_UPLIMIT_ADD",
+      "index": 123,
+      "resource_key": "attr_island_commodity_uplimit_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45ead"
+    },
+    {
+      "enum": "E_RES_ATTR_ISLAND_EARN_UPLIMIT_ADD",
+      "index": 124,
+      "resource_key": "attr_island_earn_uplimit_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45ed4"
+    },
+    {
+      "enum": "E_RES_ATTR_1_STAR_COMMODITY_SELL_ADD",
+      "index": 125,
+      "resource_key": "attr_1_star_commodity_sell_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45efb"
+    },
+    {
+      "enum": "E_RES_ATTR_2_STAR_COMMODITY_SELL_ADD",
+      "index": 126,
+      "resource_key": "attr_2_star_commodity_sell_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45f22"
+    },
+    {
+      "enum": "E_RES_ATTR_3_STAR_COMMODITY_SELL_ADD",
+      "index": 127,
+      "resource_key": "attr_3_star_commodity_sell_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45f49"
+    },
+    {
+      "enum": "E_RES_ATTR_4_STAR_COMMODITY_SELL_ADD",
+      "index": 128,
+      "resource_key": "attr_4_star_commodity_sell_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45f70"
+    },
+    {
+      "enum": "E_RES_ATTR_5_STAR_COMMODITY_SELL_ADD",
+      "index": 129,
+      "resource_key": "attr_5_star_commodity_sell_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45f97"
+    },
+    {
+      "enum": "E_RES_ATTR_WIND_EFFECT_ADD",
+      "index": 130,
+      "resource_key": "attr_wind_effect_add",
+      "resource_value": "0",
+      "wire_value": 0,
+      "precision": "1",
+      "enum_registration": "0x4c45fbe"
+    },
+    {
+      "enum": "E_RES_ATTR_SHIP_MAX_POWER_ADD",
+      "index": 131,
+      "resource_key": "attr_ship_max_power_add",
+      "resource_value": "50000000",
+      "wire_value": 50000000,
+      "precision": "1",
+      "enum_registration": "0x4c45fe5"
+    },
+    {
+      "enum": "E_RES_ATTR_MAX_WEEKLY_FOOD_POINTS",
+      "index": 132,
+      "resource_key": "attr_max_weekly_food_points",
+      "resource_value": "7000",
+      "wire_value": 7000,
+      "precision": "1",
+      "enum_registration": "0x4c4600c"
+    },
+    {
+      "enum": "E_RES_ATTR_SUNSHINE_DEF",
+      "index": 134,
+      "resource_key": "attr_sunshine_def",
+      "resource_value": "2",
+      "wire_value": 2,
+      "precision": "1",
+      "enum_registration": "0x4c4605a"
+    },
+    {
+      "enum": "E_RES_ATTR_THUNDER_DEF",
+      "index": 140,
+      "resource_key": "attr_thunder_def",
+      "resource_value": "2",
+      "wire_value": 2,
+      "precision": "1",
+      "enum_registration": "0x4c46144"
+    },
+    {
+      "enum": "E_RES_ATTR_SNOW_DEF",
+      "index": 146,
+      "resource_key": "attr_snow_def",
+      "resource_value": "2",
+      "wire_value": 2,
+      "precision": "1",
+      "enum_registration": "0x4c4622e"
+    },
+    {
+      "enum": "E_RES_ATTR_CHANGE_POINT_MAX",
+      "index": 162,
+      "resource_key": "attr_change_point_max",
+      "resource_value": "604800",
+      "wire_value": 604800,
+      "precision": "1",
+      "enum_registration": "0x4c4649e"
+    },
+    {
+      "enum": "E_RES_ATTR_CHANGE_POINT_RESTORE",
+      "index": 163,
+      "resource_key": "attr_change_point_restore",
+      "resource_value": "1",
+      "wire_value": 1,
+      "precision": "1",
+      "enum_registration": "0x4c464c5"
+    }
+  ],
+  "skipped_attrs": [
+    {
+      "enum": "E_RES_ATTR_HIT_RATE",
+      "resource_key": "attr_hit_rate",
+      "value": "1.0049",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_EVADE_RATE",
+      "resource_key": "attr_evade_rate",
+      "value": "0.7049",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_CRIT_RATE",
+      "resource_key": "attr_crit_rate",
+      "value": "0.1049",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_RISIST_CRIT_RATE",
+      "resource_key": "attr_risist_crit_rate",
+      "value": "0.0049",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_CRIT_MULTIPLE",
+      "resource_key": "attr_crit_multiple",
+      "value": "1",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_RISIST_CRIT_MULTIPLE",
+      "resource_key": "attr_risist_crit_multiple",
+      "value": "0.00392",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_HIT_WEAK_RATE",
+      "resource_key": "attr_hit_weak_rate",
+      "value": "0.004",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_EVADE_WEAK_RATE",
+      "resource_key": "attr_evade_weak_rate",
+      "value": "0.004",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_CRIT_WEAK_RATE",
+      "resource_key": "attr_crit_weak_rate",
+      "value": "0.004",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_RISIST_CRIT_WEAK_RATE",
+      "resource_key": "attr_risist_crit_weak_rate",
+      "value": "0.004",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_CRIT_MULTIPLE_WEAK_RATE",
+      "resource_key": "attr_crit_multiple_weak_rate",
+      "value": "0.004",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_RISIST_CRIT_MULTIPLE_WEAK_RATE",
+      "resource_key": "attr_risist_crit_multiple_weak_rate",
+      "value": "0.004",
+      "precision": "0.0001",
+      "reason": "wire scaling not verified"
+    },
+    {
+      "enum": "E_RES_ATTR_SINK_RESERVE_COMMODITY_RATE",
+      "resource_key": "attr_sink_reserve_commodity_rate",
+      "value": "0.45",
+      "precision": "1",
+      "reason": "wire scaling not verified"
+    }
+  ],
+  "assumptions": [
+    "3fd placed after accepted32b in same320 reply group; real server timing unavailable",
+    "Z explicitly supplied; ordinary role birth resource does not specify Z",
+    "power_points[0]/[1] initialized to resource max HP/MP; matched consumer layout",
+    "Direct name matches with precision1 integer resources set; unmatched/scaled fight attributes and primary/current pools zero",
+    "Weather, instance UID, scene ID, timestamps and remaining state are experimental defaults",
+    "No NPC/quests/skills/inventory/authoritative world simulation implemented"
+  ],
+  "checks": [
+    "captured create model UID/career verified",
+    "create response identity and true birth values match",
+    "full3fd field decoder exact consumption",
+    "fixed169 fight entries",
+    "no login group tail",
+    "all replay records roundtrip",
+    "320 first group32b+3fd, phantom isolated behind request boundary"
+  ]
+}

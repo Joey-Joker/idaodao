@@ -1,0 +1,303 @@
+"""天地交征：原等级/冷却/Buff及当前描述的地形落点、阵法和回复。
+
+阵法半径使用当前技能原选择范围300厘米；本地按每秒结算，不追补离线时间。
+"""
+from dataclasses import dataclass,replace
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+import copy,json,math,time
+from native_shenbing_ground import GroundCast
+from native_buff_protocol import build_buff_add,build_buff_remove
+from native_dungeon_packets import build_unit_powers
+from native_system_chat import build_system_chat
+from skill_protocol import build_cast_visual_probe,decode_cast_request
+from native_skill_target_point import decode as decode_point
+from skill_movement_protocol import MovePoint,with_move_path
+from cooldown_protocol import CooldownRow,build_cooldown_instance
+from npc_protocol import NpcSpawn,build_npc_spawn,build_npc_leave
+from skill_support import build_cast_failure
+
+CORE=Path(__file__).resolve().parent
+GROUP=122501917
+CAST_IDS=frozenset((GROUP,*range(122501924,122501933)))
+SKILL_SOURCE='static/shenbing/ecf7116d434d4b1eb65593a35afe7236_dabei_resources.json'
+BUFF_SOURCE='static/shenbing/ecf7116d434d4b1eb65593a35afe7236_dabei_named_buffs.json'
+POLICY='LOCAL current-description Dabeifu array;original rank/cooldown/Buff;ground-validated native path'
+
+
+@lru_cache(maxsize=1)
+def material():
+    skills=json.loads((CORE/SKILL_SOURCE).read_bytes());buffs=json.loads((CORE/BUFF_SOURCE).read_bytes())
+    rows={r['id']:r for r in skills['active']['definitions']['rows']}
+    definitions={r['id']:r for r in buffs['advanced']['definitions']['rows']}
+    if not skills['active']['definitions']['capture_complete']or not buffs['advanced']['definitions']['capture_complete']:
+        raise ValueError('大悲赋原始资源采集不完整')
+    for level in range(8,17):
+        row=rows[122501916+level]
+        if(row['group_at8']!=GROUP or row['byte_at28']!=level or row['behaviorID']!=2500505
+            or row['cdLength']!=300000 or row['costMP']!=0 or row['selection']['range']!=300):
+            raise ValueError('大悲赋原始技能身份或等级参数变化')
+    return dict(rows=rows,buffs=definitions)
+
+
+def buff_definition(buff):
+    if buff not in(1299100,1299101,1299102,1299103,1299104,1299105):return None
+    return copy.deepcopy(material()['buffs'][buff])
+
+
+@dataclass(frozen=True)
+class Rank:
+    root:int
+    level:int
+    reach:int
+    duration:int
+    buff:int
+    eye:int
+    defense:float
+    attack:int
+    healing:float
+    cooldown:int=300000
+    radius:int=300
+
+
+def rank(level):
+    if level<8:return None
+    row=material()['rows'][122501916+level]
+    chapter=2 if level<12 else 3 if level<16 else 4
+    return Rank(row['id'],level,row['selection']['distanceMax'],(20,25,30)[chapter-2],
+                (1299103,1299104,1299105)[chapter-2],(1299100,1299101,1299102)[chapter-2],
+                (.1,.2,.3)[chapter-2],(0,800,1200)[chapter-2],.03 if chapter==4 else 0.)
+
+
+class DabeifuCast(GroundCast):
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs);self.field=None;self.applied=None;self.last_tick=None;self.received=[]
+
+    def _owned_rank(self):
+        level=self.c.active[2].store.state.shenbing['rows'].get(14,{}).get('level',0)
+        plan=rank(level)if 8<=level<=16 else None
+        return plan if plan and plan.root in self.c.profile.get('_shenbing_skills',())else None
+
+    def _rank(self):
+        plan=self._owned_rank()
+        if plan is None:raise ValueError('天地交征需先解锁大悲赋第二章（8级）')
+        state=self.c.active[2].store.state
+        if state.powers[0][0]<=0:raise ValueError('角色已重伤')
+        if state.travel.get('pending')is not None:raise ValueError('正在切换地图')
+        return plan
+
+    def _reject(self,spell,flow,reason):
+        self.emit('dabei_rejected',spell=spell,flow=flow,reason=str(reason))
+        return [build_cast_failure(spell,flow),build_system_chat('【天地交征】'+str(reason),server_time=int(time.time()))]
+
+    def _check_point(self,scope,plan,point):
+        sample=self._sample(scope)
+        if not sample or point['terrain_layer']!=sample['position'][3]:raise ValueError('无法确认当前地面位置')
+        if math.hypot(point['x']-sample['physical_position'][0],point['y']-sample['physical_position'][1])>plan.reach:
+            raise ValueError('目标落点超出施放距离')
+        entry=self.c.active[0].entry_skills
+        if entry and entry.state and entry.scope==scope and any(entry._buff(entry.state,scope[0],bid,self.clock())for bid in(199001,20990)):
+            raise ValueError('当前状态禁止施放天地交征')
+        return sample
+
+    def handle(self,mid,packet):
+        if mid!=0x172 or len(packet)<39:return None
+        spell=int.from_bytes(packet[32:36],'big')
+        if spell not in CAST_IDS:return None
+        scope=self._scope()
+        if scope is None or int.from_bytes(packet[16:24],'big')!=scope[0]:return []
+        flow=int.from_bytes(packet[36:38],'big');key=(scope,flow)
+        if key in self.seen or self.pending and self.pending['key']==key:return []
+        try:
+            request=decode_cast_request(packet);plan=self._rank()
+            if spell not in(GROUP,plan.root):raise ValueError('天地交征等级已变化，请重新放置技能')
+            if self.pending:raise ValueError('正在确认天地交征落点')
+            if self.clock()<self.cooldowns.get(scope[0],0):raise ValueError('天地交征尚在冷却')
+            point=decode_point(request);sample=self._check_point(scope,plan,point)
+            ticket=self.terrain.request(scope[2],scope[0],scope[1],[dict(key='dabei',x=point['x'],y=point['y'],layer=point['terrain_layer'])],sample['position'][2])
+            if ticket is None:raise ValueError('暂时无法读取技能落点')
+        except ValueError as error:return self._reject(spell,flow,error)
+        # TerrainBridge的原请求租期为8秒；ticket被撤销时也要释放本技能的等待。
+        self.pending=dict(key=key,spell=spell,request=request,plan=plan,point=point,ticket=ticket,scope=scope,deadline=self.clock()+8)
+        return []
+
+    def cooldown_update(self,plan,remaining):
+        return build_cooldown_instance([CooldownRow(1,sid,remaining,plan.cooldown)for sid in(GROUP,plan.root)])
+
+    def _cast(self,job,ground,now):
+        plan=job['plan'];scope=job['scope'];sample=self._check_point(scope,plan,job['point'])
+        point=job['point'];destination=(point['x'],point['y'],ground['wire_z'],point['terrain_layer'])
+        direction=job['request']['caster_direction'];flow=job['request']['request_flow']
+        if not math.isfinite(direction):raise ValueError('施放方向无效')
+        physical=(*destination[:2],ground['physical_z'],destination[3])
+        if math.dist(sample['physical_position'],physical[:3])>plan.reach:raise ValueError('目标落点超出施放距离')
+        ack=build_cast_visual_probe(job['spell'],scope[0],flow,routine=1,caster_direction=direction)
+        visual=build_cast_visual_probe(plan.root,scope[0],flow,routine=0x101,caster_direction=direction)
+        visual=with_move_path(visual,[MovePoint(*sample['position']),MovePoint(*destination)],direction)
+        self.serial+=1
+        eye=(2<<48)|int.from_bytes(sha256(f'dabei:{self.c.session_nonce}:{self.serial}'.encode()).digest()[:6],'big')
+        spawn=build_npc_spawn(NpcSpawn(eye,2300,*destination[:3],layer=destination[3],name='大悲赋阵眼',level=120,direction=direction))
+        marker=build_buff_add(eye,plan.eye,scope[0],self.serial,plan.duration*1000)
+        self.cooldowns[scope[0]]=now+plan.cooldown/1000;self.seen[job['key']]=True
+        if len(self.seen)>256:self.seen.pop(next(iter(self.seen)))
+        self.field=dict(scope=scope,plan=plan,position=physical,wire=destination,eye=eye,created=now,until=now+plan.duration,key=f'{scope[0]}:{self.serial}')
+        self.field['origin']=(*sample['physical_position'],sample['position'][3])
+        self.field['recipients']={}
+        for peer in peers(self.c,scope):
+            if _inside(peer['position'],self.field['origin'],plan.radius):
+                self.field['recipients'][str(peer['scope'][0])]=dict(lease=peer['lease_token'],position=peer['position'])
+        self.last_tick=now
+        self.emit('dabei_cast_committed',spell=job['spell'],root=plan.root,level=plan.level,target=list(destination),duration=plan.duration,radius=plan.radius)
+        return [ack,visual,spawn,marker,self.cooldown_update(plan,plan.cooldown)]
+
+    def sources(self,scope,position,now):
+        field=self.field
+        sources=[]
+        if(field is not None and field['scope']==scope and now<field['until']and self._owned_rank()==field['plan']
+            and _inside(position,field['position'],field['plan'].radius)):sources.append(field)
+        for peer in peers(self.c,scope):
+            for source in peer['sources']:
+                if(source['root']==GROUP and source['created']<=now<source['until']and _inside(position,source['position'],source['radius'])):
+                    sources.append(dict(source,plan=rank(source['level']),scope=scope,source_actor=peer['scope'][0]))
+        return tuple(sources)
+
+    def poll(self):
+        scope=self._scope();packets=[];field=self.field
+        if field and(scope!=field['scope']or self.clock()>=field['until']or self._owned_rank()!=field['plan']or self.c.active[2].store.state.powers[0][0]<=0):
+            if scope==field['scope']:packets.append(build_npc_leave(field['eye']))
+            self.field=None
+        if self.pending:
+            job=self.pending
+            if scope!=job['scope']:self.pending=None
+            elif self.clock()>=job['deadline']:
+                self.pending=None
+                packets.extend(self._reject(job['spell'],job['request']['request_flow'],'确认技能落点超时，请重试'))
+            else:
+                answer=self.terrain.take(job['ticket'])
+                if answer is not None:
+                    self.pending=None
+                    try:
+                        if self._rank()!=job['plan']:raise ValueError('天地交征等级已变化')
+                        ground=answer['points'][0]if answer.get('points')else{}
+                        if not ground.get('ok'):raise ValueError('所选位置没有可用地面')
+                        packets.extend(self._cast(job,ground,self.clock()))
+                    except ValueError as error:packets.extend(self._reject(job['spell'],job['request']['request_flow'],error))
+        sample=self._sample(scope)if scope else None
+        position=(*sample['physical_position'],sample['position'][3])if sample else None
+        if position:
+            for peer in peers(self.c,scope):
+                for source in peer['sources']:
+                    if(source['root']!=GROUP or source['key']in self.received or not source['created']<=self.clock()<source['until']):continue
+                    recipient=source['recipients'].get(str(scope[0]));team=self.c.team
+                    if recipient is None or recipient['lease']!=team.lease.token:continue
+                    self.received.append(source['key']);self.received=self.received[-256:]
+                    if not _inside(position,recipient['position'],60):continue
+                    plan=rank(source['level']);physical=source['position'];wire=(round(physical[0]),round(physical[1]),round(physical[2]/sample['z_factor']),physical[3])
+                    from native_facing_fact import project as facing_fact
+                    facing=facing_fact({'scope':scope},sample).get('original_native_facing_radians')
+                    visual=build_cast_visual_probe(plan.root,scope[0],0,routine=0x101,caster_direction=facing)
+                    path_direction=facing if facing is not None else math.atan2(physical[1]-position[1],physical[0]-position[0])
+                    packets.append(with_move_path(visual,[MovePoint(*sample['position']),MovePoint(*wire)],path_direction))
+                    self.emit('dabei_party_transfer',actor=scope[0],source=peer['scope'][0],key=source['key'],destination=list(wire))
+        sources=self.sources(scope,position,self.clock())if position else()
+        active=max(sources,key=lambda s:s['plan'].level)if sources else None
+        if self.applied and(active is None or self.applied['key']!=active['key']):
+            if scope==self.applied['scope']:packets.append(build_buff_remove(scope[0],self.applied['plan'].buff,self.applied['instance']))
+            self.applied=None
+        if active and self.applied is None:
+            self.serial+=1;self.applied=dict(active,instance=self.serial)
+            self.last_tick=self.clock()
+            packets.append(build_buff_add(scope[0],active['plan'].buff,active.get('source_actor',scope[0]),self.serial,max(1,math.ceil((active['until']-self.clock())*1000))))
+        if active and active['plan'].healing and self.clock()>=(self.last_tick or 0)+1:
+            store=self.c.active[2].store;current,maximum=store.state.powers[0]
+            from native_dungeon_healing import received
+            amount=received(self.c.dungeon,math.floor(maximum*active['plan'].healing))
+            if current>0 and current<maximum and amount:
+                proposed=copy.deepcopy(store.state);proposed.powers[0]=(min(maximum,current+amount),maximum)
+                store._commit(proposed);self.c.active[2]._restore()
+                packets.append(build_unit_powers(scope[0],hp=proposed.powers[0]))
+                self.emit('dabei_heal_committed',actor=scope[0],before=current,after=proposed.powers[0][0])
+            self.last_tick=self.clock()
+        return packets
+
+
+def _inside(point,center,radius):
+    return point[3]==center[3]and math.dist(point[:3],center[:3])<=radius
+
+
+def peers(c,scope):
+    from native_raid_team import RaidTeam
+    team=c.team
+    if type(team)is not RaidTeam or team.detached:return ()
+    return tuple(p for p in team.registry.combat_peers(team.lease)
+        if p['scope'][1]==scope[1]and p['scope'][3]==scope[3]and p['hp'][0]>0
+        and 0<=team.registry.clock()-p['published_at']<=1)
+
+
+def publish(c,e,snapshot):
+    service=getattr(c,'shenbing_dabei',None)
+    if service is None or service.field is None:return snapshot
+    field=service.field;scope=tuple(snapshot['scope']);plan=field['plan']
+    if(field['scope']!=scope or service.clock()>=field['until']or service._owned_rank()!=plan or snapshot['hp'][0]<=0):return snapshot
+    out=copy.deepcopy(snapshot)
+    out['sources'].append(dict(root=GROUP,key=field['key'],level=plan.level,position=field['position'],
+        radius=plan.radius,created=field['created'],until=field['until'],recipients=copy.deepcopy(field['recipients'])))
+    return out
+
+
+def project(e,combatant,*,context=None):
+    owner=getattr(e,'_career_cast_owner',None)or getattr(e,'_career_tick_owner',None)
+    source=getattr(owner.c,'shenbing_dabei',None)if owner is not None else None
+    if source is None or combatant.actor_id!=e.actor:return combatant
+    scope=source._scope();fields=source.sources(scope,combatant.position,source.clock())
+    if not fields:return combatant
+    plan=max(fields,key=lambda s:s['plan'].level)['plan'];stats=combatant.stats
+    return replace(combatant,stats=replace(stats,external_defense=stats.external_defense*(1+plan.defense),
+        internal_defense=stats.internal_defense*(1+plan.defense),internal_attack=tuple(v+plan.attack for v in stats.internal_attack)))
+
+
+def defense_disabled(c,position,*,actor=None):
+    """只判敌方阵法对明确防御招式的禁用；不修改基础防御/格挡。
+
+    默认是当前连接玩家；NPC调用方须传已验证敌方actor。玩家来源只读取
+    当前注册表中的真实敌方连接快照，同队、自身、过期和跨实例均不适用。
+    """
+    service=getattr(c,'shenbing_dabei',None)
+    if service is None:return False
+    scope=service._scope()
+    if scope is None:return False
+    target=scope[0]if actor is None else actor
+    if (target>>48)&15==2:
+        return bool(service.sources(scope,position,service.clock()))
+    if target!=scope[0]:return False
+    from native_raid_team import RaidTeam
+    team=c.team
+    if type(team)is not RaidTeam or team.detached:return False
+    registry=team.registry;now=service.clock()
+    with registry.lock:
+        own=registry._peer(team.lease,owner=True)
+        for peer in registry.peers.values():
+            if(peer is own or not peer.ready or peer.connection.fileno()<0 or peer.combat is None
+                or own.team_id and peer.team_id==own.team_id):continue
+            snapshot=peer.combat;ps=tuple(snapshot['scope'])
+            if(ps!=(peer.lease.actor,peer.member['map_id'],peer.scene,peer.member.get('instance',0))
+                or ps[1]!=scope[1]or ps[3]!=scope[3]or snapshot['hp'][0]<=0
+                or not 0<=registry.clock()-snapshot['published_at']<=1):continue
+            if any(s['root']==GROUP and s['created']<=now<s['until']and _inside(position,s['position'],s['radius'])for s in snapshot['sources']):return True
+    return False
+
+
+def blocks_buff(e,state,target,definition,source,now):
+    """当前描述敌方阵法禁防；仅采用原BuffIn已明确列出的两个防御组。
+
+    原BuffIn中的9980比较字段仍未恢复，不将其猜作剩余时长，也不由该
+    条件推断友敌。敌我由真实同服连接和队伍确认；自身/同队阵法不禁防。
+    """
+    if target!=e.actor or definition.get('group')not in(161022,181072):return False
+    owner=getattr(e,'_career_cast_owner',None)or getattr(e,'_career_tick_owner',None)
+    if owner is None:return False
+    service=getattr(owner.c,'shenbing_dabei',None)
+    if service is None:return False
+    scope=service._scope();sample=service._sample(scope)if scope else None
+    return bool(sample and defense_disabled(owner.c,(*sample['physical_position'],sample['position'][3])))

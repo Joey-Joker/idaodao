@@ -1,0 +1,52 @@
+"use strict";
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const {createRequire}=require('node:module');
+const fixturePath=path.resolve(__dirname,'../learning/test_status_vip_observer_20261127.js');
+const sourcePath=path.resolve(__dirname,'../learning/status_vip_observer_20261127.js');
+const fixtureText=fs.readFileSync(fixturePath,'utf8');
+const cut=fixtureText.indexOf("\ntest('interface','not installed'");
+assert(cut>0,'load only fixture definitions, excluding historical tests');
+const fixtureRequire=createRequire(fixturePath);
+const {fixture,resources}=new Function('require',fixtureText.slice(0,cut)+'\nreturn {fixture,resources};')(
+ name=>name==='./status_vip_observer_20261127.js'?require(sourcePath):fixtureRequire(name));
+const row={name:'root switch preserves the new 0x1f5f clock candidate, requires fresh VIP, and rejects rebinding to old root',passed:false};
+try{
+ const f=fixture();f.prime();
+ assert.equal(f.run().known,true,'synthetic A baseline');
+ const originalRoot=f.root,newRoot=originalRoot+0x10000n,baseEvents=f.events.length;
+ f.q(newRoot,f.at(0x54aee18));f.w(newRoot+0xe91n,[0]);f.q(newRoot+0x508n,f.rid);
+ f.q(f.world+0x130n,newRoot);
+ f.clock({opcode:0x1f5f});
+ assert.equal(f.events.length,baseEvents+1,'new selector candidate survives invalidate and completes');
+ const clock=f.events.at(-1);
+ assert.equal(clock.kind,'native_vip_clock_calibrated');
+ assert.equal(clock.opcode,0x1f5f);assert.equal(clock.actor,String(f.rid));
+ assert.equal(clock.actor_root,'0x'+newRoot.toString(16));
+ row.after_new_clock=f.run(String(f.rid),newRoot);
+ assert.equal(row.after_new_clock.known,false);
+ assert.equal(row.after_new_clock.value,null);
+ assert.equal(row.after_new_clock.reason,'VIP_copy_observation_required','old VIP proof was retired');
+ f.vip();
+ assert.equal(f.events.length,baseEvents+2,'exactly one new VIP proof was emitted');
+ assert.equal(f.events.at(-1).kind,'native_vip36_consumed');
+ assert.equal(f.events.at(-1).actor_root,'0x'+newRoot.toString(16));
+ row.after_new_vip=f.run(String(f.rid),newRoot);
+ assert.equal(row.after_new_vip.known,true,row.after_new_vip.reason);
+ assert.equal(row.after_new_vip.value,true);
+ f.q(f.world+0x130n,originalRoot);
+ row.after_old_root_return=f.run();
+ assert.equal(row.after_old_root_return.known,false);
+ assert.equal(row.after_old_root_return.value,null);
+ assert.equal(row.after_old_root_return.reason,'connection_generation_changed','B proofs cannot bind to A');
+ row.stats=f.ctrl.stats();
+ assert.equal(row.stats.dropped,0,'all callbacks were well-formed');
+ assert.equal(row.stats.active_scopes,0,'completed clock/VIP scopes were removed');
+ row.new_events=f.events.slice(baseEvents);row.passed=true;
+}catch(error){row.error=String(error.stack||error);}
+finally{while(resources.length)resources.pop().stop();}
+const digest=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+const report={suite:'phase14_vip_observer_review',scope:'one new synthetic completed-chain test only; no historical or Hegel test bodies executed; no game or account sampling',source_path:sourcePath,source_sha256:digest(sourcePath),fixture_path:fixturePath,fixture_sha256:digest(fixturePath),fixture_prefix_sha256:crypto.createHash('sha256').update(fixtureText.slice(0,cut)).digest('hex'),cases:1,passed:row.passed?1:0,failed:row.passed?0:1,rows:[row]};
+process.stdout.write(JSON.stringify(report,null,2)+'\n');process.exitCode=report.failed?1:0;

@@ -1,0 +1,10 @@
+--- a/native_fitting_lottery.py
++++ b/native_fitting_lottery.py
+@@ -410,4 +410,6 @@
+         if mid==DRAW_REQ and request[0] in BOUND_WENXIN_ACTIVITIES:policy='bound-wenxin-published-rates'
+         if mid==DRAW_REQ and request[0] in POINT_WENXIN_ACTIVITIES:policy='point-wenxin-published-rates'
+         self.emit('fitting_lottery_committed',actor=self.mall.actor,opcode=mid,request=request,policy=policy)
+-        return [*self.mall.snapshot_packets(),packet,*self.shop.condition_updates(),self.initial()]
++        packets=self.mall.snapshot_packets()
++        if mid==REWARD_REQ and request[0]==QIZHEN_ACTIVITY:packets.extend((self.mall.account(),self.mall.money()))
++        return [*packets,packet,*self.shop.condition_updates(),self.initial()]

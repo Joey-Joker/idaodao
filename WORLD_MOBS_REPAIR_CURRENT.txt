@@ -1,0 +1,94 @@
+地图小怪修复，2026-11-01（原场景基础攻击通过，范围技能/名字补漏待新版本实测）
+
+问题：WorldNpcs只保留服务NPC；公开地图不进入DungeonRuntime的施放命中流程，
+因此既没有普通敌怪生成，也没有公开地图扣血。另Instances.scene_loaded会恢复
+中立阵营，必须在其后再应用当前公开地图的敌对阵营快照。
+
+修复：native_world_mob_runtime.py提供独立公开地图实体与施放状态，career_session
+接入D47、172预检、Skills即时和延迟15F回复、poll、换角和切图清理。
+原服务NPC/话本Boss/登场镜头路径保留，任何active private instance都不生成野怪。
+
+原始来源：完整1487条MapConfig；原GFS精确路径提取MonsterPointConfig.xml；
+原NPC XML完整属性按模板ID+symbol+source offset精确关联；两次只读采集核验80个
+当前native NpcTable身份，3个任务隐藏模板6点排除。可用77模板/530固定自动刷新点：
+九华72、江南142、东越89、杭州98、徐海95、秦川13、燕云21。
+其他原WILD图缺失/复杂条件见catalog.coverage；没有把未知地点换成随机刷怪点。
+
+运行规则：当前角色附近120米、最多32个活怪；原XY/朝向/模型/等级/HP/阵营保留，
+Z使用原地形查询，未得到有效地面不生成。原camp/nature不改，将明确敌怪camp9/11
+置本地HATE(-1200)，其原nature在HATE下允许攻击；服务NPC不纳入怪物注册表。
+普通单体必须选择当前场景可见活体敌怪；沿原标量射程，复用标注的离线伤害公式，
+不把动作特效视为已命中。延迟/分段技能在DEFAULT阶段处理受击并校验刷新代次。
+
+原生报文：58D+DA3生成；替换未发送15F追加event37受击后发绝对HP/定力；
+死亡533，尸体本地显示3秒后597；原RespawnSec>0的点按原秒数刷新，新RID/新代次。
+RespawnSec=0的默认含义未恢复，不捏造倒计时。不虚构AI巡逻、反击、掉率、任务进度。
+血量为场景内状态，重新进入场景后重新生成；玩家内息费用仍经原统一PurchaseStore
+提交，失败不发送成功命中。物品/钱包/装备/衣柜/话本存档不独立重写。
+
+关键验证：13运行时测试（含530点全量报文校验）、12纯战斗CAS、8目录来源、
+5协议原decoder、6完整Coordinator/Skills场景测试（含14职业与真实延迟技能命中），
+旧服务NPC15、切图1、旧话本运行时33均通过。已修复整合时发现的阵营覆盖顺序。
+另在world feature开启条件下验证all65入口/场景/首领/退出兼容3项，全部通过；
+地形桥11项也通过。没有对真实角色加等级、发道具或虚构击杀奖励。
+
+只读资源采集：runtime_20261101_031908与runtime_20261101_032342，均已结束，
+world_mob_resources_probe/world_mob_additional_probe均.disabled，无持续observer。
+生产开关：offline_world_mob_rules.json，已由同内容候选启用。
+江南验收：原实例888松江分舵守卫，地图坐标约(1995.58,2175.36)，原15秒刷新，
+等级24/HP112。原编辑器坐标(199558,217536,4939)，最终地面Z须由客户端取得。
+
+部署段：用户明确允许“协调并重启实测”，话本任务确认由本任务唯一启停，
+合并保留其最新intro校验和回报修正。a45会话complete，replay restored、firewall
+cleanup complete，无errors；11份角色/快捷栏/规则文件备份于
+deployment_backups/world_mobs_20261101_033709_cc061efc（manifest含SHA256）。
+已启用生产offline_world_mob_rules.json并从普通入口启动
+901d5889866e4e82bcf4c179baa03193/gamePID68496/owner96824。
+用户已明确回复“能看到，并能打掉血或击杀”。真实日志记录：
+江南实例888，原模板20105028松江分舵守卫，原HP112/112；
+1793475786.401860以五毒17121901狂蜂追命造成112伤害，HP降为0并击杀，
+NPC RID621585341288533；1793475801.410939同点原15秒计时到期重新生成，
+generation2/RID585859318592836/HP112，实际间隔15.009秒。
+地形实测wireZ2469（编辑器physicalZ4939），原生采样后落地生成，非悬空假位置。
+未见world_mob_hit_rejected、feedback_unhandled或local_handler_error。
+当前保持游戏运行，不再重启；话本任务可继续后续已授权的镜头验证。
+
+11-01 06:43后续补漏（上段“保持游戏”仅为旧部署时点）：
+用户反馈飞雀/灵蛇不扣血、无头顶名，另左下角无效容器槽。
+灵蛇17106001现按原方法2/矩形1400x400/相机方向，选中与否均范围筛选，
+在原延期DEFAULT以17106501结算；飞雀入口/周身特效不假扣血，接受自有
+171041 marker后按明确本地900ms调度原17104301/600圆形落地伤害。
+一批全目标代次/CAS/报文先校验、一次费用和receipt；场景/角色/死亡/marker
+失效取消，写盘失败回滚，无私自扩展私本追击政策。22runtime和11真实
+Coordinator回归等世界模块51tests全部通过。
+怪物原resource nameFlag为false、unit B91=0；新增有范围/身份/模板/HP/
+vtable/字节守卫的原v270(0,true)名字初始化，保留B90用户显示偏好，
+使用既有terrain主帧，不叠加Interceptor。Python桥6+集成7及Node守卫通过。
+
+弹窗根因已纯静态闭环：30F3EB0/0.1s回调把FOOD23/PLANT_CROP28移入
+同container2专用烹饪后置300格；特制山药粥2220250原ext23在0格，因此
+固定请求0→32。旧server只认0..31，拒绝后每次初始化重复。非幽灵/过期。
+original_bag_layout核验原表327类模板，schema14支持32..331专用存取，
+普通bag_slots仍32，未知/装备/一般物品不能进入额外区。原存档2..13
+只读加载后正常提交升级；排序/拖放/使用/商城快照/GM整理/原子保存接通。
+10layout+35store、13sort/operations、18装备含food真实sort/重登/IO，
+11商城、12GM、7养成物品、11terrain、4intro消息路由、all65整合3通过。
+
+06:33观察附加时旧901d退出0xc0000005，probe只写identity、无脚本回报，
+未确定具体异常源，已禁用且不重试附加；replay/firewall均清理完成无errors。
+备份8文件于deployment_backups/world_mobs_and_special_bag_20261101_064136_93e51a94。
+新版本从普通入口启动；须记录新token并实测专用区迁移ACK/无弹窗、
+小怪名字原生ACK与飞雀/灵蛇范围扣血，未实测前不宣称三项已人工通过。
+当前新会话d6d4c5bc4aec456395b94db7aa1ad3b5，owner95136/game102608，
+state running，名字桥world_mob_name_bridge_ready已记录。无额外observer。
+已向用户请求选择yuan1后反馈弹窗/名字/两技能扣血，等待人工进图。
+
+最新人工验收：用户明确回复“都正常了”，确认无效容器槽弹窗消失、
+守卫头顶名字显示、飞雀和灵蛇均正常扣血。
+d6d4服务日志交叉核验：world_mob_name_result19次，成功原mode0后B91/B90/AC
+均1（含实例888第3/4代新刷怪）；1793486780.9483955飞雀17104001经
+原落地17104301命中实例888第2代，伤害112击杀，landing_resolved targets1；
+1793486797.403793灵蛇17106001命中同点第3代，伤害112击杀。
+bag_sort_rejected=0、local_handler_error=0；yuan1存档schema14/bag_slots32，
+山药粥原GUID8070450532247928833、数量5保留，位置已正确存于专用32格。
+本轮三项补漏已完成真实客户端验收；保持游戏运行，不再额外重启/附加。

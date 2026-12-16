@@ -1,0 +1,988 @@
+{
+  "candidate_sha256": "eacd7df11754c340b06ada6584928930e29cd4eb93294cac1ab9c743c86d5438",
+  "candidate_bytes": 6803,
+  "source_sha256": "c41b71edd6dfdea24ebfb3931e9070f8c48e01c0e7b810a1d216f6efb8a52b8b",
+  "resource_snapshot": "D:\\天涯明月刀\\analysis\\codex_takeover\\static\\feature_resources\\runtime_20261029_100105\\skills.json",
+  "resource_sha256": "3b3aede807a95a22443953712358618ec6e6f371cd3d0ba9a76bd3e83d74e61b",
+  "actor": 281475032260657,
+  "career": 2,
+  "entries": [
+    {
+      "group_id": 15301001,
+      "level": 1,
+      "skill_id": 15301001,
+      "type": 0
+    },
+    {
+      "group_id": 15303001,
+      "level": 1,
+      "skill_id": 15303001,
+      "type": 0
+    },
+    {
+      "group_id": 15304001,
+      "level": 1,
+      "skill_id": 15304001,
+      "type": 0
+    },
+    {
+      "group_id": 15305001,
+      "level": 1,
+      "skill_id": 15305001,
+      "type": 0
+    },
+    {
+      "group_id": 15306001,
+      "level": 1,
+      "skill_id": 15306001,
+      "type": 0
+    },
+    {
+      "group_id": 15307001,
+      "level": 1,
+      "skill_id": 15307001,
+      "type": 0
+    },
+    {
+      "group_id": 15308001,
+      "level": 1,
+      "skill_id": 15308001,
+      "type": 0
+    },
+    {
+      "group_id": 15309001,
+      "level": 1,
+      "skill_id": 15309001,
+      "type": 0
+    },
+    {
+      "group_id": 15310001,
+      "level": 1,
+      "skill_id": 15310001,
+      "type": 0
+    },
+    {
+      "group_id": 15311001,
+      "level": 1,
+      "skill_id": 15311001,
+      "type": 0
+    },
+    {
+      "group_id": 15313001,
+      "level": 1,
+      "skill_id": 15313001,
+      "type": 0
+    },
+    {
+      "group_id": 15314001,
+      "level": 1,
+      "skill_id": 15314001,
+      "type": 0
+    },
+    {
+      "group_id": 15400001,
+      "level": 1,
+      "skill_id": 15400001,
+      "type": 0
+    }
+  ],
+  "resource_evidence": [
+    {
+      "id": 15301001,
+      "definition": "0x160c25078",
+      "words": [
+        15301001,
+        0,
+        15301001,
+        0,
+        3071930272,
+        0,
+        3071930284,
+        0,
+        3071930284,
+        0,
+        1,
+        1,
+        53,
+        0,
+        0,
+        0,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        0,
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      "group_at8": 15301001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 18000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb719ef80",
+        "end": "0xb719ef88",
+        "values": [
+          0,
+          79
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb719ef90",
+        "end": "0xb719ef98",
+        "values": [
+          0,
+          10800
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb719ef70",
+        "end": "0xb719ef78",
+        "values": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": 15303001,
+      "definition": "0x160c29dd0",
+      "words": [
+        15303001,
+        0,
+        15303001,
+        0,
+        3071933488,
+        0,
+        3071933492,
+        0,
+        3071933492,
+        0,
+        1,
+        2,
+        53,
+        0,
+        0,
+        0,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "group_at8": 15303001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 5000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb719fc10",
+        "end": "0xb719fc20",
+        "values": [
+          0,
+          1,
+          3,
+          9
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb719fc20",
+        "end": "0xb719fc30",
+        "values": [
+          1000,
+          0,
+          0,
+          0
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb719fbe0",
+        "end": "0xb719fbf0",
+        "values": [
+          0.800000011920929,
+          1,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": 15304001,
+      "definition": "0x160c39d48",
+      "words": [
+        15304001,
+        0,
+        15304001,
+        0,
+        3071947504,
+        0,
+        3071947508,
+        0,
+        3071947508,
+        0,
+        1,
+        2,
+        53,
+        0,
+        0,
+        16777216,
+        0,
+        256,
+        16777216,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "group_at8": 15304001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 8000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a32d0",
+        "end": "0xb71a32d8",
+        "values": [
+          0,
+          1
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a32e0",
+        "end": "0xb71a32e8",
+        "values": [
+          800,
+          500
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a32c0",
+        "end": "0xb71a32c8",
+        "values": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": 15305001,
+      "definition": "0x160c3bbc0",
+      "words": [
+        15305001,
+        0,
+        15305001,
+        0,
+        3071948384,
+        0,
+        3071948400,
+        0,
+        3071948400,
+        0,
+        1,
+        2,
+        53,
+        0,
+        0,
+        0,
+        16777216,
+        0,
+        16777216,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        4,
+        1031127695,
+        1033476506,
+        0,
+        15,
+        0,
+        0
+      ],
+      "group_at8": 15305001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 22000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a3640",
+        "end": "0xb71a364c",
+        "values": [
+          0,
+          1,
+          9
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a3650",
+        "end": "0xb71a365c",
+        "values": [
+          500,
+          500,
+          300
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a3620",
+        "end": "0xb71a362c",
+        "values": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": 15306001,
+      "definition": "0x160c3c070",
+      "words": [
+        15306001,
+        0,
+        15306001,
+        0,
+        3071948576,
+        0,
+        3071948580,
+        0,
+        3071948580,
+        0,
+        1,
+        1,
+        53,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        0,
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      "group_at8": 15306001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 0,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a3700",
+        "end": "0xb71a370c",
+        "values": [
+          0,
+          3,
+          4
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a3710",
+        "end": "0xb71a371c",
+        "values": [
+          0,
+          0,
+          0
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a36e0",
+        "end": "0xb71a36ec",
+        "values": [
+          1,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": 15307001,
+      "definition": "0x160c3f8b0",
+      "words": [
+        15307001,
+        0,
+        15307001,
+        0,
+        3071950000,
+        0,
+        3071950004,
+        0,
+        3071950004,
+        0,
+        1,
+        2,
+        53,
+        0,
+        0,
+        16777216,
+        0,
+        256,
+        16777216,
+        0,
+        0,
+        1,
+        2,
+        1145569280,
+        1,
+        23,
+        1050253722,
+        1069547520,
+        0,
+        150,
+        0,
+        0
+      ],
+      "group_at8": 15307001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 23000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a3c90",
+        "end": "0xb71a3c9c",
+        "values": [
+          0,
+          5,
+          9
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a3ca0",
+        "end": "0xb71a3cac",
+        "values": [
+          380,
+          1200,
+          380
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a3c60",
+        "end": "0xb71a3c6c",
+        "values": [
+          1,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": 15308001,
+      "definition": "0x160c3fd60",
+      "words": [
+        15308001,
+        0,
+        15308001,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        1,
+        2,
+        1140457472,
+        1,
+        2,
+        1045220557,
+        1048576000,
+        0,
+        100,
+        0,
+        0
+      ],
+      "group_at8": 15308001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 8000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a3d40",
+        "end": "0xb71a3d44",
+        "values": [
+          0
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a3d50",
+        "end": "0xb71a3d54",
+        "values": [
+          500
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a3d30",
+        "end": "0xb71a3d34",
+        "values": [
+          1
+        ]
+      }
+    },
+    {
+      "id": 15309001,
+      "definition": "0x160c42c40",
+      "words": [
+        15309001,
+        0,
+        15309001,
+        0,
+        3071951600,
+        0,
+        3071951604,
+        0,
+        3071951604,
+        0,
+        1,
+        2,
+        53,
+        0,
+        0,
+        0,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        2,
+        0,
+        1145569280,
+        1,
+        46,
+        1063432225,
+        1069348333,
+        0,
+        385,
+        0,
+        0
+      ],
+      "group_at8": 15309001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 15000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a42d0",
+        "end": "0xb71a42d8",
+        "values": [
+          0,
+          9
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a42e0",
+        "end": "0xb71a42e8",
+        "values": [
+          1500,
+          350
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a42b0",
+        "end": "0xb71a42b8",
+        "values": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": 15310001,
+      "definition": "0x160c435a0",
+      "words": [
+        15310001,
+        0,
+        15310001,
+        0,
+        3071951888,
+        0,
+        3071951904,
+        0,
+        3071951904,
+        0,
+        1,
+        2,
+        0,
+        10,
+        0,
+        0,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        5,
+        1025758986,
+        1045220557,
+        0,
+        20,
+        0,
+        0
+      ],
+      "group_at8": 15310001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 38000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a43f0",
+        "end": "0xb71a43f4",
+        "values": [
+          0
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a4400",
+        "end": "0xb71a4404",
+        "values": [
+          450
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a43d0",
+        "end": "0xb71a43d4",
+        "values": [
+          1
+        ]
+      }
+    },
+    {
+      "id": 15311001,
+      "definition": "0x160c43f00",
+      "words": [
+        15311001,
+        0,
+        15311001,
+        0,
+        3071952160,
+        0,
+        3071952176,
+        0,
+        3071952176,
+        0,
+        1,
+        0,
+        53,
+        10,
+        0,
+        0,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        20,
+        1036831949,
+        1045220557,
+        0,
+        0,
+        0,
+        0
+      ],
+      "group_at8": 15311001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 70000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a4500",
+        "end": "0xb71a4508",
+        "values": [
+          0,
+          98
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a4510",
+        "end": "0xb71a4518",
+        "values": [
+          500,
+          70000
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a44e0",
+        "end": "0xb71a44e8",
+        "values": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": 15313001,
+      "definition": "0x160c44ab8",
+      "words": [
+        15313001,
+        0,
+        15313001,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        65536,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "group_at8": 15313001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 0,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a4650",
+        "end": "0xb71a4654",
+        "values": [
+          0
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a4660",
+        "end": "0xb71a4664",
+        "values": [
+          0
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a4640",
+        "end": "0xb71a4644",
+        "values": [
+          0
+        ]
+      }
+    },
+    {
+      "id": 15314001,
+      "definition": "0x160c44d10",
+      "words": [
+        15314001,
+        0,
+        15314001,
+        0,
+        3084092448,
+        0,
+        3084092468,
+        0,
+        3084092468,
+        0,
+        1,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        3,
+        1052109282,
+        1055089754,
+        0,
+        170,
+        0,
+        0
+      ],
+      "group_at8": 15314001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 10000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a46b0",
+        "end": "0xb71a46b8",
+        "values": [
+          0,
+          9
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a46c0",
+        "end": "0xb71a46c8",
+        "values": [
+          460,
+          350
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a4670",
+        "end": "0xb71a4678",
+        "values": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": 15400001,
+      "definition": "0x160c458c8",
+      "words": [
+        15400001,
+        0,
+        15400001,
+        0,
+        3071953040,
+        0,
+        3071953048,
+        0,
+        3071953048,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        16777216,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      "group_at8": 15400001,
+      "byte_at28": 1,
+      "costMP": 0,
+      "cdCheckType": 2,
+      "cdLength": 20000,
+      "noCDCount": 0,
+      "gcdGroups": {
+        "begin": "0xb71a4870",
+        "end": "0xb71a4878",
+        "values": [
+          0,
+          92
+        ]
+      },
+      "gcdLengths": {
+        "begin": "0xb71a4880",
+        "end": "0xb71a4888",
+        "values": [
+          0,
+          0
+        ]
+      },
+      "gcdFactors": {
+        "begin": "0xb71a4850",
+        "end": "0xb71a4858",
+        "values": [
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "inner_hex": "000000e8000001870000018700010000034fa0310000000d00e979890000000100e979890000000000e981590000000100e981590000000000e985410000000100e985410000000000e989290000000100e989290000000000e98d110000000100e98d110000000000e990f90000000100e990f90000000000e994e10000000100e994e10000000000e998c90000000100e998c90000000000e99cb10000000100e99cb10000000000e9a0990000000100e9a0990000000000e9a8690000000100e9a8690000000000e9ac510000000100e9ac510000000000eafc410000000100eafc4100000000",
+  "limits": [
+    "Native codec verified; runtime handler acceptance not yet tested.",
+    "type0 explicit minimalprobe; no skillbar slot invention.",
+    "Resource presence doesnot establish authenticnewcharacter learnedlist.",
+    "No damage, targets, NPCs, cooldown policy or persistence synthesized."
+  ]
+}

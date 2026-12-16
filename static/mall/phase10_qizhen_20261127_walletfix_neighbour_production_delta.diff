@@ -1,0 +1,13 @@
+--- walletfix_before/native_fitting_lottery.py
++++ walletfix_frozen/native_fitting_lottery.py
+@@ -383,7 +383,9 @@
+             with transaction_lock(store):
+                 try:
+                     store.assert_current_save()
+-                    return [*self.mall.snapshot_packets(),previous,*self.shop.condition_updates(),self.initial()]
++                    packets=self.mall.snapshot_packets()
++                    if mid==REWARD_REQ:packets.extend((self.mall.account(),self.mall.money()))
++                    return [*packets,previous,*self.shop.condition_updates(),self.initial()]
+                 except (PurchaseError,OSError)as error:
+                     self.emit('fitting_lottery_rejected',actor=self.mall.actor,request=request,reason=str(error))
+                     return [build_draw(*request,error=ERROR)if mid==DRAW_REQ else build_reward(request[0],0,error=ERROR)]

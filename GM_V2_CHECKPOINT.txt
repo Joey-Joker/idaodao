@@ -1,0 +1,50 @@
+GM v2 · 2026-10-30
+
+用户要求：优化现有GM工具，把当前本地服务已能支持的内容加入可视化界面。
+
+入口保持“启动GM工具.cmd”，回环127.0.0.1:19490。gm_panel.html及gm_ui.js为部署界面；
+gm_panel_v1_backup.html保留旧版，gm_v2_body.html为可读页面主体源稿。
+
+新增
+  最多20行批量发放（全部成功或全部失败）、六种货币、补满定力与职业资源、
+  1–200级离线排队调整、背包整理/普通堆叠合并、当前职业技能重新同步、
+  常用药品/初始武器加入清单、礼包/恢复药品筛选、资源与钱包显示。
+  清单按角色隔离，保留选择的角色；关闭页面不保存未提交清单。
+
+执行约束
+  在线操作仍由原游戏拥有的线程处理；离线写入复用同一Windows会话锁。
+  等级必须游戏完全退出后执行，下一次入场生效；不在线改等级缓存。
+  角色JSON和统一存档之间使用gm_history意图记录恢复写入；测试覆盖角色写入失败、
+  角色已写入但最终提交失败，以及外部改成新等级的冲突，避免重复覆盖。
+  修改前备份，网络重试复用请求ID。取消不允许撤回已开始持久化的操作。
+  技能只重发当前职业已配置的187列表，不发343快捷栏重置。
+  整理保留数量、绑定、装备扩展和其他存档数据，不引入装备自动穿戴。
+  未增加刷怪/传送/任意跨职业技能/未实现物品效果等按钮。
+
+验证
+  static/test_gm_v2.py：22项通过（包括原GM12项）。
+  static/test_progression.py：7项通过（包括14职业协议一致性与等级迁移）。
+  static/test_native_mall.py：11项通过（既有商城事务和钱包同步）。
+  static/test_gm_v2_ui.py + .cjs：真实Edge无头浏览器调用隔离API和临时SQLite，
+  9笔命令均只停留在临时队列；批量、六币、资源、技能、等级排队、整理、预设、
+  切换角色草稿、礼包筛选、宽窄布局均通过，无浏览器脚本错误。
+  页面预览static/gm_v2_tools_preview.png、gm_v2_grant_preview.png。
+  测试未为真实角色发放道具、改币或改等级。
+
+部署
+  原3ee6a907fd8f4f009e278af223f97fda会话正常停止，state=complete，
+  replay_cleanup=restored，firewall_cleanup=complete，cleanup_errors=[]。
+  SavedPacket.dat恢复原空文件SHA256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855。
+  普通入口新会话b04857295dde47889c924e8437d0f9b1，PID71244。
+  新GM /health version2、实际目录礼包筛选和角色110级/定力100读取通过。
+  只读运行验收脚本static/check_gm_v2_live.py，结果static/gm_v2_live_check.json。
+  用户确认进入地图，实际桥接gm_version=2、online=true，定力100/100，仍为110级。
+  在线resync_skills回执applied/delivery=online，重发本职业15项技能、1个原生同步包；
+  对比排除gm_history及saved_at后业务存档数据相同，角色文件字节相同。
+  static/smoke_gm_v2_online.py、gm_v2_online_smoke.json保存在线验收方法与结果。
+  首次验收比较误含保存时间而失败；核对仅saved_at变化，修正比较后复验通过。
+  未把隔离队列测试冒称每项都由玩家在游戏画面人工验收。
+
+共享改动
+  保留1845固定+7离线等概率礼包规则、NPC/camp/talk_exit、市集和等级/定力修复。
+  职业资源显示为本地服务维护状态。货币余额增加不解除商店条件和限购。

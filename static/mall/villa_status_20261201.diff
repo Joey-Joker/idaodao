@@ -1,0 +1,852 @@
+--- before/housing_furniture.py
++++ after/housing_furniture.py
+@@ -166,6 +166,7 @@
+         import housing_villa_bid_cancel
+         import housing_villa_protocol
+         import housing_villa_scale
++        import housing_villa_status
+ 
+         if mid in housing_villa_directory.REQUESTS:
+             return housing_villa_directory.handle(self, mid, inner)
+@@ -179,7 +180,7 @@
+             return housing_villa_bid_cancel.handle(self, inner)
+         if mid == housing_villa_protocol.BUILDING_QUERY:
+             return self.villa.building_query(inner)
+-        if mid in VILLA_EDIT or mid == housing_villa_scale.REQUEST:
++        if mid in VILLA_EDIT or mid in (housing_villa_scale.REQUEST, housing_villa_status.REQUEST):
+             from housing_villa_placement import edit_land
+ 
+             return edit_land(self, mid, inner)
+--- before/housing_villa_placement.py
++++ after/housing_villa_placement.py
+@@ -10,6 +10,7 @@
+ 
+ import housing_villa_catalog as catalog
+ import housing_villa_scale as scale_wire
++import housing_villa_status as status_wire
+ from housing_placement_protocol import (
+     CREATE_ROW, ENTITY_ADD, ENTITY_MOVE, ENTITY_REMOVE, VILLA_CREATE, VILLA_MOVE, VILLA_RECYCLE,
+     Edit, EntityCreate, create_entity, decode_edit, edit_reply, entity_update, pack_create_entity,
+@@ -100,7 +101,7 @@
+         return
+     if (type(layout) is not dict
+             or not {'land', 'version', 'entities', 'receipts'} <= layout.keys()
+-            or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'merged'}):
++            or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'merged', 'statuses'}):
+         raise ValueError('别业家具存档结构无效')
+     land, version = layout['land'], layout['version']
+     if (type(land) is not int or land not in catalog.local_lands()
+@@ -119,6 +120,16 @@
+         raise ValueError('别业家具编号重复')
+     if not valid_merged(layout.get('merged', []), placed):
+         raise ValueError('别业合并外观记录无效')
++    statuses = layout.get('statuses', [])
++    if type(statuses) is not list or len(statuses) > len(placed):
++        raise ValueError('别业家具状态记录无效')
++    status_ids = set()
++    for row in statuses:
++        if (type(row) is not list or len(row) != 3 or any(type(value) is not int for value in row)
++                or row[0] not in placed or row[0] in status_ids
++                or not -2**31 <= row[1] < 2**31 or not 0 <= row[2] <= 255):
++            raise ValueError('别业家具状态编号、速度或方向无效')
++        status_ids.add(row[0])
+     sources = layout.get('bag_sources', {})
+     if type(sources) is not dict:
+         raise ValueError('别业背包家具来源无效')
+@@ -150,14 +161,14 @@
+         packet = bytes.fromhex(encoded)
+         size, mid, selector = struct.unpack_from('>III', packet)
+         if (size != len(packet) or mid != selector
+-                or mid not in (VILLA_CREATE+1, VILLA_MOVE+1, VILLA_RECYCLE+1, scale_wire.REPLY)):
++                or mid not in (VILLA_CREATE+1, VILLA_MOVE+1, VILLA_RECYCLE+1, scale_wire.REPLY, status_wire.REPLY)):
+             raise ValueError('别业编辑回执字段无效')
+-        if mid == scale_wire.REPLY:
++        if mid in (scale_wire.REPLY, status_wire.REPLY):
+             if len(packet) != 32:
+-                raise ValueError('别业缩放回执长度无效')
++                raise ValueError('别业单物件回执长度无效')
+             operation, saved_version, error, rid = struct.unpack_from('>iiiQ', packet, 12)
+             if error or not 1 <= saved_version <= version or rid in (0, land, floor_rid(land)):
+-                raise ValueError('别业缩放回执字段无效')
++                raise ValueError('别业单物件回执字段无效')
+             continue
+         operation, error = struct.unpack_from('>ii', packet, 12)
+         if error:
+@@ -197,9 +208,12 @@
+     if surface_z is not None:
+         rows.insert(0, floor_entity(land, surface_z, union_surface=union_surface))
+     merged = {row[0]: row for row in layout.get('merged', ())}
++    statuses = {row[0]: row for row in status_wire.entries(layout, placed)}
+     return [entity_update(ENTITY_ADD, rows[index:index+1000],
+                           merged=tuple(merged[row.rid] for row in rows[index:index+1000]
+-                                       if row.rid in merged))
++                                       if row.rid in merged),
++                          statuses=tuple(statuses[row.rid] for row in rows[index:index+1000]
++                                         if row.rid in statuses))
+             for index in range(0, len(rows), 1000)]
+ 
+ 
+@@ -259,10 +273,13 @@
+ 
+     store = housing.store
+     scaling = mid == scale_wire.REQUEST
++    setting_status = mid == status_wire.REQUEST
++    single_entity = scaling or setting_status
++    single_wire = status_wire if setting_status else scale_wire
+     try:
+-        if scaling:
+-            scale = scale_wire.decode(store.actor, packet)
+-            command = Edit((), (), scale.operation)
++        if single_entity:
++            single_command = single_wire.decode(store.actor, packet)
++            command = Edit((), (), single_command.operation)
+             mid = VILLA_MOVE
+         else:
+             command = decode_edit(mid, store.actor, packet)
+@@ -272,8 +289,8 @@
+     token = sha256(housing.nonce.encode()+packet).hexdigest()
+     with transaction_lock(store), purchase_save_guard:
+         def reject(error):
+-            if scaling:
+-                return [scale_wire.reply(scale, current_version, error)]
++            if single_entity:
++                return [single_wire.reply(single_command, current_version, error)]
+             return [edit_reply(mid, operation=command.operation, error=error)]
+ 
+         owners = visitable(store)
+@@ -287,15 +304,15 @@
+                 or (mid != VILLA_MOVE and context['id'] not in owned_lands)):
+             return reject(NOT_LOADED)
+         land = context['id']
+-        if scaling:
++        if single_entity:
+             view = housing.villa
+             if view.ready is None or view.ready[0] != land or land not in view.surfaces:
+                 return reject(NOT_LOADED)
+-            requested = {target: scale.version for target in view.surfaces
++            requested = {target: single_command.version for target in view.surfaces
+                          if target in owners and view.owners.get(target) == owners[target]}
+         else:
+             requested = dict(command.lands)
+-        if ((not scaling and len(requested) != len(command.lands)) or land not in requested
++        if ((not single_entity and len(requested) != len(command.lands)) or land not in requested
+                 or not requested.keys() <= owners.keys()):
+             return reject(VERSION_MISMATCH)
+         if mid in (VILLA_CREATE, VILLA_MOVE):
+@@ -318,13 +335,13 @@
+                 if current and current['land'] != target:
+                     raise PurchaseError('别业家具布局与土地权属不一致')
+                 layouts[target] = source, current
+-            if scaling:
++            if single_entity:
+                 matches = [target for target, (_, current) in layouts.items()
+-                           if scale.entity in entities(current) or token in current.get('receipts', {})]
++                           if single_command.entity in entities(current) or token in current.get('receipts', {})]
+                 if len(matches) != 1:
+                     return reject(ENTITY_NOT_FOUND)
+                 land = matches[0]
+-                requested = {land: scale.version}
++                requested = {land: single_command.version}
+                 layouts = {land: layouts[land]}
+             owner_store, layout = layouts[land]
+         except (PurchaseError, OSError) as error:
+@@ -339,17 +356,22 @@
+             return reject(VERSION_MISMATCH)
+         if any(value == 2**31-1 for value in versions.values()):
+             return reject(SAVE_FAILED)
+-        if scaling:
+-            previous = entities(layout)[scale.entity]
+-            metadata = catalog.furniture()[previous.template]
+-            if (metadata.get('bScalable') != 'TRUE'
+-                    or not int(metadata['fScaleMin']) <= scale.value <= int(metadata['fScaleMax'])):
+-                return reject(-1)
+-            command = replace(command, entities=(replace(previous, scale=scale.value, mirror=scale.negative),),
++        if single_entity:
++            previous = entities(layout)[single_command.entity]
++            if scaling:
++                metadata = catalog.furniture()[previous.template]
++                if (metadata.get('bScalable') != 'TRUE'
++                        or not int(metadata['fScaleMin']) <= single_command.value <= int(metadata['fScaleMax'])):
++                    return reject(-1)
++                row = replace(previous, scale=single_command.value, mirror=single_command.negative)
++            else:
++                row = replace(previous, color=single_command.color)
++            command = replace(command, entities=(row,),
+                               lands=((land, version),))
+         if not command.entities and not command.merged:
+             return reject(ENTITY_NOT_FOUND)
+         placed = entities(layout)
++        statuses = {rid: (speed, direction) for rid, speed, direction in layout.get('statuses', ())}
+         merge_targets, origins = {}, {}
+         for target, (_, current) in layouts.items():
+             rows = entities(current)
+@@ -382,7 +404,12 @@
+         draft = deepcopy(owner_store.state)
+         sources = deepcopy(layout.get('bag_sources', {}))
+         mappings = []
+-        if mid == VILLA_CREATE:
++        if setting_status:
++            row, = command.entities
++            placed[row.rid] = row
++            statuses[row.rid] = single_command.speed, single_command.direction
++            update = status_wire.sync(((row.rid, row.color, single_command.speed, single_command.direction),))
++        elif mid == VILLA_CREATE:
+             if seen & existing_ids:
+                 return reject(ENTITY_NOT_FOUND)
+             from native_items import NormalItem
+@@ -500,13 +527,16 @@
+                 sources.pop(str(rid), None)
+             update = entity_update(ENTITY_REMOVE, tuple(row.rid for row in reversed(removal)),
+                                    merged=command.merged)
+-        reply = (scale_wire.reply(scale, version+1) if scaling else
++        reply = (single_wire.reply(single_command, version+1) if single_entity else
+                  edit_reply(mid, operation=command.operation, mappings=mappings,
+                             lands=tuple((target, value+1) for target, value in versions.items())))
+         draft.villa_furniture = dict(land=land, version=version+1,
+             entities=[pack_create_entity(row).hex() for row in placed.values()], receipts={})
+         if sources:
+             draft.villa_furniture['bag_sources'] = sources
++        saved_statuses = [[rid, *values] for rid, values in statuses.items() if rid in placed]
++        if saved_statuses:
++            draft.villa_furniture['statuses'] = saved_statuses
+         merged.update((row[0], list(row)) for row in merge_updates)
+         saved_merged = [row for rid, row in merged.items() if rid in placed]
+         if saved_merged:
+--- before/housing_placement_protocol.py
++++ after/housing_placement_protocol.py
+@@ -14,6 +14,7 @@
+ SUMERU_WAREHOUSE = 0x3567
+ SUMERU_OWNER_SYNC, SUMERU_EXIT = 0x3568, 0x3582
+ ENTITY_ADD, ENTITY_REMOVE, ENTITY_MOVE = 0x7211, 0x7212, 0x7213
++ENTITY_STATUS = 0x7214
+ ENTITY_INTERACT = 0x7215
+ INTERACT_CREATE = 0x7287
+ LEGACY_SET, LEGACY_REMOVE = 0x6C77, 0x6C79
+@@ -32,6 +33,7 @@
+ CREATE_ROW = struct.Struct('>QiQ7fBBHBB4s')
+ MOVE_ROW = struct.Struct('>Q7fQBBHB4s')
+ MERGE_ROW = struct.Struct('>Qi4f')
++STATUS_ROW = struct.Struct('>Q4siB')
+ LAND_ROW = struct.Struct('>Qi')
+ MAPPING = struct.Struct('>QQ')
+ # The original union carries 3 bytes for a bag item and 5 for a warehouse item.
+@@ -232,9 +234,11 @@
+     raise ValueError('Unknown villa land request')
+ 
+ 
+-def entity_update(mid, entities, *, merged=()):
+-    if len(entities) > 1000 or len(merged) > 1000:
++def entity_update(mid, entities, *, merged=(), statuses=()):
++    if len(entities) > 1000 or len(merged) > 1000 or len(statuses) > 1000:
+         raise ValueError('Furniture scene update exceeds original bounds')
++    if statuses and mid != ENTITY_ADD:
++        raise ValueError('Furniture statuses require entity creation or separate status sync')
+     if mid == ENTITY_ADD:
+         rows = (pack_create_entity(entity) for entity in entities)
+     elif mid == ENTITY_MOVE:
+@@ -248,6 +252,6 @@
+     payload = I32.pack(len(entities)) + b''.join(rows)
+     payload += I32.pack(len(merged)) + b''.join(MERGE_ROW.pack(*row) for row in merged)
+     if mid == ENTITY_ADD:
+-        # 新摆放家具的已保存灯光/旋转状态和已有互动实例均为空。
+-        payload += bytes(8)
++        payload += I32.pack(len(statuses))+b''.join(STATUS_ROW.pack(*row) for row in statuses)
++        payload += bytes(4)  # 没有恢复运行中的互动实例。
+     return response(mid, payload)
+--- before/housing_villa_schemes.py
++++ after/housing_villa_schemes.py
+@@ -92,7 +92,7 @@
+         for layout in layouts:
+             if (type(layout) is not dict
+                     or not {'land', 'version', 'entities', 'receipts'} <= layout.keys()
+-                    or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'merged'}):
++                    or not layout.keys() <= {'land', 'version', 'entities', 'receipts', 'bag_sources', 'merged', 'statuses'}):
+                 raise ValueError('别业方案布局无效')
+             if layout['receipts'] != {}:
+                 raise ValueError('别业方案不能携带现场编辑回执')
+--- before/housing_villa_scheme_apply.py
++++ after/housing_villa_scheme_apply.py
+@@ -101,6 +101,8 @@
+     if saved.get('bag_sources'):
+         layout['bag_sources'] = {str(identities[int(rid)]): list(source)
+                                  for rid, source in saved['bag_sources'].items()}
++    if saved.get('statuses'):
++        layout['statuses'] = [[identities[rid], speed, direction] for rid, speed, direction in saved['statuses']]
+     if saved.get('merged'):
+         layout['merged'] = []
+         for rid, template, *quaternion in saved['merged']:
+--- before/housing_villa_scene.py
++++ after/housing_villa_scene.py
+@@ -102,6 +102,8 @@
+                                      for rid, value in layout['bag_sources'].items()}
+         if 'merged' in layout:
+             layout['merged'] = [[identities.get(row[0], row[0]), *row[1:]] for row in layout['merged']]
++        if 'statuses' in layout:
++            layout['statuses'] = [[identities.get(row[0], row[0]), *row[1:]] for row in layout['statuses']]
+         layout['version'] += 1
+         # 原映射回执已引用旧RID；增版后旧请求只能重新同步，不能再次扣料。
+         layout['receipts'] = {}
+--- before/native_purchase_store.py
++++ after/native_purchase_store.py
+@@ -59,13 +59,14 @@
+ MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION=217
+ from housing_villa_item import SAVE_VERSION as VILLA_ITEM_SAVE_VERSION
+ from housing_villa_scale import SAVE_VERSION as VILLA_SCALE_SAVE_VERSION
++from housing_villa_status import SAVE_VERSION as VILLA_STATUS_SAVE_VERSION
+ from housing_villa_schemes import (SAVE_VERSION as VILLA_SCHEME_SAVE_VERSION,
+                                   APPLY_SAVE_VERSION as VILLA_SCHEME_APPLY_SAVE_VERSION,
+                                   SURFACE_SAVE_VERSION as VILLA_SCHEME_SURFACE_SAVE_VERSION,
+                                   MULTI_SAVE_VERSION as VILLA_SCHEME_MULTI_SAVE_VERSION,
+                                   MERGE_SAVE_VERSION as VILLA_MERGE_SAVE_VERSION,
+                                   CROSS_MERGE_SAVE_VERSION as VILLA_CROSS_MERGE_SAVE_VERSION)
+-SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCALE_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
++SCHEMA='tianya-offline-purchases';VERSION=max(housing_construction.LAND_BUILD_SAVE_VERSION,HEART_SWORD_SAVE_VERSION,achievement_state.SAVE_VERSION,charm_state.SAVE_VERSION,TIANBOFU_SAVE_VERSION,MEDAL_CHALLENGE_PROGRESS_SAVE_VERSION,DINGQIU_SAVE_VERSION,SHENSI_SAVE_VERSION,YULINGONG_SAVE_VERSION,YULINGONG_REWARD_SAVE_VERSION,YULINGONG_FORGE_SAVE_VERSION,YULINGONG_LOCAL_SAVE_VERSION,YULINGONG_CAMPAIGN_SAVE_VERSION,partner_state.SAVE_VERSION,VILLA_ITEM_SAVE_VERSION,VILLA_SCALE_SAVE_VERSION,VILLA_STATUS_SAVE_VERSION,VILLA_SCHEME_SAVE_VERSION,VILLA_SCHEME_APPLY_SAVE_VERSION,VILLA_SCHEME_SURFACE_SAVE_VERSION,VILLA_SCHEME_MULTI_SAVE_VERSION,VILLA_MERGE_SAVE_VERSION,VILLA_CROSS_MERGE_SAVE_VERSION,travel_state.XUEWUMEI_PROTECTION_SAVE_VERSION);MAX_MONEY=2**63-1
+ MAX_BYTES=2*1024*1024;MAX_RECEIPTS=4096
+ MAX_LINES=450  # Native cart50: up to7 main grants + first-price split + first bonus.
+ RANKING_MONEY={'MONEY_BANGYIN':'bound_silver','MONEY_BANGYUAN':'bound_points'}
+--- before/static/test_mall_villa_template_application_20261126.py
++++ after/static/test_mall_villa_template_application_20261126.py
+@@ -739,6 +739,56 @@
+                 requesting_owner_save_unchanged=True, inventories_wallets_and_counters_unchanged=True,
+                 observer_notified_once=True, replay_ack_only=True, real_career_session_dispatch=True)
+ 
++            from static.mall.test_housing_villa_status import status_rows
++            status_color = bytes((66, 120, 200, 155))
++            status_version = partner.state.villa_furniture['version']
++            status_target = placement.entities(partner.state.villa_furniture)[scale_target.rid]
++            status_before = reloaded_store.path.read_bytes()
++            status_inventory = [(deepcopy(s.state.items), deepcopy(s.state.furniture),
++                deepcopy(s.state.wallets), s.state.next_guid) for s in (reloaded_store, partner)]
++            status_body = struct.pack('>iiQQ4siB', 72, status_version, status_target.rid,
++                status_target.rid, status_color, 45, 1)
++            self.assertEqual(native_decode(0x71B7, status_body), (0, len(status_body)))
++            status_command = frame(0x71B7, status_body)
++            status_replies = reloaded.handle_request(0x71B7, status_command)
++            self.assertEqual([roles.op(p) for p in status_replies], [0x71B8, 0x7214, 0x7303, 0x72C0])
++            self.assertEqual(struct.unpack_from('>iiiQ', status_replies[0], 12),
++                             (72, status_version+1, 0, status_target.rid))
++            self.assertEqual(status_rows(status_replies[1]), ((status_target.rid, status_color, 45, 1),))
++            for packet in status_replies:
++                self.assertEqual(native_decode(roles.op(packet), packet[12:]), (0, len(packet)-12))
++            self.assertEqual(partner.state.villa_furniture['statuses'], [[status_target.rid, 45, 1]])
++            self.assertEqual(placement.entities(partner.state.villa_furniture)[status_target.rid],
++                             replace(status_target, color=status_color))
++            self.assertEqual(PurchaseStore(partner.path, partner.actor, partner.policies).state.villa_furniture,
++                             partner.state.villa_furniture)
++            self.assertEqual(reloaded_store.path.read_bytes(), status_before)
++            self.assertEqual([(s.state.items, s.state.furniture, s.state.wallets, s.state.next_guid)
++                              for s in (reloaded_store, partner)], status_inventory)
++            self.assertEqual(partner_villa.poll(partner_travel),
++                             [*status_replies[1:3], placement.warehouse_snapshot(partner.state)])
++            self.assertEqual(partner_villa.poll(partner_travel), [])
++            status_saves = [(s.path.read_bytes(), s.state.next_guid) for s in (reloaded_store, partner)]
++            self.assertEqual(reloaded.handle_request(0x71B7, status_command), [status_replies[0]])
++            self.assertEqual(partner_villa.poll(partner_travel), [])
++            villa.loaded(None)
++            self.assertEqual(villa.poll(target_travel), [])
++            status_snapshot = villa.poll(target_travel)
++            for packet in status_snapshot:
++                self.assertEqual(native_decode(roles.op(packet), packet[12:]), (0, len(packet)-12))
++            self.assertEqual([row for p in status_snapshot if roles.op(p) == 0x7211 for row in status_rows(p)],
++                             [(status_target.rid, status_color, 45, 1)])
++            self.assertEqual([(s.path.read_bytes(), s.state.next_guid)
++                              for s in (reloaded_store, partner)], status_saves)
++            OBSERVED['furniture_status'] = dict(request='0x71B7', reply='0x71B8', sync='0x7214',
++                owner=str(partner.actor), entity=str(status_target.rid), version_before=status_version,
++                version_after=status_version+1, rgb_and_light=list(status_color), rotation_speed=45,
++                rotation_direction=1, native_request_replies_and_snapshot_decoded=True,
++                correct_owner_persisted=True, requester_save_unchanged=True,
++                inventories_wallets_and_counters_unchanged=True, observer_notified_once=True,
++                replay_ack_only=True, scene_reload_restores_status_without_writes=True,
++                real_career_session_dispatch=True)
++
+             visible_before = set(villa.entities)
+             unchanged = reloaded_store.path.read_bytes(), partner.path.read_bytes()
+             world = auction.world_state(reloaded_store)
+@@ -756,7 +806,10 @@
+                 self.assertEqual(cpu.run(0x3bba900 if mid == 0x7212 else 0x3bac610), (0, len(packet)-12))
+             self.assertEqual(villa.entities, {})
+             self.assertEqual(villa.poll(target_travel), [])
+-            self.assertTrue(villa.poll(target_travel))
++            own_snapshot = villa.poll(target_travel)
++            self.assertTrue(own_snapshot)
++            self.assertEqual([row for p in own_snapshot if roles.op(p) == 0x7211 for row in status_rows(p)], [])
++            OBSERVED['furniture_status']['revoked_neighbor_state_not_resent'] = True
+             expected_home = {placement.floor_rid(new_land)} | placement.entities(reloaded_store.state.villa_furniture).keys()
+             self.assertEqual(set(villa.entities), expected_home)
+             own_refresh = reloaded.handle_request(0x71B5, frame(0x71B5, bytes(4)))
+--- before/static/mall/test_housing_placement_protocol.py
++++ after/static/mall/test_housing_placement_protocol.py
+@@ -6,7 +6,7 @@
+ import unittest
+ 
+ from housing_placement_protocol import (
+-    ENTITY_ADD, ENTITY_MOVE, ENTITY_REMOVE, ENTITY_INTERACT, INTERACT_CREATE,
++    ENTITY_ADD, ENTITY_MOVE, ENTITY_REMOVE, ENTITY_STATUS, ENTITY_INTERACT, INTERACT_CREATE,
+     SUMERU_CREATE, SUMERU_ENTER, SUMERU_EXIT, SUMERU_MOVE, SUMERU_RECYCLE,
+     VILLA_ACTOR_LAND_QUERY, VILLA_CREATE, VILLA_ENTER, VILLA_MOVE, VILLA_RECYCLE,
+     decode_edit, decode_enter, decode_exit, edit_reply, enter_reply, entity_update, exit_reply, owner_sync,
+@@ -28,7 +28,7 @@
+ def native_decode(mid, payload):
+     cpu = CPU(payload)
+     cpu.reg.update(rdx=mid, r8=STREAM, r9=1)
+-    if mid in (ENTITY_ADD, ENTITY_MOVE, ENTITY_REMOVE, ENTITY_INTERACT):
++    if mid in (ENTITY_ADD, ENTITY_MOVE, ENTITY_REMOVE, ENTITY_STATUS, ENTITY_INTERACT):
+         dispatcher = 0x3BBA900
+     elif mid in (INTERACT_CREATE, INTERACT_CREATE+1, VILLA_ENTER, VILLA_ENTER+1,
+                  VILLA_ACTOR_LAND_QUERY, VILLA_ACTOR_LAND_QUERY+1, 0x72C0, 0x72C1, 0x72F6, 0x7303):
+--- /dev/null
++++ after/housing_villa_status.py
+@@ -0,0 +1,48 @@
++"""原别业家具灯光与旋转状态协议；颜色以实体记录为唯一来源。"""
++from dataclasses import dataclass
++import struct
++
++from housing_placement_protocol import ENTITY_STATUS, STATUS_ROW
++from housing_villa_protocol import body
++from skill_protocol import response
++
++
++SAVE_VERSION = 267
++REQUEST, REPLY = 0x71B7, 0x71B8
++ROW = struct.Struct('>iiQQ4siB')
++
++
++@dataclass(frozen=True)
++class Status:
++    operation: int
++    version: int
++    entity: int
++    color: bytes
++    speed: int
++    direction: int
++
++
++def decode(actor, packet):
++    payload = body(REQUEST, actor, packet)
++    if len(payload) != ROW.size:
++        raise ValueError('别业家具状态请求长度无效')
++    operation, version, entity, status_entity, color, speed, direction = ROW.unpack(payload)
++    if entity != status_entity:
++        raise ValueError('别业家具状态编号不一致')
++    return Status(operation, version, entity, color, speed, direction)
++
++
++def reply(command, version, error=0):
++    return response(REPLY, struct.pack('>iiiQ', command.operation, version, error, command.entity))
++
++
++def entries(layout, placed):
++    return tuple((rid, placed[rid].color, speed, direction)
++                 for rid, speed, direction in layout.get('statuses', ()))
++
++
++def sync(rows):
++    if len(rows) > 1000:
++        raise ValueError('别业家具状态同步超过原协议容量')
++    return response(ENTITY_STATUS, struct.pack('>i', len(rows))
++                    + b''.join(STATUS_ROW.pack(*row) for row in rows))
+--- /dev/null
++++ after/static/mall/test_housing_villa_status.py
+@@ -0,0 +1,270 @@
++"""原71B7灯光/旋转状态、场景重载、方案和旧RID迁移的隔离验证。"""
++from concurrent.futures import ThreadPoolExecutor
++from copy import deepcopy
++from dataclasses import replace
++import json
++import struct
++import unittest
++from unittest.mock import patch
++
++import housing_villa_auction as auction
++import housing_villa_placement as place
++import native_purchase_store as saves
++from housing_furniture import HousingFurniture
++from housing_placement_protocol import CREATE_ROW, MERGE_ROW, VILLA_RECYCLE, pack_create_entity
++from static.mall import test_housing_villa_scale as fixtures
++from static.mall.test_housing_placement_protocol import native_decode, request
++
++
++STATUS_ROW = struct.Struct('>Q4siB')
++
++
++def status_rows(packet):
++    mid = int.from_bytes(packet[4:8], 'big')
++    at = 12
++    if mid == 0x7211:
++        count, = struct.unpack_from('>i', packet, at)
++        at += 4+count*CREATE_ROW.size
++        count, = struct.unpack_from('>i', packet, at)
++        at += 4+count*MERGE_ROW.size
++    elif mid != 0x7214:
++        raise ValueError('预期家具创建或状态包')
++    count, = struct.unpack_from('>i', packet, at)
++    return tuple(STATUS_ROW.unpack_from(packet, at+4+i*STATUS_ROW.size) for i in range(count))
++
++
++class VillaStatusTests(unittest.TestCase):
++    def setUp(self):
++        self.base = fixtures.VillaScaleTests()
++        self.base.setUp()
++        self.addCleanup(self.base.doCleanups)
++        self.store, self.owner = self.base.store, self.base.owner
++        self.housing, self.villa = self.base.housing, self.base.villa
++        self.scene = self.base.base
++        self.row, self.local = self.scene.entity, self.base.local
++        self.color = bytes((33, 67, 101, 135))
++
++    def frame(self, *, rid=None, inner_rid=None, version=7, color=None, speed=37, direction=1, actor=None):
++        rid = self.row.rid if rid is None else rid
++        inner_rid = rid if inner_rid is None else inner_rid
++        color = self.color if color is None else color
++        actor = self.store.actor if actor is None else actor
++        body = struct.pack('>iiQ', 71, version, rid)+STATUS_ROW.pack(inner_rid, color, speed, direction)
++        self.assertEqual(native_decode(0x71B7, body), (0, len(body)))
++        return request(0x71B7, body, actor=actor)
++
++    def submit(self, packet=None, *, error=0):
++        packet = self.frame() if packet is None else packet
++        replies = HousingFurniture.handle_request(self.housing, 0x71B7, packet)
++        self.assertIsNotNone(replies)
++        self.assertTrue(replies)
++        self.assertEqual(int.from_bytes(replies[0][4:8], 'big'), 0x71B8)
++        operation, version, result, rid = struct.unpack_from('>iiiQ', replies[0], 12)
++        self.assertEqual((operation, result, rid), (71, error, struct.unpack_from('>Q', packet, 36)[0]))
++        for reply in replies:
++            mid = int.from_bytes(reply[4:8], 'big')
++            if mid in (0x71B8, 0x7214, 0x7303, 0x72C0):
++                self.assertEqual(native_decode(mid, reply[12:]), (0, len(reply)-12))
++        return replies, version
++
++    def test_status_persists_correct_owner_and_replay_has_no_inventory_or_counter_effect(self):
++        inventory = [(deepcopy(s.state.items), deepcopy(s.state.furniture), deepcopy(s.state.wallets),
++                      s.state.next_guid) for s in (self.store, self.owner)]
++        own_before = self.store.path.read_bytes()
++        packet = self.frame()
++        replies, version = self.submit(packet)
++        self.assertEqual(version, 8)
++        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in replies], [0x71B8, 0x7214, 0x7303, 0x72C0])
++        self.assertEqual(status_rows(replies[1]), ((self.row.rid, self.color, 37, 1),))
++        self.assertEqual(place.entities(self.owner.state.villa_furniture)[self.row.rid], replace(self.row, color=self.color))
++        self.assertEqual(self.owner.state.villa_furniture['statuses'], [[self.row.rid, 37, 1]])
++        self.assertEqual(self.store.path.read_bytes(), own_before)
++        fresh = saves.PurchaseStore(self.owner.path, self.owner.actor, self.owner.policies)
++        self.assertEqual(fresh.state.villa_furniture, self.owner.state.villa_furniture)
++        before = self.base.snapshot()
++        self.assertEqual(self.submit(packet)[0], [replies[0]])
++        self.assertEqual(self.base.snapshot(), before)
++        self.assertEqual([(s.state.items, s.state.furniture, s.state.wallets, s.state.next_guid)
++                          for s in (self.store, self.owner)], inventory)
++
++    def test_visible_other_land_resolves_target_and_observer_receives_status_once(self):
++        _, observer, travel = self.scene.owner_view()
++        packet = self.frame()
++        replies, _ = self.submit(packet)
++        self.assertEqual(observer.poll(travel), [*replies[1:3], place.warehouse_snapshot(self.owner.state)])
++        self.assertEqual(observer.poll(travel), [])
++        self.assertEqual(len(self.submit(packet)[0]), 1)
++        self.assertEqual(observer.poll(travel), [])
++        partner_before = self.owner.path.read_bytes()
++        replies, version = self.submit(self.frame(rid=self.local.rid, version=2))
++        self.assertEqual(version, 3)
++        self.assertEqual(self.store.state.villa_furniture['statuses'], [[self.local.rid, 37, 1]])
++        self.assertEqual(self.owner.path.read_bytes(), partner_before)
++
++    def test_scene_reload_carries_full_status_in_native_entity_add(self):
++        self.submit()
++        self.villa.loaded(None)
++        self.assertEqual(self.villa.poll(self.scene.travel), [])
++        packets = self.villa.poll(self.scene.travel)
++        adds = [p for p in packets if int.from_bytes(p[4:8], 'big') == 0x7211]
++        for packet in adds:
++            self.assertEqual(native_decode(0x7211, packet[12:]), (0, len(packet)-12))
++        self.assertEqual([row for packet in adds for row in status_rows(packet)],
++                         [(self.row.rid, self.color, 37, 1)])
++
++    def test_status_changes_one_entity_without_moving_or_recoloring_its_child(self):
++        child = replace(self.row, rid=self.row.rid+1, parent=self.row.rid, color=bytes((4, 5, 6, 7)),
++                        position=(self.row.position[0]+50, *self.row.position[1:]))
++        draft = deepcopy(self.owner.state)
++        draft.villa_furniture['entities'].append(pack_create_entity(child).hex())
++        self.owner._commit(draft)
++        self.submit()
++        self.assertEqual(place.entities(self.owner.state.villa_furniture)[child.rid], child)
++
++    def test_regular_move_preserves_rotation_and_uses_the_entities_single_color_source(self):
++        packet = self.frame()
++        replies, _ = self.submit(packet)
++        moved = self.scene.edit(version=8)
++        self.assertEqual(struct.unpack_from('>ii', moved[0], 12), (7, 0))
++        current = self.owner.state.villa_furniture
++        snapshot = place.scene_snapshot(current, land=self.scene.land, wire_parent=True)
++        self.assertEqual(status_rows(snapshot[0]), ((self.row.rid, bytes(4), 37, 1),))
++        owner_housing, _, _ = self.scene.owner_view()
++        self.scene.edit(owner_housing, mid=VILLA_RECYCLE, version=9)
++        self.assertNotIn('statuses', self.owner.state.villa_furniture)
++        before = self.base.snapshot()
++        self.assertEqual(self.submit(packet)[0], [replies[0]])
++        self.assertEqual(self.base.snapshot(), before)
++
++    def test_multi_land_scheme_save_restore_remaps_status_rids_and_keeps_colors(self):
++        from static.mall import test_housing_villa_multi_apply as multi
++        fixture = multi.VillaMultiApplyTests(); fixture.setUp(); self.addCleanup(fixture.doCleanups)
++        original = {}
++        for index, source in enumerate((fixture.store, fixture.owner)):
++            draft = deepcopy(source.state)
++            row, = place.entities(draft.villa_furniture).values()
++            color = bytes((20+index, 40, 60, 80))
++            draft.villa_furniture['entities'] = [pack_create_entity(replace(row, color=color)).hex()]
++            draft.villa_furniture['statuses'] = [[row.rid, 30+index, index]]
++            source._commit(draft)
++            original[draft.villa_furniture['land']] = (row.rid, color, 30+index, index)
++        scene_fixture = fixture.base.fixture
++        scene_fixture.terrain.take.return_value = {'points': [dict(key=str(land), ok=True,
++            physical_z=50117.375) for land in fixture.lands]}
++        fixture.housing.villa.loaded(None)
++        self.assertEqual(fixture.housing.villa.poll(scene_fixture.travel), [])
++        self.assertTrue(fixture.housing.villa.poll(scene_fixture.travel))
++        saved = fixture.save()
++        for source in (fixture.store, fixture.owner):
++            fixture.move(source)
++        packets = fixture.submit()
++        actual = [row for p in packets if int.from_bytes(p[4:8], 'big') == 0x7211 for row in status_rows(p)]
++        self.assertEqual(len(actual), 2)
++        for source in (fixture.store, fixture.owner):
++            layout = source.state.villa_furniture
++            row, = place.entities(layout).values()
++            old_rid, color, speed, direction = original[layout['land']]
++            self.assertNotEqual(row.rid, old_rid)
++            self.assertEqual(layout['statuses'], [[row.rid, speed, direction]])
++            self.assertEqual(row.color, color)
++            self.assertIn((row.rid, color, speed, direction), actual)
++        self.assertEqual(fixture.store.state.villa_schemes['slots']['0'], saved)
++
++    def test_scene_duplicate_id_repair_remaps_status_references_once(self):
++        self.submit()
++        draft = deepcopy(self.store.state)
++        draft.villa_furniture['entities'] = [pack_create_entity(replace(self.local, rid=self.row.rid)).hex()]
++        draft.villa_furniture['statuses'] = [[self.row.rid, 11, 0]]
++        self.store._commit(draft)
++        self.villa.loaded(None)
++        self.assertEqual(self.villa.poll(self.scene.travel), [])
++        self.assertTrue(self.villa.poll(self.scene.travel))
++        ids = []
++        for source, expected in ((self.store, (11, 0)), (self.owner, (37, 1))):
++            row, = place.entities(source.state.villa_furniture).values()
++            self.assertNotEqual(row.rid, self.row.rid)
++            ids.append(row.rid)
++            self.assertEqual(source.state.villa_furniture['statuses'], [[row.rid, *expected]])
++        self.assertEqual(len(set(ids)), 2)
++        before = self.base.snapshot()
++        self.assertEqual(self.villa.poll(self.scene.travel), [])
++        self.assertEqual(self.base.snapshot(), before)
++
++    def test_native_widths_round_trip_and_inconsistent_identity_or_malformed_packets_reject(self):
++        for speed, direction in ((0, 0), (-2**31, 255), (2**31-1, 1)):
++            version = self.owner.state.villa_furniture['version']
++            self.submit(self.frame(version=version, speed=speed, direction=direction))
++            self.assertEqual(self.owner.state.villa_furniture['statuses'], [[self.row.rid, speed, direction]])
++        before = self.base.snapshot()
++        for packet in (self.frame(inner_rid=self.local.rid), self.frame(actor=self.owner.actor),
++                       request(0x71B7, bytes(32), actor=self.store.actor),
++                       request(0x71B7, bytes(34), actor=self.store.actor)):
++            self.assertEqual(HousingFurniture.handle_request(self.housing, 0x71B7, packet), [])
++        self.assertEqual(self.base.snapshot(), before)
++
++    def test_stale_unknown_system_unmeasured_and_revoked_targets_do_not_change_saves(self):
++        before = self.base.snapshot()
++        self.submit(self.frame(version=6), error=-1)
++        self.submit(self.frame(rid=place.floor_rid(self.scene.land)), error=place.ENTITY_NOT_FOUND)
++        self.submit(self.frame(rid=self.row.rid+555), error=place.ENTITY_NOT_FOUND)
++        self.villa.surfaces.pop(self.scene.home)
++        self.submit(self.frame(rid=self.local.rid, version=2), error=place.ENTITY_NOT_FOUND)
++        self.assertEqual(self.base.snapshot(), before)
++        world = auction.world_state(self.store); world['formal_unions'] = []
++        saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE, auction.encode_world(world))
++        self.submit(error=place.NOT_LOADED)
++        self.assertEqual(self.base.snapshot(), before)
++
++    def test_queue_full_and_commit_failure_leave_all_owners_unchanged(self):
++        from native_raid_team import MAX_OUTBOX
++        _, observer, _ = self.scene.owner_view()
++        observer.edits = [b'pending']*(MAX_OUTBOX-1)
++        before = self.base.snapshot()
++        self.submit(error=auction.SAVE_FAILED)
++        self.assertEqual(self.base.snapshot(), before)
++        observer.edits.clear()
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=OSError('isolated status save failure')):
++            self.submit(error=auction.SAVE_FAILED)
++        self.assertEqual(self.base.snapshot(), before)
++        self.assertEqual(observer.edits, [])
++
++    def test_durable_partial_save_recovers_state_and_replay_without_reapplying(self):
++        replace_bytes = saves._replace_purchase_bytes
++        def fail_owner(path, data):
++            if path == self.owner.path:raise OSError('isolated durable status failure')
++            return replace_bytes(path, data)
++        packet = self.frame()
++        with patch.object(saves, '_replace_purchase_bytes', side_effect=fail_owner):
++            replies, _ = self.submit(packet)
++        self.assertTrue((self.store.path.parent/saves._FAMILY_JOURNAL).exists())
++        fresh = saves.PurchaseStore(self.owner.path, self.owner.actor, self.owner.policies)
++        self.assertEqual(fresh.state.villa_furniture['statuses'], [[self.row.rid, 37, 1]])
++        before = self.base.snapshot()
++        self.assertEqual(self.submit(packet)[0], [replies[0]])
++        self.assertEqual(self.base.snapshot(), before)
++
++    def test_concurrent_requests_only_one_version_succeeds(self):
++        packets = [self.frame(speed=value) for value in (30, 60)]
++        with ThreadPoolExecutor(max_workers=2) as pool:
++            results = list(pool.map(lambda p: HousingFurniture.handle_request(self.housing, 0x71B7, p), packets))
++        self.assertTrue(all(result is not None for result in results))
++        self.assertEqual(sorted(struct.unpack_from('>i', p[0], 20)[0] for p in results), [-1, 0])
++        self.assertEqual(self.owner.state.villa_furniture['version'], 8)
++
++    def test_version266_upgrades_and_invalid_persisted_status_references_are_rejected(self):
++        document = json.loads(self.owner.path.read_bytes()); document['version'] = 266
++        self.owner.path.write_text(json.dumps(document, ensure_ascii=False), encoding='utf-8')
++        self.owner = saves.PurchaseStore(self.owner.path, self.owner.actor, self.owner.policies)
++        self.scene.owner_store = self.owner
++        self.submit()
++        self.assertEqual(json.loads(self.owner.path.read_bytes())['version'], saves.VERSION)
++        self.assertGreaterEqual(saves.VERSION, 267)
++        for rows in ([[self.row.rid+999, 0, 0]], [[self.row.rid, 0]], [[self.row.rid, True, 0]],
++                     [[self.row.rid, 2**31, 0]], [[self.row.rid, 0, 256]],
++                     [[self.row.rid, 0, 0], [self.row.rid, 1, 1]]):
++            layout = deepcopy(self.owner.state.villa_furniture); layout['statuses'] = rows
++            with self.assertRaises(ValueError):place.validate(layout, self.owner.state.furniture)
++
++
++if __name__ == '__main__':
++    unittest.main()
+--- /dev/null
++++ after/static/mall/inspect_villa_status_20261201.py
+@@ -0,0 +1,128 @@
++"""保存原家具状态字段及请求、回执、独立同步、入场数组的离线解码证据。"""
++from hashlib import sha256
++import json
++from pathlib import Path
++import struct
++import sys
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
++from capstone.x86 import X86_OP_MEM, X86_REG_RIP
++from static import current_listen_static as native
++from static.mall.emulate_empty_actor import CPU, OUTPUT, STREAM
++from static.mall.inspect_villa_building_resource_boundary_20261201 import window
++from housing_placement_protocol import EntityCreate, ENTITY_ADD, entity_update
++import housing_villa_status as wire
++
++
++if __name__ == '__main__':
++    windows = [window(start, end) for start, end in (
++        (0x3BB3060, 0x3BB313B), (0x3BB3140, 0x3BB323E),
++        (0x3914A20, 0x3914A5B), (0x3914A60, 0x3914B57),
++        (0x3914870, 0x3914944), (0x3914950, 0x39149D3),
++        (0x3915D70, 0x3915E79), (0x3BB9520, 0x3BB960D),
++        (0x3BB8714, 0x3BB8719))]
++    asm = {row['address']: row['asm'] for item in windows for row in item['instructions']}
++    checks = {
++        '0x3bb3118': 'call 0x38e8430',
++        '0x3bb3121': 'lea rcx, [r10 + 0x10]',
++        '0x3bb312c': 'jmp 0x3914a20',
++        '0x3914a30': 'call 0x38e8430',
++        '0x3914a40': 'call 0x39147d0',
++        '0x3914a49': 'lea rcx, [r11 + 0xc]',
++        '0x3914a51': 'jmp 0x38f4dd0',
++        '0x3914884': 'movzx eax, byte ptr [rcx]',
++        '0x39148bb': 'movzx eax, byte ptr [rsi + 1]',
++        '0x39148e3': 'movzx eax, byte ptr [rsi + 2]',
++        '0x391490b': 'movzx eax, byte ptr [rsi + 3]',
++        '0x3914964': 'mov eax, dword ptr [rcx]',
++        '0x391499a': 'movzx eax, byte ptr [rsi + 4]',
++        '0x3bb9590': 'cmp eax, 0x3e8',
++        '0x3bb95b7': 'imul rbx, rax, 0x11',
++        '0x3bb8714': 'call 0x3914a20',
++    }
++    for address, expected in checks.items():
++        if asm[address] != expected:
++            raise ValueError((address, expected, asm[address]))
++    labels = []
++    for item in windows:
++        for row in item['instructions']:
++            ins = next(native.MD.disasm(bytes.fromhex(row['bytes']), int(row['address'], 16)))
++            for operand in ins.operands:
++                if operand.type == X86_OP_MEM and operand.mem.base == X86_REG_RIP:
++                    address = ins.address+ins.size+operand.mem.disp
++                    name = native.string(address)
++                    if name and name.startswith('['):
++                        labels.append(dict(instruction=hex(ins.address), address=hex(address), name=name))
++    required = {'[ullEntity_rid]', '[stNew_status]', '[stLight]', '[stRotate]', '[bRed]',
++                '[bGreen]', '[bBlue]', '[bLight]', '[iRotate_speed]', '[bRotate_direction]'}
++    if not required <= {row['name'] for row in labels}:
++        raise ValueError(('原状态字段名不全', required-{row['name'] for row in labels}))
++    probes = []
++    for speed, direction, color in ((0, 0, bytes(4)), (45, 1, bytes((66, 120, 200, 155))),
++            (-2**31, 255, bytes((255, 0, 255, 0))), (2**31-1, 1, bytes((1, 2, 3, 4)))):
++        rid = 0x7E00000000000001
++        body = struct.pack('>iiQQ4siB', 72, 9, rid, rid, color, speed, direction)
++        cpu = CPU(body); cpu.reg.update(rdx=0x71B7, r8=STREAM)
++        result = cpu.run(0x3BB73C0)
++        expected = (72, 9, rid, rid, color, speed, direction)
++        actual = struct.unpack('<iiQQ4siB', cpu.bytes(OUTPUT, 33))
++        if result != (0, len(body)) or actual != expected:
++            raise ValueError(('原状态请求字段', result, actual))
++        probes.append(dict(mid='0x71b7', body=body.hex(), result=result, speed=speed, direction=direction))
++        reply = struct.pack('>iiiQ', 72, 10, 0, rid)
++        cpu = CPU(reply); cpu.reg.update(rdx=0x71B8, r8=STREAM)
++        result = cpu.run(0x3BB73C0)
++        if result != (0, len(reply)) or struct.unpack('<iiiQ', cpu.bytes(OUTPUT, 20)) != (72, 10, 0, rid):
++            raise ValueError(('原状态回执字段', result))
++        probes.append(dict(mid='0x71b8', body=reply.hex(), result=result))
++        status = (rid, color, speed, direction)
++        sync = wire.sync((status,))
++        cpu = CPU(sync[12:]); cpu.reg.update(rdx=0x7214, r8=STREAM)
++        result = cpu.run(0x3BBA900)
++        if (result != (0, len(sync)-12) or cpu.read(OUTPUT, 4) != 1
++                or struct.unpack('<Q4siB', cpu.bytes(OUTPUT+4, 17)) != status):
++            raise ValueError(('原独立状态同步', result))
++        probes.append(dict(mid='0x7214', body=sync[12:].hex(), result=result))
++        entity = EntityCreate(rid, 3021, 0x7300000000000001,
++            (86400., 316800., 50117.375), (0., 0., 0., 1.), 3, 10, 0, 0, 0, color)
++        packet = entity_update(ENTITY_ADD, (entity,), statuses=(status,))
++        cpu = CPU(packet[12:]); cpu.reg.update(rdx=0x7211, r8=STREAM)
++        result = cpu.run(0x3BBA900)
++        if (result != (0, len(packet)-12) or cpu.read(OUTPUT+0x14FF8, 4) != 1
++                or struct.unpack('<Q4siB', cpu.bytes(OUTPUT+0x14FFC, 17)) != status):
++            raise ValueError(('原入场第三状态数组', result))
++        probes.append(dict(mid='0x7211', body=packet[12:].hex(), result=result,
++            native_status_count_offset='0x14ff8', native_status_array_offset='0x14ffc'))
++    capacities = []
++    row = struct.pack('>Q4siB', 0x7E00000000000001, bytes((10, 20, 30, 40)), 60, 1)
++    for count in (0, 1, 1000, 1001):
++        payload = struct.pack('>i', count)+row*count
++        cpu = CPU(payload); cpu.reg.update(rdx=0x7214, r8=STREAM)
++        result = cpu.run(0x3BBA900)
++        if count <= 1000 and result != (0, len(payload)) or count > 1000 and result[0] == 0:
++            raise ValueError(('原状态数组容量', count, result))
++        capacities.append(dict(count=count, body_bytes=len(payload), result=result, interpreted_instructions=cpu.steps))
++    output = Path(__file__).with_name('villa_status_contract_20261201.json')
++    report = dict(schema='villa-status-contract-v1', as_of='2026-12-01',
++        producer_sha256=sha256(Path(__file__).read_bytes()).hexdigest(),
++        identity=dict(exe=str(native.EXE_PATH), exe_sha256=sha256(native.EXE_PATH.read_bytes()).hexdigest(),
++            historical_dump=str(native.DUMP_PATH), historical_dump_sha256=sha256(native.DUMP).hexdigest(),
++            dump_map_sha256=sha256(native.MAP_PATH.read_bytes()).hexdigest()),
++        windows=windows, instruction_checks=checks, original_labels=labels,
++        native_packet_probes=probes, native_capacity_probes=capacities,
++        confirmed=['71B7为两个i32操作号、外层u64目标编号和17字节stNew_status，总body33字节；71B8回执为3i32/u64，20字节。',
++            '17字节状态为内层u64物件编号、bRed/bGreen/bBlue/bLight四u8、iRotate_speed:i32和bRotate_direction:u8。',
++            '7214为至多1000条状态的独立同步；7211的第三数组也是同一17字节记录，原解码内存计数/数组位置分别为+14ff8/+14ffc。'],
++        implementation_choices=['请求内外目标RID必须一致为本地输入校验，不声称已恢复原服的零RID或不同RID兼容规则。',
++            '颜色唯一持久来源为原EntityCreate.color；新增statuses只存RID、速度、方向，发送时重组完整原状态。',
++            '速度和方向保持原i32/u8字段范围，没有编造未确证的速度单位、业务上下限或方向枚举。'],
++        limits=['CPU探针只解释保留指令，不启动游戏；历史指令与当前PE独立留hash，不声称实时等价。',
++            '本轮未观察真实UI是否发出71B7、灯光/旋转的实际视觉效果、速度单位及具体方向含义；最终原客户端画面验收仍待用户执行。',
++            '完整状态保存和原解码器消费不等于已完成自动融合或池塘/边界业务。'],
++        scope=dict(offline_only=True, game_client_started=False, official_services_contacted=False,
++                   production_role_saves_modified=False))
++    output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+chr(10), encoding='utf-8')
++    if json.loads(output.read_bytes())['producer_sha256'] != sha256(Path(__file__).read_bytes()).hexdigest():
++        raise ValueError('状态报告脚本身份不一致')
++    print(json.dumps(dict(report=str(output), instruction_checks=len(checks), native_packet_probes=len(probes),
++                         native_capacity_probes=len(capacities)), ensure_ascii=False))

@@ -1,0 +1,31 @@
+地图传送与迷雾：2026-11-07
+
+已实现
+- 本地离线角色在登录和每次切图完成后，自动同步全部地图探索。
+- 1486 张普通地图各开放全部 64 个区域；航海总图 10052 开放 4096 个格子及 15 个岛屿。
+- 264 个客户端传送入口均有服务端路由，补齐 263（岱庙）和 264（封禅台）。
+- 使用原始传送目的地、坐标和费用。客户端所有传送目的地的 BluePrintId 均为 0，无需额外实体激活。
+
+实现位置
+- native_map_exploration.py：0x4722 分批探索同步，0x7532 航海探索同步。
+- career_session.py：0xd47 加载完成后加入探索初始化。
+- native_travel_catalog.py：合并客户端多出的两个传送入口。
+- static/travel/map_unlock_catalog.json：当前客户端 1487 个地图 ID 与两条补充入口。
+
+实机验收
+- 会话 a67622b8cf4240ae871a6a65955b5857，角色 281475032260660（缘）。
+- 客户端 SHA256：e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063。
+- 日志中的 13 个初始化包与生成内容逐字节一致，未出现连接错误。
+- 只读内存验收：1487 个地图集合齐全；1486 个普通图集合精确为 0..63；海图集合精确为 0..4095；岛屿槽精确为 1..15。
+- 航海原有初始岛屿/位置/解锁资格均保持为零。
+- 证据：static/travel/map_unlock_runtime_after.json、map_unlock_verified.json。
+- 本次验收为原生解码器、服务端实际发送包及客户端内存读取，未进行地图画面截图验收。
+
+自动检查
+- static/test_map_exploration.py：3 项通过（覆盖、264 条资源路由、原生解码器及截断拒绝）。
+- static/test_travel_session.py：1 项通过（登录、切图、重登全探索，背包/养成/费用保留）。
+- static/test_native_travel.py：9 项通过；旧 v8 迁移样本测试报错，其样本仍带有后续版本 skill_books/shenbing_runtime/xinfa_fragments/zhenpai 字段。本次未修改存档迁移实现或该旧样本。
+
+读取工具
+- read_map_unlock.py <本次会话ID> --state：只读当前归属客户端；需要与游戏相同权限。
+- static/travel/map_unlock_state_reader.py：原生地图探索容器读取。

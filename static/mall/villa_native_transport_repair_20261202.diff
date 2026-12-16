@@ -1,0 +1,22 @@
+--- backups\villa_native_transport_20261202\native_local_server.py
++++ native_local_server.py
+@@ -91,6 +91,10 @@
+             self.recent_instance_entry_echoes.append(bytes(inner))
+         # 5bf968b4 reached villa D47, then echoed the full 16-byte 5FB reply.
+         if self.allow_instance_entry_echo and len(inner)==16 and struct.unpack('>IIII',inner)==(16,0x5fb,0x5fb,0):
++            self.recent_instance_entry_echoes.append(bytes(inner))
++        # 5ee1da87 failed on a bare72CF header during villa entry. Only a
++        # complete byte-identical response sent here earns one echo credit.
++        if self.allow_instance_entry_echo and len(inner)>=12 and struct.unpack_from('>III',inner)==(len(inner),0x72cf,0x72cf):
+             self.recent_instance_entry_echoes.append(bytes(inner))
+         # 40455ef echoed the complete empty calendar response without its raw
+         # prefix. Retain only that observed 16-byte shape, on this connection.
+@@ -399,7 +403,7 @@
+         mid=int.from_bytes(packet[4:8],'big')
+         if mid==0xb:
+             emit('native_npc_stop_echo_ignored',actor=int.from_bytes(packet[12:20],'big'),length=len(packet))
+-        elif mid in (0x3a6a,0x5fb):
++        elif mid in (0x3a6a,0x5fb,0x72cf):
+             emit('native_instance_entry_echo_ignored',mid=mid,length=len(packet))
+         elif mid==0x1bd:
+             emit('native_attribute_echo_ignored',mid=mid,length=len(packet))

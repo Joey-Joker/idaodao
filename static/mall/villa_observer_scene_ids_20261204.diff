@@ -1,0 +1,119 @@
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_observer_scene_ids_20261204\20261204_110112_324008\housing_villa_scene.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_scene.py
+@@ -74,15 +74,17 @@
+     return owners
+ 
+ 
+-def reserved_entity_ids(housing):
++def reserved_entity_ids(housing, targets):
+     from housing_villa_placement import entities, floor_rid
+     from housing_villa_water_state import load
+ 
+     # 已发送实体和最新存档都须保留，待发更新中的新编号也不能提前复用。
++    owners = area_access(housing.store)
+     views = [view for view in _views if view.housing is housing]
++    for land in targets:
++        views.extend(edit_observers(housing, land, set(owners.values())))
+     if not views:
+         return set()
+-    owners = area_access(housing.store)
+     lands, reserved = {}, set()
+     for view in views:
+         reserved.update(view.entities)
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_observer_scene_ids_20261204\20261204_110112_324008\housing_villa_placement.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_placement.py
+@@ -557,7 +557,7 @@
+                 return reject(WAREHOUSE_SHORTAGE)
+             used = material_store.inventory_guids(draft) | existing_ids | seen | {land, floor_rid(land)}
+             try:
+-                used.update(reserved_entity_ids(housing))
++                used.update(reserved_entity_ids(housing, (land,)))
+             except (PurchaseError, OSError) as error:
+                 return [*reject(SAVE_FAILED), build_system_chat(str(error), server_time=int(store.wall_clock()))]
+             used.update(row[1] for _, current in layouts.values() for row in current.get('water', {}).get('borders', ()))
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_observer_scene_ids_20261204\20261204_110112_324008\housing_villa_scheme_apply.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_scheme_apply.py
+@@ -313,7 +313,7 @@
+             new_materials[store.actor].append(saved)
+         for actor, (source, draft) in role_drafts.items():
+             settle_inventory(source, draft, old_materials[actor], new_materials[actor])
+-    reserved = reserved_entity_ids(housing)
++    reserved = reserved_entity_ids(housing, mapped_lands)
+     changes = []
+     for source, current, saved, target, height_delta in zip(
+             sources, previous, record['layouts'], mapped_lands, deltas):
+@@ -470,7 +470,7 @@
+             settle_inventory(store, draft, previous, saved)
+             try:
+                 draft.villa_furniture = transformed_layout(store, draft, saved, land, rotation, version+1, height_delta,
+-                                                          reserved=reserved_entity_ids(housing))
++                                                          reserved=reserved_entity_ids(housing, (land,)))
+             except OverflowError as error:
+                 raise PurchaseError('方案旋转后的家具坐标或朝向超出原协议范围。') from error
+             applications = draft.villa_schemes.setdefault('applications', {})
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_observer_scene_ids_20261204\20261204_110112_324008\housing_template_books.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_template_books.py
+@@ -266,7 +266,7 @@
+                 return [reply()]
+             draft = deepcopy(store.state)
+             desired = _template_rows(store, land, template, housing.villa.surface_z, draft, rotation,
+-                                     reserved=reserved_entity_ids(housing))
++                                     reserved=reserved_entity_ids(housing, (land,)))
+             scheme_apply.settle_inventory(store, draft, previous, desired)
+             if version == 2**31-1:
+                 raise PurchaseError('别业土地操作版本达到上限。')
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_observer_scene_ids_20261204\20261204_110112_324008\test_housing_villa_multi_apply.py
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\test_housing_villa_multi_apply.py
+@@ -166,7 +166,7 @@
+ 
+     def test_journal_write_failure_keeps_all_saves_and_observer_queues_then_retry_succeeds(self):
+         self.save()
+-        observer = SimpleNamespace(housing=object(), edits=[b'older'])
++        observer = SimpleNamespace(housing=object(), edits=[b'older'], entities={}, surfaces={}, owners={})
+         before = self.store.path.read_bytes(), self.owner.path.read_bytes()
+         with (patch('housing_villa_scene.edit_observers', return_value=[observer]),
+               patch.object(saves, '_replace_purchase_bytes', side_effect=OSError('journal disk full'))):
+@@ -199,9 +199,9 @@
+ 
+     def test_foreign_observer_queue_full_prevents_every_land_write_and_notifications_are_scoped(self):
+         self.save()
+-        home = SimpleNamespace(housing=self.housing, edits=[b'pending-home'])
+-        foreign = SimpleNamespace(housing=object(), edits=[b'pending-foreign'])
+-        home_guest = SimpleNamespace(housing=object(), edits=[])
++        home = SimpleNamespace(housing=self.housing, edits=[b'pending-home'], entities={}, surfaces={}, owners={})
++        foreign = SimpleNamespace(housing=object(), edits=[b'pending-foreign'], entities={}, surfaces={}, owners={})
++        home_guest = SimpleNamespace(housing=object(), edits=[], entities={}, surfaces={}, owners={})
+         def observers(housing, land, actors):
+             return [home, home_guest] if land == self.base.home else [foreign] if land == self.base.other else []
+         before = self.store.path.read_bytes(), self.owner.path.read_bytes()
+@@ -233,7 +233,7 @@
+ 
+     def test_shared_observer_queue_limit_counts_every_land_before_commit(self):
+         self.save()
+-        observer = SimpleNamespace(housing=object(), edits=[])
++        observer = SimpleNamespace(housing=object(), edits=[], entities={}, surfaces={}, owners={})
+         before = self.store.path.read_bytes(), self.owner.path.read_bytes()
+         with (patch('housing_villa_scene.edit_observers', return_value=[observer]),
+               patch('native_raid_team.MAX_OUTBOX', 5)):
+@@ -243,8 +243,8 @@
+ 
+     def test_applicant_and_neighbor_each_receive_all_visible_land_updates_once(self):
+         self.save()
+-        home = SimpleNamespace(housing=self.housing, edits=[])
+-        neighbor = SimpleNamespace(housing=object(), edits=[])
++        home = SimpleNamespace(housing=self.housing, edits=[], entities={}, surfaces={}, owners={})
++        neighbor = SimpleNamespace(housing=object(), edits=[], entities={}, surfaces={}, owners={})
+         with patch('housing_villa_scene.edit_observers', return_value=[home, neighbor]):
+             packets = self.submit()
+             self.assertEqual(self.submit(), [packets[0]])
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_observer_scene_ids_20261204\20261204_110112_324008\test_housing_villa_scheme_apply.py
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\test_housing_villa_scheme_apply.py
+@@ -249,7 +249,7 @@
+ 
+     def test_observer_queue_full_rejects_before_save_then_delivers_entity_batch_once(self):
+         self.save()
+-        viewer = SimpleNamespace(housing=object(), edits=[b'old'])
++        viewer = SimpleNamespace(housing=object(), edits=[b'old'], entities={}, surfaces={}, owners={})
+         before = self.store.path.read_bytes()
+         with patch('housing_villa_scene.edit_observers', return_value=[viewer]), patch('native_raid_team.MAX_OUTBOX', 2):
+             self.submit(self.command(), SAVE_FAILED)

@@ -1,0 +1,25 @@
+{
+  "schema": "joint-cold-game-repair-ready-v2",
+  "created": 1793633946.942863,
+  "status": "direction_book_component_ready_additional_skill_and_shenbing_work_pending",
+  "previous_ready": {
+    "path": "static/learning/joint_ready_before_direction_book_20261102.json",
+    "sha256": "b361cdec477ef03d531e8d7c15afe333e46b3ee76eefe417ce17a09f88bf64db"
+  },
+  "component": {
+    "path": "static/movement/DIRECTION_BOOK_PATCH_READY_20261102.json",
+    "sha256": "bb63fafd37a51af53a8ac60d0233483f076e664a29a90630aaa1052a4058126f"
+  },
+  "candidate": {
+    "path": "static/learning/direction_book_candidate_20261102.json",
+    "sha256": "6db62c307b90ba1b6fd2578fb87c08542f323c94cb35d82fcb8d9a1dc9a935c2"
+  },
+  "current_session": "a54e965d470840f1848b279d865fed46",
+  "loaded_source_sha256": null,
+  "manual_validation_only": true,
+  "restart_authorized": false,
+  "aggregate_release_ready": false,
+  "real_store_writes_in_this_merge": false,
+  "requires_fresh_combined_manifest_after_other_tasks": true,
+  "preserve_latest_live_progress": true
+}

@@ -1,0 +1,144 @@
+--- native_entry_motion.py
++++ native_entry_motion.py
+@@ -69,6 +69,9 @@
+     return s
+ 
+ def prepare(r,packet,phase,context):
++    from native_shenbing_active_dispatch import prepare as prepare_shenbing
++    shenbing=prepare_shenbing(r,packet,phase,context)
++    if shenbing is not None:return shenbing
+     if phase['root']==1101091:
+         from native_first_jump import prepare as prepare_first_jump
+         return prepare_first_jump(r,packet,phase,context)
+@@ -174,7 +177,9 @@
+     state['combos'].pop('1101700',None);state['air_until']=0.
+     state['status'].pop('owned_air_geometry',None)
+ 
+-def committed(r,phase,result):
++def committed(r,phase,result,*,accepted=True):
++    from native_shenbing_active_dispatch import committed as committed_shenbing
++    if committed_shenbing(r,phase,result,accepted=accepted):return
+     if not result or result.get('pending'):return
+     if result.get('first_jump_native45'):return
+     job=jobs(r).get(result['job_key'])
+@@ -190,6 +195,8 @@
+ def poll(r):
+     from native_entry_landing import poll as poll_landing
+     pending=jobs(r);packets=poll_landing(r);e=controller(r)
++    from native_shenbing_active_dispatch import poll as poll_shenbing
++    packets.extend(poll_shenbing(r))
+     for k,job in list(pending.items()):
+         phase=job['phase'];packet=job['packet']
+         if (e is not job['owner']or e.authorize(packet)is not phase or phase.get('done')):
+--- native_entry_runtime.py
++++ native_entry_runtime.py
+@@ -63,6 +63,8 @@
+     sid=proposal['spell'];flow=proposal['flow'];key=(sid,flow)
+     context=_snapshot(r,dict(spell=sid,flow=flow,target=0))
+     if context['scope']!=proposal['scope']:raise ValueError('Entry scope changed before commit')
++    from native_shenbing_active_dispatch import charge_prepare as prepare_shenbing_charge,charge_committed as committed_shenbing_charge
++    shenbing_charge=prepare_shenbing_charge(r,proposal,context)
+     for index in proposal['costs']:
+         if tuple(context['powers'].get(index,()))!=tuple(proposal['expected_powers'].get(index,())):raise ValueError('Entry resource changed before commit')
+     # Revalidate current resource pairs,MP/CD and expected controller version.
+@@ -121,7 +123,7 @@
+         r.cooldowns.pop(r._cd_key(group),None)
+         if target_binding:r.active_cd_bindings.pop(target_binding['cd_id'],None)
+     r.emit('career_entry_cost_committed',spell=sid,flow=flow,policy=POLICY,changes=changes,receipt=receipt if private else None)
+-    return dict(scope),packets
++    return dict(scope),committed_shenbing_charge(r,proposal,shenbing_charge,packets)
+ 
+ def owns_visual(r,packet):
+     e=controller(r)
+@@ -147,6 +149,7 @@
+     from native_entry_motion import prepare as prepare_motion,committed as committed_motion
+     motion=prepare_motion(r,packet,phase,context)
+     if motion and motion.get('pending'):return []
++    if motion and motion.get('shenbing_context') is not None:context=motion['shenbing_context']
+     visual=motion['packet']if motion else packet
+     from native_basic_attack_motion import prepare as prepare_basic_motion,committed as committed_basic_motion
+     basic_motion=prepare_basic_motion(r,visual,phase,context)
+@@ -201,7 +204,7 @@
+     if context['private']or any(i in(0,1,4)for i in changes):r._commit(proposed)
+     e.state=state;r.effect.powers.update(changes);phase['done']=True
+     if basic_motion:committed_basic_motion(r,basic_motion)
+-    if motion:committed_motion(r,phase,motion)
++    if motion:committed_motion(r,phase,motion,accepted=reason is None)
+     result=[reply,*status_packets]
+     if b and e.controlled(b['actor']):
+         b['aggro']=True
+--- native_entry_world.py
++++ native_entry_world.py
+@@ -57,6 +57,8 @@
+     e=controller(w);sid=proposal['spell'];flow=proposal['flow'];key=(sid,flow)
+     context=snapshot(w,dict(spell=sid,flow=flow,target=0))
+     if context['scope']!=proposal['scope']:raise ValueError('Entry public scope changed before commit')
++    from native_shenbing_active_dispatch import charge_prepare as prepare_shenbing_charge,charge_committed as committed_shenbing_charge
++    shenbing_charge=prepare_shenbing_charge(w,proposal,context)
+     cast=w.casts.get(key)
+     if cast is None or cast['charged']:raise ValueError('Entry public preflight missing or repeated')
+     from native_bianfu_entry import charge_metadata,validate_before_store as validate_bianfu,committed as committed_bianfu
+@@ -101,7 +103,7 @@
+         active=getattr(w,'active_cd_bindings',None)
+         if active is not None and target_binding:active.pop(target_binding['cd_id'],None)
+     w.emit('career_world_entry_cost_committed',spell=sid,flow=flow,changes=changed,policy=POLICY)
+-    return scope,packets
++    return scope,committed_shenbing_charge(w,proposal,shenbing_charge,packets)
+ 
+ def owns_visual(w,packet):
+     e=controller(w)
+@@ -129,6 +131,7 @@
+     from native_entry_motion import prepare,committed
+     motion=prepare(w,packet,phase,context)
+     if motion and motion['pending']:return []
++    if motion and motion.get('shenbing_context') is not None:context=motion['shenbing_context']
+     base_packet=motion['packet']if motion else packet
+     from native_basic_attack_motion import prepare as prepare_basic_motion,committed as committed_basic_motion
+     basic_motion=prepare_basic_motion(w,base_packet,phase,context)
+@@ -198,7 +201,7 @@
+         if phase['last']:cast['hit']=True
+     e.state=state;w.c.active[1].bag.effect_handler.powers.update(changes);phase['done']=True
+     if basic_motion:committed_basic_motion(w,basic_motion)
+-    committed(w,phase,motion)
++    committed(w,phase,motion,accepted=reason is None)
+     feedback.extend(committed_basic_hit(w,basic_hit))
+     if changes:feedback.append(build_unit_powers(e.actor,powers=changes))
+     w.emit('career_world_entry_phase_committed',root=key[0],skill=row['id'],flow=key[1],ordinal=phase['ordinal'],reason=reason,policy=POLICY,
+--- native_entry_skills.py
++++ native_entry_skills.py
+@@ -153,6 +153,7 @@
+     def update_profile(self,p):
+         if(p['id']!=self.profile['id']or p.get('_fusion',{}).get('effective_serial')!=self.profile.get('_fusion',{}).get('effective_serial')
+             or tuple(p.get('_knack_deco_groups',()))!=tuple(self.profile.get('_knack_deco_groups',()))
++            or p.get('_shenbing_active')!=self.profile.get('_shenbing_active')
+             or tuple(p.get('deco_ids',()))!=tuple(self.profile.get('deco_ids',()))):
+             self.cancel('career_fusion_or_enhancement_changed')
+             from native_bianfu_entry import clear as clear_bianfu
+@@ -362,6 +363,8 @@
+             old=active.pop(str(sid),None)
+             if old and old.get('native'):packets.append(build_buff_remove(self.actor,sid,old['serial']))
+     def plan(self,spell,flow,direction,context):
++        from native_shenbing_active import before_plan as before_shenbing_plan
++        context=before_shenbing_plan(self,spell,context,air_motion_supported=True)
+         from native_bianfu_entry import prepare as prepare_bianfu
+         bianfu=prepare_bianfu(self,spell,flow,direction,context)
+         if bianfu is not None:return bianfu
+@@ -462,7 +465,8 @@
+             precast_unresolved=precast_unresolved)
+         if self.common and spell in self.common_entries:
+             self.common.prepare_plan(self,plan,context)
+-        return plan
++        from native_shenbing_active import prepare_plan as prepare_shenbing_plan
++        return prepare_shenbing_plan(self,plan,context)
+     def handle_entry(self,spell,flow,direction,target,*,sequence_id=0):
+         if not self.handles(spell):return None
+         if (spell,flow)in self.seen:return []
+@@ -527,6 +531,8 @@
+         self.issued[raw]=dict(kind=kind,skill=s['skill'],root=plan['spell'],flow=plan['flow'],generation=self.generation,
+             binding=p['binding'],valid=True,ordinal=ordinal,expires=now+max(5,s['hold']+2),last=ordinal==len(plan['stages']),
+             common_motion_operations=self.phase_motion(plan,s['skill'],ordinal))
++        from native_shenbing_active import phase_annotation as shenbing_phase_annotation
++        self.issued[raw]['shenbing_active']=shenbing_phase_annotation(s)
+         return [*expired,raw]
+     def authorize(self,packet):
+         row=self.issued.get(packet)

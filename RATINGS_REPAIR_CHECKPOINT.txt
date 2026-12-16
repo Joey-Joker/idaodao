@@ -1,0 +1,64 @@
+人物评分修复检查点（2026-10-31；与 GM 四养成窗口协作）
+
+后续面板单位修复更新（覆盖下文旧数值/单位假设）
+  最终新会话9649b36e33574bcca7f9903b74cb607f已实机纯读核验通过。
+  runtime_20261031_082019.json：六主率、功力36273/PVE34288均与fresh存档一致；
+  用户已确认进入并打开面板、数值已更新；check_saved_profile亦verified。
+  因而下文“评分尚待进程缓存确认”属于已解决的历史阶段。
+  用户新增命中/会心/会伤/韧劲/格挡核查：纯运行内存确认主UI merged/10，
+  XML.0001并非这些当前wire缓存单位。native_attribute_units集中37..44=.001；
+  career_profiles补回小数等级基础，Additional/五维/神兵/评分同步统一。
+  下文32729等是修复前历史值，不再作为修复后验收标准。
+  static/test_panel_attribute_units5+attributes9+ratings17及主回归441全部通过。
+  详见PANEL_ATTRIBUTES_REPAIR_CURRENT.txt；按鲜growth复算后再核新的内存值。
+
+范围与所有权
+  native_ratings.py 是纯评分/同步模块；native_growth_profile.py 由 GM 统筹
+  经脉、心法、经纬、灵势与神兵、等级来源统一合成。不要重复叠加最终面板。
+  当前普通启动会话：6b8d7ea45b6f4692b4ea13d313c54c2e。
+  当前人工验收角色：五毒 yuan1 / RID281475032260659，用户选定130级。
+  此记录只描述评分工作，不替代四养成的最新人工验收结果。
+
+原客户端证据与数值域
+  主属性缓存6=GONGLI、7=JIANXIN，是评分来源的有符号修正。
+  515战斗属性线序91=功力、99=PVE战力，是最终显示值。
+  资源E_RES中的ZHANLI93/PRESENT_ZHANLI160不可当作515线序使用。
+  功力UI消费者2BADDB0->2BAE0D8读取91；270CE20区分91/99。
+  515支持稀疏两项。1BB展示选择同步，1BC查询，1BD回复。
+  11E7/11E8历史最高功力另属功能，不能用当前值伪造。
+  515解码器3ACFA40及1BB/1BC/1BD原生解码器经过CPU解释执行验证。
+
+评分与防重复规则
+  政策名offline-source-aware-linear-v1。使用原客户端职业系数与精度；
+  缺失的完整官服总算法没有恢复，线性合成为本地离线规则。
+  所有输入来自fresh职业档案+来源；不得隐式读取已合成最终fight重算。
+  原NotAffectZhanli效果保留战斗属性，但排除本地评分输入。
+  primary推导由上游只做一次；fight91/99不得再次加入加权求和。
+  gongli/zhanli输入是有符号修正，不能因非零就跳过该来源的属性。
+  只有显式complete_gongli/complete_zhanli才按该模式用完整分值替代权重。
+  Additional.nGongli、nJianxin分别保留到primary_cache6/7；不误写最终91/99。
+  nJianxin源行+0x88为有符号i32，GM已独立explicit_pve_rating修正。
+  原系数14职业已用纯只读内存快照逐项f32核对；未知非零交叉槽拒绝。
+  verified_coefficients.json来自static/cultivation/runtime_20261031_000451/events.jsonl。
+  生产读取必须用verified_coefficients.json，不可把XML省略项随意填零冒充实测。
+
+验证与复查入口
+  python -B -m unittest discover -s analysis/codex_takeover/static -p '*rating*.py' -v
+  当前评分专项17项通过（12评分/协议、5系数快照验证）。
+  含真实Additional行1208穿过normalize→growth→ratings的回归：
+  nJianxin=48只让PVE战力增加48，功力不变，不通过最终fight99回流。
+  新源属性/成长回归另9+3项通过。
+  static/ratings/verify_show_codecs.py有完整/截断及顶层原解码器路由验证。
+  static/ratings/check_saved_profile.py SESSION 是只读复算与已发送515比较，
+  读取前后校验存档hash，不修改存档、不启动客户端、不额外发包。
+  当前会话最近一次核对：130级五毒五维1495/1496/1446/1454/1463，
+  功力32729、PVE战力25272，发送30帧515累计后的对应缓存全一致。
+  这是存档复算与发送协议一致；不是重新读取游戏进程当前缓存的证明。
+  养成操作后数字可变，切勿将这一组数硬编码。
+
+仍需联合验收
+  用户已确认五维有值、灵势化灵及穿戴成功、心法收藏与冲穴成功。
+  心法须先升级至本层上限再突破；经纬背包数量/棋子ID互换由GM修复中。
+  最后由GM同一窗口核对经纬显示/镶嵌、心法升级/突破、人物评分及重登。
+  评分尚无新鲜的进程缓存91/99读取或用户针对这两个数的单独确认。
+  不抢占GM运行窗口，不独立重启或改真实存档；必要时合并纯只读缓存观察。

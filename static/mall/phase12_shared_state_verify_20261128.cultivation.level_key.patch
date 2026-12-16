@@ -1,0 +1,13 @@
+--- cultivation_state.py (before bf27c789)
++++ cultivation_state.py (missing attached level guard)
+@@ -46,8 +46,10 @@
+                 raise ValueError('Invalid saved gem attachment page')
+             place=topology.get((channel,position))
+             if place is None or place.get('m_eTopologyType')!='AcupointTopology_Gem':
+                 raise ValueError('Invalid saved gem attachment position')
++            if 'level' not in gem:
++                raise ValueError('Invalid saved jingmai gem level')
+             row_for(gem)
+             key=(channel,position)
+             if key in seen[page]:
+                 raise ValueError('Duplicate saved gem attachment position')

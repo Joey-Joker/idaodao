@@ -1,0 +1,108 @@
+"""已获双方切磋授权的普通单主击报价；双方均保留真实player身份。
+
+源owner已签发phase与付款，受方owner已投影本次pre_quote防护。
+这里只密封该次计算器输入，不授予技能、不修改Entry或持久化资源。
+伤害与概率沿现有明确标注的LOCAL离线数值规则。
+"""
+from dataclasses import dataclass,replace
+import hashlib,pickle
+from native_dungeon_damage import Combatant,POLICY,catalog_from_profile,quote_attack,_resolve
+
+from native_player_combat_skills import HEGUANG as ROOT,WEIMING,check as check_skill
+_SEAL=object()
+
+
+def _sha(value):return hashlib.sha256(pickle.dumps(value,protocol=5)).hexdigest()
+
+
+@dataclass(frozen=True)
+class CombatPermit:
+    seal:object;relation:object;lease:object;skill:int
+    caster:object;target:object;event:object;career:object;incoming:object;signature:str
+
+
+def _signature(p):
+    return _sha((id(p.relation),id(p.lease),p.relation.token,p.relation.source_snapshot.signature,
+        p.relation.target_snapshot.signature,p.skill,p.caster,p.target,p.event,p.career,p.incoming))
+
+
+def _actors(relation,lease,skill,caster,target):
+    from native_player_combat_relation import Relation,Relations
+    if type(relation)is not Relation or type(relation.service)is not Relations:
+        raise ValueError('真人主击需要真实切磋关系凭据')
+    relation.service.validate(relation,lease)
+    check_skill(relation.root,skill)
+    if lease is not relation.target:
+        raise ValueError('真人主击只能由原普通主击指定受方owner报价')
+    if(type(caster)is not Combatant or type(target)is not Combatant
+       or caster.kind!='player'or target.kind!='player'
+       or caster.actor_id!=relation.source.actor or target.actor_id!=relation.target.actor):
+        raise ValueError('真人主击双方必须保留关系指定的真实player身份')
+    for actor,snapshot in((caster,relation.source_snapshot),(target,relation.target_snapshot)):
+        context=snapshot.context;powers=context['powers']
+        if((actor.hp,actor.max_hp)!=tuple(powers[0])
+           or(actor.dingli,actor.max_dingli)!=tuple(powers[3])
+           or tuple(actor.position)!=tuple(context['position'])or actor.level!=snapshot.profile['level']):
+            raise ValueError('真人主击当前HP、定力、位置或等级与关系快照不符')
+    if caster.attack_source_actor not in(None,caster.actor_id):
+        raise ValueError('真人主击首片不允许驱影或其他代理伤害源')
+    root=relation.root
+    if(root not in caster.learned_skills or caster.branches.get(root)not in(None,root)
+       or caster.skill_catalog is None):raise ValueError('真人主击缺少原普通主击单leaf来源')
+    expected=catalog_from_profile(relation.source_snapshot.profile)['nodes'][str(skill)]
+    if root==WEIMING:
+        from native_player_combat_weiming import reader
+        from native_dungeon_damage import _raw_node
+        original=reader(relation.source_snapshot.profile,caster.actor_id,relation.service.registry.clock)
+        projected=_raw_node(original.stage_row(root,skill))
+        if projected['has_logic']:projected['functions']=expected['functions']
+        expected=projected
+    if caster.skill_catalog['nodes'].get(str(skill))!=expected:
+        raise ValueError('真人主击原普通主击系数或技能行改变')
+    leaves,_=_resolve(skill,caster.skill_catalog,skill,False)
+    if tuple(leaf['skill_id']for leaf in leaves)!=(skill,):
+        raise ValueError('真人主击仅允许原普通主击唯一主击leaf')
+
+
+def _modifiers(relation,skill,event,career,incoming):
+    identity=dict(actor=relation.source.actor,target=relation.target.actor,root=relation.root,skill=skill,
+        scope=tuple(relation.source_snapshot.context['scope']),flow=relation.flow,
+        generation=relation.source_snapshot.generation,phase='default:1')
+    if career is not None:
+        from native_career_damage_modifiers import validate_binding
+        validate_binding(career,**identity)
+    if event is not None:
+        from native_skill_event_modifiers import validate_binding
+        validate_binding(event,**identity)
+    if incoming is not None:
+        from native_career_damage_modifiers import IncomingModifiers
+        if(type(incoming)is not IncomingModifiers
+           or incoming.scope!=tuple(relation.target_snapshot.context['scope'])or incoming.flow!=relation.flow):
+            raise ValueError('真人受击修正场景或流水号改变')
+
+
+def validate_quote(permit,skill,caster,target,*,incoming,event_modifiers,career_modifiers,
+                   incoming_modifiers,catalog_data,resolved_spell,aggregate_combo,friendly_actor):
+    if type(permit)is not CombatPermit or permit.seal is not _SEAL or permit.signature!=_signature(permit):
+        raise ValueError('真人伤害计算需要未篡改的密封凭据')
+    if(incoming is not True or aggregate_combo is not False or resolved_spell!=skill
+       or catalog_data is not None or friendly_actor is not None
+       or skill!=permit.skill or _sha((caster,target,event_modifiers,career_modifiers,incoming_modifiers))
+       !=_sha((permit.caster,permit.target,permit.event,permit.career,permit.incoming))):
+        raise ValueError('真人伤害计算输入或完整incoming模式改变')
+    _actors(permit.relation,permit.lease,skill,caster,target)
+    _modifiers(permit.relation,skill,event_modifiers,career_modifiers,incoming_modifiers)
+    return True
+
+
+def quote(relation,lease,skill,caster,target,*,policy=POLICY,rng=None,now=None,
+          event_modifiers=None,career_modifiers=None,incoming_modifiers=None):
+    _actors(relation,lease,skill,caster,target)
+    _modifiers(relation,skill,event_modifiers,career_modifiers,incoming_modifiers)
+    p=CombatPermit(_SEAL,relation,lease,skill,caster,target,event_modifiers,career_modifiers,incoming_modifiers,'')
+    p=replace(p,signature=_signature(p))
+    plan=quote_attack(skill,caster,target,policy=policy,rng=rng,now=now,
+        resolved_spell=skill,aggregate_combo=False,incoming=True,player_combat=p,
+        event_modifiers=event_modifiers,career_modifiers=career_modifiers,incoming_modifiers=incoming_modifiers)
+    plan['notes'].append('LOCAL original-duel ordinary primary hit; real player stats and current HP/dingli')
+    return plan

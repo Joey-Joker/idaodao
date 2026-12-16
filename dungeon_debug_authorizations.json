@@ -1,0 +1,126 @@
+{
+  "schema": "one-use-local-dungeon-defeat",
+  "grants": [
+    {
+      "id": "6b5370dacf834a81b3966418987c8e64",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 1,
+      "instance": 8898144390107801767,
+      "scene": "f4f58da65605482895863924814e862d",
+      "boss_actor": 681850208728164,
+      "preview_next": true,
+      "expires": 1793519976.5297573
+    },
+    {
+      "id": "07cf39fd1a0441c08e24ed442a48f8a7",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 1,
+      "instance": 10294553623306104798,
+      "scene": "9b14941ec8af4abd9ca6d23edef05200",
+      "boss_actor": 782648773178375,
+      "preview_next": true,
+      "expires": 1793527345.8587804
+    },
+    {
+      "id": "614a48c9796344b19bbd8b294cf7de13",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 2,
+      "instance": 10294553623306104798,
+      "scene": "9b14941ec8af4abd9ca6d23edef05200",
+      "boss_actor": 755185077255168,
+      "preview_next": true,
+      "expires": 1793527359.586014
+    },
+    {
+      "id": "e41f335af51f4fa3950b17e5362f4057",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 1,
+      "instance": 4431519133933219424,
+      "scene": "d69404b51e8e41eca3aa1485a7cddb02",
+      "boss_actor": 774986104914045,
+      "preview_next": true,
+      "expires": 1793527682.5671647
+    },
+    {
+      "id": "3d2f7a4a6eba415a81505eac52d1249d",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 2,
+      "instance": 4431519133933219424,
+      "scene": "d69404b51e8e41eca3aa1485a7cddb02",
+      "boss_actor": 832813284993465,
+      "preview_next": true,
+      "expires": 1793527696.9533956
+    },
+    {
+      "id": "45c4257bfae04ab2ac6fa873ae6770d0",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 1,
+      "instance": 5759167456443482056,
+      "scene": "7dfa8051d2fe437596470a2ca11d9c99",
+      "boss_actor": 746448274247757,
+      "preview_next": true,
+      "expires": 1793529737.0697165
+    },
+    {
+      "id": "5593dbbbe3bf4c9a819fb3449a92de1a",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 2,
+      "instance": 5759167456443482056,
+      "scene": "7dfa8051d2fe437596470a2ca11d9c99",
+      "boss_actor": 740271395817989,
+      "preview_next": true,
+      "expires": 1793529750.5090485
+    },
+    {
+      "id": "f6e8389a9d414c4ea4c0ee579a4f711c",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 1,
+      "instance": 5114558380720595374,
+      "scene": "8e4646efbf294c19bd6be566112d335a",
+      "boss_actor": 592043619089401,
+      "preview_next": true,
+      "expires": 1793531248.6663723
+    },
+    {
+      "id": "6b87a60aa32d4f22a9d9b13674812310",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 2,
+      "instance": 5114558380720595374,
+      "scene": "8e4646efbf294c19bd6be566112d335a",
+      "boss_actor": 761463531357974,
+      "preview_next": true,
+      "expires": 1793531262.023419
+    },
+    {
+      "id": "0c72da59cdc04ec1b808c2f27481669a",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 1,
+      "instance": 4159593302513609162,
+      "scene": "4cfe60f2b6f643a4a8a694719e609314",
+      "boss_actor": 739838311744980,
+      "preview_next": true,
+      "expires": 1793532863.508234
+    },
+    {
+      "id": "dfd83b8c36a544068f0cf1b0fcaedc88",
+      "actor": 281475032260659,
+      "map_id": 10298,
+      "boss_id": 2,
+      "instance": 4159593302513609162,
+      "scene": "4cfe60f2b6f643a4a8a694719e609314",
+      "boss_actor": 638689688709064,
+      "preview_next": true,
+      "expires": 1793532876.561204
+    }
+  ]
+}

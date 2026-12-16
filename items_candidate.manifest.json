@@ -1,0 +1,150 @@
+{
+  "bytes": 149,
+  "sha256": "d35100c2c68d773a9ee1fe0db01d3c34d2c6f58b98ce0562721de9b29f2694e2",
+  "opcode": "0x3e82",
+  "status": "RESOURCE_VERIFIED_WIRE_CANDIDATE: requires native bag/use runtime test",
+  "items": [
+    {
+      "template_id": 2220250,
+      "guid": 8070450532247928833,
+      "count": 5,
+      "position": 0,
+      "container": 2,
+      "flags": 0,
+      "subtype": 0,
+      "name": "特制山药粥"
+    },
+    {
+      "template_id": 2002018,
+      "guid": 8070450532247928834,
+      "count": 5,
+      "position": 1,
+      "container": 2,
+      "flags": 0,
+      "subtype": 0,
+      "name": "阴霄丹"
+    }
+  ],
+  "resource_source": "D:\\天涯明月刀\\analysis\\codex_takeover\\static\\feature_resources\\runtime_20261029_082614\\items.jsonl",
+  "resource_sha256": "f0b9e56d1b6db008133f25486bd0780eed57466f37d0635403b56a7f670efb27",
+  "resources": [
+    {
+      "kind": "native_item_resource",
+      "index": 6801,
+      "pointer": "0x14a1769b0",
+      "id": 2002018,
+      "name": "阴霄丹",
+      "levelMin": 1,
+      "levelMax": 0,
+      "useNum": 1,
+      "skillEffect": 330065,
+      "packMax": 9999,
+      "extParamType": 0,
+      "typeParam": 0,
+      "equipCareer": 0,
+      "durability": 0,
+      "cooldown": 180000,
+      "useCondition": "if LuaCheckUseForFight()~=true then LuaSetErrorCode(-120008) LuaSendNotice(\"不能在决斗中使用\") return false elseif CheckBuffLayerNum(30001,1) or CheckBuffLayerNum(30002,1) then LuaSetErrorCode(-120008) LuaSendNotice(\"不能在论剑和极限挑战中使用\") return false else return true end",
+      "otherEffect": "",
+      "explain": "服用后回复200内息",
+      "head96": "628c1e000000000028e9e74e0000000000000000000000000100000000000000509f4fb100000000549f4fb100000000549f4fb100000000000000000000000000000000000000000000000000000000b0b94fb100000000bcb94fb100000000",
+      "stringProbes": [
+        {
+          "offset": 8,
+          "pointer": "0x4ee7e928",
+          "rawSlot": "28e9e74e00000000",
+          "head64": "e998b4e99c84e4b8b900000000000000000000003fe0319de69c8de794a8e5908ee59b9ee5a48d333030e58685e681af0000000000000000000000004897a17d",
+          "prefix16": "3033000000000000000000002881af8e",
+          "utf8": "阴霄丹"
+        },
+        {
+          "offset": 192,
+          "pointer": "0x4ea64a40",
+          "rawSlot": "404aa64e00000000",
+          "head64": "6966204c7561436865636b557365466f72466967687428297e3d74727565207468656e204c75615365744572726f72436f6465282d31323030303829204c7561",
+          "prefix16": "000000000000000000000000f93cb0c0",
+          "utf8": "if LuaCheckUseForFight()~=true then LuaSetErrorCode(-120008) LuaSendNotice(\"不能在决斗中使用\") return false elseif CheckBuffLayerNum(30001,1) or CheckBuffLayerNum(30002,1) then LuaSetErrorCode(-120008) LuaSendNotice(\"不能在论剑和极限挑战中使用\") return false else return true end"
+        },
+        {
+          "offset": 216,
+          "pointer": "0x12d3f068",
+          "rawSlot": "68f0d31200000000",
+          "head64": "000000000000000000000000ce4aa2e744656661756c7400000000000000000000000000d4f64feb4c6f77526573446966667573652e64647300000000000000",
+          "prefix16": "000000000000000000000000cdab3412",
+          "utf8": ""
+        },
+        {
+          "offset": 1232,
+          "pointer": "0x4ee7e8b0",
+          "rawSlot": "b0e8e74e00000000",
+          "head64": "e69c8de794a8e5908ee59b9ee5a48d323030e58685e681af00000000b492d912000000004797a17d69636f6e5f36345f6974656d5f647572675f6d6d705f6c76",
+          "prefix16": "80000000ac6b144e000000009e1ce746",
+          "utf8": "服用后回复200内息"
+        }
+      ]
+    },
+    {
+      "kind": "native_item_resource",
+      "index": 7701,
+      "pointer": "0x14a2fb150",
+      "id": 2220250,
+      "name": "特制山药粥",
+      "levelMin": 1,
+      "levelMax": 0,
+      "useNum": 1,
+      "skillEffect": 332009,
+      "packMax": 9999,
+      "extParamType": 23,
+      "typeParam": 92,
+      "equipCareer": 0,
+      "durability": 0,
+      "cooldown": 180000,
+      "useCondition": "if LuaCheckUseForFight()~=true then LuaSetErrorCode(-120008) LuaSendNotice(\"不能在决斗中使用\") return false elseif CheckBuffLayerNum(30001,1) or CheckBuffLayerNum(30002,1) then LuaSetErrorCode(-120008) LuaSendNotice(\"不能在论剑和极限挑战中使用\") return false elseif CheckBuffLayerNum(20928,1) or CheckBuffLayerNum(20939,1) or CheckBuffLayerNum(20964,1) or CheckBuffLayerNum(20965,1) or CheckBuffLayerNum(39003017,1)then LuaSetErrorCode(-120008) LuaSendNotice(\"当前状态不能使用\")  else return true end",
+      "otherEffect": "",
+      "explain": "食物口味：香，鲜\r\n使用后能直接回复80000气血\r\n可用于上交帮派食材增加92点，赠送小师妹增加信任度5点。",
+      "head96": "dae021000000000090b6e24e000000000400000000000000010000000000000050ebfeb00000000054ebfeb00000000054ebfeb000000000000000000000000000000000000000000000000000000000e0f5feb000000000ecf5feb000000000",
+      "stringProbes": [
+        {
+          "offset": 8,
+          "pointer": "0x4ee2b690",
+          "rawSlot": "90b6e24e00000000",
+          "head64": "e789b9e588b6e5b1b1e88dafe7b2a5000000000044412e200000000009d1d619e789b9e588b6e5b1b1e88dafe7b2a5e698afe4bba5e6b7aee5b1b1e88dafefbc",
+          "prefix16": "0000000000000000000000006e6ba6c8",
+          "utf8": "特制山药粥"
+        },
+        {
+          "offset": 192,
+          "pointer": "0x4ee210c0",
+          "rawSlot": "c010e24e00000000",
+          "head64": "6966204c7561436865636b557365466f72466967687428297e3d74727565207468656e204c75615365744572726f72436f6465282d31323030303829204c7561",
+          "prefix16": "8200000080fa414e00000000fb71386d",
+          "utf8": "if LuaCheckUseForFight()~=true then LuaSetErrorCode(-120008) LuaSendNotice(\"不能在决斗中使用\") return false elseif CheckBuffLayerNum(30001,1) or CheckBuffLayerNum(30002,1) then LuaSetErrorCode(-120008) LuaSendNotice(\"不能在论剑和极限挑战中使用\") return false elseif CheckBuffLayerNum(20928,1) or CheckBuffLayerNum(20939,1) or CheckBuffLayerNum(20964,1) or CheckBuffLayerNum(20965,1) or CheckBuffLayerNum(39003017,1)then LuaSetErrorCode(-120008) LuaSendNotice(\"当前状态不能使用\")  else return true end"
+        },
+        {
+          "offset": 216,
+          "pointer": "0x12d3f068",
+          "rawSlot": "68f0d31200000000",
+          "head64": "000000000000000000000000ce4aa2e744656661756c7400000000000000000000000000d4f64feb4c6f77526573446966667573652e64647300000000000000",
+          "prefix16": "000000000000000000000000cdab3412",
+          "utf8": ""
+        },
+        {
+          "offset": 1232,
+          "pointer": "0x4ee2b5ac",
+          "rawSlot": "acb5e24e00000000",
+          "head64": "e9a39fe789a9e58fa3e591b3efbc9ae9a699efbc8ce9b29c0d0ae4bdbfe794a8e5908ee883bde79bb4e68ea5e59b9ee5a48d3830303030e6b094e8a1800d0ae5",
+          "prefix16": "000000001433da1200000000f4c9861e",
+          "utf8": "食物口味：香，鲜\r\n使用后能直接回复80000气血\r\n可用于上交帮派食材增加92点，赠送小师妹增加信任度5点。"
+        }
+      ]
+    }
+  ],
+  "effects": "native_item_effects.make_inventory(actor_id); DA3 type26 current/max power pairs",
+  "assumptions": [
+    "Normal-item wire type2, extension subtype0 need native instance display/use test",
+    "GUIDs are new unique offline instance identifiers",
+    "Only these two immediate self restores are modeled; no general buff/arena/food system",
+    "Per-item180s cooldown enforced server-side; native cooldown UI pending"
+  ],
+  "runtime_prerequisite": "Current ItemTable lookup confirms both IDs and category6 actor bag component exists"
+}

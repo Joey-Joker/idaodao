@@ -1,0 +1,38 @@
+{
+  "scope": "Single enter-game acknowledgment probe, not scene initialization",
+  "source_trace": "D:\\天涯明月刀\\analysis\\codex_takeover\\runs\\20261029_002132_dx12_none.jsonl",
+  "source_line": 67,
+  "create_candidate_sha256": "003940390e175e5aacb94e717cf722c6c5ac85d9ffcff82022270c7080945ab3",
+  "candidate_sha256": "7310aec8228c47a1f3abefab488803c80eb9ef6bfcfbe03ae6c292f8c1f42dba",
+  "candidate_bytes": 4097,
+  "request_uid": 5555,
+  "request_actor_id": 55550001,
+  "request_name": "",
+  "response_fields": {
+    "dwUser_id": 5555,
+    "ullActor_id": 55550001,
+    "iRet": 0
+  },
+  "response_inner_hex": "000000240000032b0000032b000015b300000000034fa031000000000000000000000000",
+  "response_wire_hex": "24000000000000240000032b0000032b000015b300000000034fa031000000000000000000000000",
+  "evidence": {
+    "request": "0x39656e0",
+    "response": "0x39658c0",
+    "handler": "0x1d46870",
+    "registration": "0x1d53327",
+    "concurrent341": "0x265f4e0 sends module-list report after320; not answered"
+  },
+  "checks": [
+    "complete outer/inner request lengths",
+    "request schema exact consumption",
+    "UID/actor match prior captured create and synthetic response",
+    "response36-byte schema roundtrip",
+    "seven replay records roundtrip",
+    "all three first reply groups isolated from EOF phantom"
+  ],
+  "assumptions": [
+    "ret0 is experimental success; UID/actor copied from live request",
+    "Existing create candidate spawn/progression values retained; check its manifest",
+    "No inference that32b alone initializes world/player state"
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "schema": "mall-gift-batch-acceptance-v1",
+  "recorded_at": "2026-12-09",
+  "status": "installed_targeted_verified",
+  "previous_worklist": {
+    "path": "analysis/mall_purchase_repair_nine_agents_20261127/phase279_all_nonmall_worklist_20261206.json",
+    "sha256": "4df9ffd167f56e90ef14215998fb7af1075bab51d57ffa0f929262713eb08f13",
+    "unified_pending": 646
+  },
+  "sources": {
+    "2491510": {
+      "name": "绮梦盈霜礼盒（测试版）",
+      "control_id": 1144,
+      "batch_max": 999,
+      "fixed_reward_id": 1906359
+    },
+    "2491521": {
+      "name": "天涯桃源礼",
+      "control_id": 1150,
+      "batch_max": 99,
+      "fixed_reward_id": 1908130
+    }
+  },
+  "local_rule": {
+    "fixed_items_per_open": [
+      {
+        "template_id": 2491484,
+        "count": 1,
+        "bound": true
+      },
+      {
+        "template_id": 1801578,
+        "count": 1,
+        "bound": true
+      }
+    ],
+    "fixed_currency_per_open": {
+      "currency": "bound_silver",
+      "count": 3000000
+    },
+    "random_draws_per_open": 1,
+    "random_pool": "Each frozen original 16-entry control, weights, one-time drops, stepped weights, and guarantee counters",
+    "transaction": "Source consumption, fixed and random rewards, wallet capacity, draw progress, cooldown, and receipt commit atomically"
+  },
+  "verification": {
+    "targeted_test": {
+      "command": "python -m unittest test_weighted_gift_rewards.WeightedGiftTests.test_offline_drop_batch_sources_keep_fixed_common_reward_and_replay",
+      "result": "passed",
+      "tests": 1,
+      "duration_seconds": 120.777,
+      "checks": [
+        "Both source IDs batch-open successfully with their original separate controls",
+        "Fixed items and 3,000,000 bound silver per opening are included in exact reward totals",
+        "Atomic persistence failure leaves inventory, wallet, and bytes unchanged; the same request then succeeds",
+        "Control progress persists, and a committed retry replays without another draw or write"
+      ]
+    },
+    "broader_regression": {
+      "command": "python -m unittest test_native_gifts test_weighted_gift_rewards",
+      "result": "34 of 37 tests passed; 3 unrelated-path failures remain",
+      "failures": [
+        "test_native_gifts.GiftTests.test_original_catalog_all_recipes_are_resolved_literal_items: head_print 8002 absent from the frozen test source",
+        "test_weighted_gift_rewards.WeightedGiftTests.test_catalog_recovers_only_complete_ordinary_pools: fixed support-set expectation omits existing catalog entries",
+        "test_weighted_gift_rewards.WeightedGiftTests.test_special_offer_earned_boxes_and_fixed_wrappers_keep_original_counts_and_binding: special-offer path invokes its rejecting random callback"
+      ]
+    },
+    "catalog_load": "Both source IDs compile as offline_original_drop_pool and are absent from unsupported"
+  },
+  "projected_unified_pending": 644,
+  "main_progress_ledger_modified": false,
+  "file_sha256": {
+    "gift_offline_drop_rules.py": "872157a23692c18c2f98dd3c7123e64a0afd6356d284a27b8894ef47875c31ac",
+    "static/gifts/offline_drop10_20261207.json": "09f12bbdd6e869e0ade8f83f59c78d8e1b4832f76d0c631b9ee7b838343dc8a4",
+    "static/test_native_gifts.py": "e931ba71dae23fb8570d104da8590e036026da117e857c4bbda8aa5cf54b67e6",
+    "static/test_weighted_gift_rewards.py": "fa6e3974e36e3157c566769a198087bbb6fa34b9b06c4c3a6cda0ed140439aa4"
+  }
+}

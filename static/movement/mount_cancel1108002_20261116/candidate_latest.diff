@@ -1,0 +1,247 @@
+--- production/native_common_skills.py
++++ staged_latest/native_common_skills.py
+@@ -11,6 +11,8 @@
+ 
+ HERE=Path(__file__).resolve().parent
+ POLICY='offline-common-shared-entry-v1'
++MOUNT_CANCEL_SOURCE=HERE/'static/movement/1108002_resources_20261116.json'
++MOUNT_CANCEL_POLICY='original-11017-behavior11028-replacement1108002'
+ SERVER_ROOTS=frozenset((1101700,1103200,1106001,1107005,1107006,1107007,1107008,
+     1108001,1113000,1113100,1114001,1119000,1200000,2101001,2104001,2110001))
+ INTRINSIC=frozenset((1107002,2102001))
+@@ -30,6 +32,45 @@
+ 
+ 
+ def args(op):return [a['value']for a in op['arguments']]
++
++
++@lru_cache(maxsize=1)
++def mount_cancel_material():
++    raw=MOUNT_CANCEL_SOURCE.read_bytes()
++    if hashlib.sha256(raw).hexdigest()!='86692c030d4ddb215a05eb677647780c8add63bd513388e0d2a640491fa6fcd0':
++        raise ValueError('Original mount cancel capture changed')
++    data=json.loads(raw);captured=data['conditions'];row=captured['rows'][0];definition=bytes.fromhex(row['raw_hex'])
++    if (not data['capture_complete']or not captured['stable']or not captured['fixed_capture_complete']
++        or captured['requested']!=[1108002]or len(captured['rows'])!=1
++        or len(definition)!=0x238 or hashlib.sha256(definition).hexdigest()!=row['raw_sha256']
++        or list(struct.unpack_from('<32I',definition))!=row['words']or row['id']!=1108002
++        or row['learning_fields']['need_not_learn']or row['learning_fields']['client_skill']
++        or (row['selection']['identity'],row['selection']['method'],row['selection']['range'])!=(4,5,0)):
++        raise ValueError('Original mount cancel definition mismatch')
++    path=HERE/'static/movement/97ee5dbdee424130bfc03c0e3d2b8a7d_buff_resource_events.json';event_raw=path.read_bytes()
++    if hashlib.sha256(event_raw).hexdigest()!='17016b461a20fac68b32018f5c4fce367c8047700b864321487ee1ffc51d7c4d':
++        raise ValueError('Original mounted replacement source changed')
++    event=next(e for e in json.loads(event_raw)['conditions']['mount_resource']['compact_events']if e['type']==41)
++    from native_shared_buff_resources import definition as buff_definition
++    if (event['source_skill'],event['destination_skill'],event['enabled'])!=(1108001,1108002,1)or buff_definition(11017)['behavior']!=11028:
++        raise ValueError('Original mounted replacement identity mismatch')
++    return dict(row=row,sources=[dict(path='static/movement/1108002_resources_20261116.json',sha256=hashlib.sha256(raw).hexdigest()),
++        dict(path=str(path.relative_to(HERE)),sha256=hashlib.sha256(event_raw).hexdigest())])
++
++
++def mount_replacement_allowed(e,state):
++    if 1108001 not in e.profile['skills']or state is None:return False
++    lease=state['buffs'].get(str(e.actor),{}).get('11017')
++    return bool(lease and lease['until']>e.clock()and lease['source']==e.actor
++        and lease['native']and lease['definition_captured'])
++
++
++def validate_mount_replacement_commit(e,plan,context):
++    if plan['spell']!=1108002:return
++    state=e.fresh_state(context['scope'])
++    if not mount_replacement_allowed(e,state)or state['buffs'][str(e.actor)]['11017']['serial']!=plan['mount_replacement_serial']:
++        raise ValueError('Original mounted replacement source changed before commit')
++    e.check(e.row(1108002),state,context)
+ 
+ 
+ @lru_cache(maxsize=1)
+@@ -128,6 +169,11 @@
+     # Only tokens issued by an allowed root can address these rows. Never add
+     # them to profile.skills/script_casts or direct intrinsic permissions.
+     rows={sid:dict(copy.deepcopy(row),common_source=True)for sid,row in source['rows'].items()if sid in source['common_ids']}
++    if 1108001 in learned:
++        cancel=mount_cancel_material();rows[1108002]=dict(copy.deepcopy(cancel['row']),common_source=True)
++        entries[1108002]=dict(career=profile['id'],name='骑乘·下马',mode='variant',xp=False,common=True,
++            mount_replacement=True,policy=MOUNT_CANCEL_POLICY,source_sha256=cancel['sources'][0]['sha256'])
++        source=dict(source,sources=[*source['sources'],*cancel['sources']])
+     # Original mount has a reading phase. Preserve the captured callback,
+     # but do not install its toggle at the preliminary root acknowledgement.
+     mount=rows[1108001]
+@@ -167,6 +213,8 @@
+ 
+ 
+ def before_check(e,row,state,context,packets):
++    if row['id']==1108002 and not mount_replacement_allowed(e,state):
++        raise ValueError('Original mounted replacement is not active')
+     from native_mount_flight import before_check as mount_flight_check
+     mount_flight_check(e,row,state,context,packets)
+     from native_first_jump import CHAIN,FIRST,clear_chain
+@@ -227,6 +275,7 @@
+ 
+ def prepare_plan(e,plan,context):
+     root=plan['spell'];row=e.row(context.get('career_flight_launch_proxy',root));old=e.fresh_state(context['scope']);state=plan['state'];now=e.clock()
++    if root==1108002:plan['mount_replacement_serial']=old['buffs'][str(e.actor)]['11017']['serial']
+     # Original PreCast predicates must observe the state before root Logic
+     # toggles mount/meditation, not the already-proposed post-Logic state.
+     pre=_ops(e,row,'PreCastFunc',old,context)
+--- production/native_entry_skills.py
++++ staged_latest/native_entry_skills.py
+@@ -129,6 +129,8 @@
+         self.entries=frozenset(s for s,r in self.data['entries'].items()if r['career']==self.profile['id'])
+     def handles(self,spell):
+         if spell not in self.entries:return False
++        if self.data['entries'][spell].get('mount_replacement'):
++            return self.common.mount_replacement_allowed(self,self.state)
+         if(spell in self.profile.get('skills',())or self.data['entries'][spell].get('intrinsic')is True
+             or self.data['entries'][spell].get('literal_book')is True and spell in self.profile.get('_literal_book_skills',())):return True
+         if self.data['entries'][spell].get('literal_temporary_sources'):
+@@ -151,11 +153,11 @@
+         return project_effective_row(self.profile,out)
+     def stage_row(self,root,sid):
+         from native_career_enhancements import enhance_entry_leaf
+-        if (self.data['entries'][root].get('literal_book')or
++        if (self.data['entries'][root].get('literal_book')or self.data['entries'][root].get('mount_replacement')or
+             (root in self.common_entries or self.data['entries'].get(root,{}).get('town_recast'))
+             and self.data['entries'][root].get('intrinsic')is True and self.handles(root)):
+-            # Exact original NoNeedLearn permission is not an invented
+-            # learned skill and receives no learned-root Knack projection.
++            # Temporary/replacement rows retain their own fields after the
++            # paid cast consumes the source; this projection grants no entry.
+             row=self.row(sid)
+         else:
+             from native_basic_attack_damage import project as project_basic_damage
+@@ -805,6 +807,7 @@
+         self.issued={ack:dict(kind='default'if ack_only else'root',skill=spell,root=spell,flow=flow,generation=self.generation,binding=binding,
+             valid=True,ordinal=1 if ack_only else 0,last=ack_only,expires=now+5 if ack_only else float('inf'),
+             literal_book_anchor=plan.get('literal_book_anchor'),
++            mount_replacement_serial=plan.get('mount_replacement_serial'),
+             common_motion_operations=[]if ack_only else self.phase_motion(plan,spell,0))}
+         self.seen[(spell,flow)]=True
+         while len(self.seen)>256:self.seen.popitem(last=False)
+@@ -925,6 +928,7 @@
+         self.issued[raw]=dict(kind=kind,skill=s['skill'],root=plan['spell'],flow=plan['flow'],generation=self.generation,
+             binding=p['binding'],valid=True,ordinal=ordinal,expires=now+max(5,s['hold']+2),last=ordinal==len(plan['stages']),
+             literal_book_anchor=plan.get('literal_book_anchor'),
++            mount_replacement_serial=plan.get('mount_replacement_serial'),
+             literal_stop_source=plan.get('literal_stop_source'),
+             common_motion_operations=self.phase_motion(plan,s['skill'],ordinal))
+         from native_shenbing_active import phase_annotation as shenbing_phase_annotation
+--- production/native_jump_request.py
++++ staged_latest/native_jump_request.py
+@@ -16,6 +16,17 @@
+ 
+ def project_self_jump_request(request,inner,actor,profile):
+     result=dict(request);sid=result['spell_id']
++    if sid==1108002:
++        from native_common_skills import mount_cancel_material,MOUNT_CANCEL_POLICY
++        mount_cancel_material()
++        if (1108001 not in profile['skills']or int.from_bytes(inner[16:24],'big')!=actor
++            or result['sequence_id']not in(0,sid)or result['interact_positions']
++            or not math.isfinite(result['caster_direction'])
++            or not((result['target_type']==3 and not result['target_raw'])
++                or(result['target_type']==0 and result['target_raw']=='33'))):
++            raise ValueError('Original mount cancel self request shape mismatch')
++        return dict(result,selected_target_id=0,observed_selected_target_id=result['selected_target_id'],
++            effective_target_policy=MOUNT_CANCEL_POLICY)
+     if profile and sid in (20201907,20201692):
+         from native_mount_flight import project as mount_flight_request
+         return mount_flight_request(result,inner,actor,profile)
+--- production/native_gameplay.py
++++ staged_latest/native_gameplay.py
+@@ -209,6 +209,10 @@
+         request=normalize_self_jump_request(request,inner,self.actor,self.profile)
+         self.emit('skill_cast_request',**request)
+         spell=request['spell_id']
++        if spell==1108002:
++            from native_common_skills import MOUNT_CANCEL_POLICY
++            if request.get('effective_target_policy')!=MOUNT_CANCEL_POLICY:
++                return [build_cast_failure(spell,request['request_flow'])]
+         if spell in (1101800,1200001) and request.get('effective_target_policy')!='original-alternate-qinggong-self':
+             return [build_cast_failure(spell,request['request_flow'])]
+         from native_career_flight import HOP,roots as flight_roots,POLICY as flight_policy
+@@ -237,12 +241,14 @@
+                 self.emit('native_jump_rejected',actor=self.actor,spell=spell,flow=request['request_flow'],reason='source-qualified shared first-jump entry missing')
+                 return []
+         if spell not in self.spells:
+-            if self.entry_skills and self.entry_skills.data['entries'].get(spell,{}).get('literal_temporary_sources')and self.entry_skills.handles(spell):
++            if self.entry_skills and (self.entry_skills.data['entries'].get(spell,{}).get('literal_temporary_sources')
++                or self.entry_skills.data['entries'].get(spell,{}).get('mount_replacement'))and self.entry_skills.handles(spell):
+                 self.spells.add(spell)
+             else:
+                 self.emit('unsupported_spell',spell=spell,sequence=request['sequence_id'])
+                 return [build_cast_failure(spell,request['request_flow'],SKILL_NOT_LEARNED)]
+-        if (self.entry_skills and self.entry_skills.data['entries'].get(spell,{}).get('literal_temporary_sources')
++        if (self.entry_skills and (self.entry_skills.data['entries'].get(spell,{}).get('literal_temporary_sources')
++            or self.entry_skills.data['entries'].get(spell,{}).get('mount_replacement'))
+             and not self.entry_skills.handles(spell)):
+             self.emit('unsupported_spell',spell=spell,sequence=request['sequence_id'])
+             return [build_cast_failure(spell,request['request_flow'],SKILL_NOT_LEARNED)]
+--- production/native_entry_runtime.py
++++ staged_latest/native_entry_runtime.py
+@@ -130,6 +130,8 @@
+     sid=proposal['spell'];flow=proposal['flow'];key=(sid,flow)
+     context=_snapshot(r,dict(spell=sid,flow=flow,target=0))
+     if context['scope']!=proposal['scope']:raise ValueError('Entry scope changed before commit')
++    from native_common_skills import validate_mount_replacement_commit
++    validate_mount_replacement_commit(e,proposal,context)
+     from literal_skill_books import commit_context as cosmetic_commit_context
+     context=cosmetic_commit_context(r.terrain,proposal,context)
+     from fashion_spatial_skills import validate_commit as validate_fashion_spatial
+@@ -259,7 +261,8 @@
+     remote_result=accept_remote_image(r,e,packet,phase)
+     if remote_result is not None:return remote_result
+     try:context=_snapshot(r,dict(spell=key[0],flow=key[1],target=cast['entry_scope']['boss']or 0,
+-        observe_only=bool(phase.get('literal_book_anchor')and e.data['entries'][key[0]].get('literal_temporary_sources'))))
++        observe_only=bool(phase.get('literal_book_anchor')and e.data['entries'][key[0]].get('literal_temporary_sources')
++            or phase.get('mount_replacement_serial')and e.data['entries'][key[0]].get('mount_replacement'))))
+     except ValueError:e.cancel('scope_unavailable');cast['hit']=True;return []
+     actual=dict(actor=e.actor,map_id=context['scope'][1],scene=context['scope'][2],instance=context['scope'][3],boss=context['target'])
+     if actual!=cast['entry_scope']:e.cancel('scope_changed');cast['hit']=True;return []
+--- production/native_entry_world.py
++++ staged_latest/native_entry_world.py
+@@ -92,6 +92,8 @@
+     e=controller(w);sid=proposal['spell'];flow=proposal['flow'];key=(sid,flow)
+     context=snapshot(w,dict(spell=sid,flow=flow,target=0))
+     if context['scope']!=proposal['scope']:raise ValueError('Entry public scope changed before commit')
++    from native_common_skills import validate_mount_replacement_commit
++    validate_mount_replacement_commit(e,proposal,context)
+     from literal_skill_books import commit_context as cosmetic_commit_context
+     context=cosmetic_commit_context(w.terrain,proposal,context)
+     from fashion_spatial_skills import validate_commit as validate_fashion_spatial
+@@ -211,7 +213,8 @@
+     remote_result=accept_remote_image(w,e,packet,phase)
+     if remote_result is not None:return remote_result
+     try:context=snapshot(w,dict(spell=key[0],flow=key[1],target=cast['entry_scope']['boss']or 0,
+-        observe_only=bool(phase.get('literal_book_anchor')and e.data['entries'][key[0]].get('literal_temporary_sources'))))
++        observe_only=bool(phase.get('literal_book_anchor')and e.data['entries'][key[0]].get('literal_temporary_sources')
++            or phase.get('mount_replacement_serial')and e.data['entries'][key[0]].get('mount_replacement'))))
+     except (ValueError,WorldCombatRejected):e.cancel('world_scope_unavailable');return []
+     actual=dict(actor=e.actor,map_id=w.map_id,scene=w.scene,instance=0,boss=context.get('locked_selected_target',context['target']),generation=cast['generation'])
+     if actual!=cast['entry_scope']:e.cancel('world_target_scope_changed');return []
+--- production/native_mount_flight.py
++++ staged_latest/native_mount_flight.py
+@@ -98,6 +98,10 @@
+         from skill_protocol import build_cast_visual_probe
+         from common_motion_protocol import append_events,build_airhorse_event
+         cleanup=[append_events(build_cast_visual_probe(STOP,e.actor,0,routine=0x101),[build_airhorse_event(1,active['config'])])]
++        removed=[p for p in packets if int.from_bytes(p[4:8],'big')==0x162
++            and int.from_bytes(p[12:20],'big')==e.actor and int.from_bytes(p[-4:],'big')==FLIGHT]
++        for packet in removed:packets.remove(packet)
++        cleanup.extend(removed)
+         clear_flight(e,state,cleanup)
+         index=next((i for i,p in enumerate(packets)if int.from_bytes(p[4:8],'big')==0x162 and int.from_bytes(p[-4:],'big')==11017),len(packets))
+         packets[index:index]=cleanup
+--- production/static/learning/test_common_skills.py
++++ staged_latest/static/learning/test_common_skills.py
+@@ -24,7 +24,10 @@
+     def test_source107_bounded_provider_not_all_career_or_hidden_learned(self):
+         for career in range(14):
+             p=decorate_profile(self.profiles[career]);out=common.common_entry_resources(p)
+-            self.assertEqual(len(out['entries']),30)
++            self.assertEqual(len(out['entries']),31)
++            self.assertTrue(out['entries'][1108002]['mount_replacement'])
++            self.assertFalse(out['entries'][1108002].get('intrinsic'))
++            self.assertNotIn(1108002,p['skills']);self.assertNotIn(1108002,p.get('script_casts',()))
+             self.assertTrue(out['entries'][20182906]['intrinsic'])
+             self.assertNotIn(20182906,p['skills']);self.assertNotIn(20182906,p.get('script_casts',()))
+             for jump in (1101091,1101291,1101391):

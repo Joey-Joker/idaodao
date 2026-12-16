@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {validContext,makePlayerSample}=require('./npc/terrain_bridge.js');
+const context={scene:'scene',actor:'281475032260659',map_id:10001};
+assert(validContext(context));
+const sample=makePlayerSample(context,context.actor,[271650.5,361088,10976.607421875],2,0);
+assert.deepEqual(sample.position,[271650,361088,5488,0]);
+assert.equal(makePlayerSample(context,'10',[1,2,3],2,0),null);
+assert.equal(makePlayerSample(context,context.actor,[1,2,Infinity],2,0),null);
+assert.equal(makePlayerSample(context,context.actor,[1,2,3],3,0),null);
+assert.equal(validContext({...context,actor:'18446744073709551616'}),false);
+console.log('Native position context, identity, coordinate conversion and bounds passed.');

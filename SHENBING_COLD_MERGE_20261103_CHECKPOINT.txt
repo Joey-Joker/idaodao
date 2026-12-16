@@ -1,0 +1,52 @@
+2026-11-03 00:55左右，接上 SHENBING_REMAINING_20261103_CHECKPOINT.txt。仍未完整live验收，勿宣称全部完成。
+
+人类原目标：修神兵剩余战斗被动/主动/高阶。已明确授权缺少原服数值采用可调整本地规则完整可玩。当前另有optional async问题：黑刀原仅玩家目标，是否本地允许普通敌对NPC（首领/服务仍除外）；尚未收到答复，先保留原玩家限制，不擅改原条件。
+
+最新运行/协调：
+ - 职业sole owner 01a18a19-5295-7343-8e96-77dea0322721 曾统一启动 session73208591e1824a5db6d5b0a047f51d24 game128440 owner125816 55858；现已complete/cleanup[]，金蝉首放因他们emit(kind=...)与LocalServer.emit(kind,**fields)冲突导致断连/client崩溃。他们已改native_bianfu_entry.py kind→transition并补真实日志测试。
+ - 人类在职业聊天新约束：所有职业门派技能及七杀/武曲/破军任务结束后统一重启验收。不可再分批恢复游戏；根不启动、不RPM、不自动输入。
+ - 孔雀翎FX聊天01a19767-1553-7453-a745-949a01dee8f5已真实验收exact1316，随后人类继续main13升17/child130117。真实Store21目前有这些新进度，绝不能恢复旧snapshot，根全程无真实Store写。
+ - 职业owner已明确交root冷源窗口：native_entry_skills整体限域God hooks；native_entry_runtime/world God hooks；common仅broadCategory；Store22/career_session/profile/guard/damage普通路径归root。对方避开直到根停笔交回；他们独立localtick/control模块继续，暂不导入。根告知还持有native_entry_motion的God prepare/committed/poll三hunks和native_world_mob_runtime普通饮血钩子。
+ - 旧窄候选237/b187cf...现已陈旧，禁止拿它启动或回滚。最终交回cold SHA+闭包，由sole owner全任务完统一freeze/backup/start。
+
+第三采集已完成：static/shenbing/a54e..._drinking_names.json exit0，2215976B/.954s；已通知passives解除五文件freeze。14饮血递归28rows完整，16候选Buff组name未命中，只说明该候选无Rose；1199317名恢复不凭邻号认Rose。原饮血门槛20/24/30%，不是26%。
+
+已实际冷合源（不是只独立模块）：
+ - native_purchase_store.py VERSION22。State尾shenbing_runtime仍同名，validator改native_shenbing_combat_runtime.validate_runtime；{}、旧21flatQLS、22wrapper兼容。22wrapper exact schema/version/actor/qls/rose，两独立namespace互不覆盖。保留20skill_books/identity/fusion/袋。
+ - career_session.py role/uid赋值后bind ShenbingCombat与PassiveEntry，profile/scene同步不重置ICD。QLS真正绑定c.shenbing_combat，不再仅占位。
+ - native_dungeon_runtime.py _attack用god.replace_state把HP/MP+QLS runtime同一次Store，原盾→QLS顺序保留，after_store→pipeline committed。事件ID加scope.scene，避免重登同instance/NPC/16bitflow被持久events误当重复而断连。盾过后仍用完整incoming，不用按HP截断伤害。
+ - native_growth_profile.py final fusion后profile_decorators+active.project，保留全Knack/Longzhu/identity/fusion union和当前God IDs。
+ - native_entry_skills.py attach_active；row最后God overlay（在Knack后）；exact rank32飞刀behavior冲突last wins；plan原check前Black marker投影；active before_plan/prepare_plan；poll phase_annotation；active身份改变cancel旧cast。
+ - native_common_skills.py broad Category使用原额外向量，Category1..4保留固定四槽。
+ - native_entry_runtime/world.py 原authority Rose prepare/validate/committed，同次cost+heal+30sCD+receipt Store；active root charge_prepare/charge_committed、phase context与accepted reason；world额外穿透batch分支。
+ - native_entry_motion.py 仅God prepare/committed/poll派发；真实落地sample后才末段伤害。
+ - native_dungeon_damage.py catalog_from_profile numeric God overlay覆盖旧普通路径，Entry阶段用stage row替换同node避免重复倍乘。
+ - native_entry_runtime/world 与旧 DungeonRuntime.accepted/WorldMobRuntime._prepare_hit 四真实命中路径都接 native_shenbing_hit；God11>=4才启本任务饮血overlay，无God保留旧行为。
+ - 旧普通两charge路径接native_shenbing_ordinary把9个非Entry饮血root的heal/CD一起保存；proof是实际owner.casts同对象+Skills.seen实际root15F，不拿裸包当权。
+ - native_shenbing_profile.py仅known empty Add条件行用stat_only_row转运行时处理，未知表达式/条件/非empty ops仍拒；不造永久战斗stat。
+ - native_shenbing.py仅deco flag推迟到prepared profile后核验；有conditional新grant/decogrant无prepare callback直接拒；validate_profile必须当前God metadata/full ownedunion/实际active.project，不靠学技能放开。peer exact FX fulfilled_flags保留。
+
+根新模块：native_shenbing_entry.py（profile union,rowoverlay,attachactive,普通numeric damageoverlay）；native_shenbing_penetration_runtime.py（world原Entry batch，原DEF/合法selected/代际locked，无资源writer）；native_shenbing_hit.py（四命中路径饮血quote）；native_shenbing_ordinary.py（旧root proof成本桥）；native_shenbing_runtime_support.py（精确guard）；native_shenbing_release.py（deferred closure32路径）。
+根backup：deployment_backups/shenbing_cold_source_20261103_004109（9个初合前源），shenbing_cold_active_20261103_004309（5个主动前源）。不要恢复这些覆盖同项目后续改动；都仅源，无真实档。
+
+独立agents全部交付，仍可followup，不再新spawn：
+ - shenbing_active：native_shenbing_active_dispatch.py + active_build_dispatch_hunks.proposed_sources(sources=None)。4真实全source候选+public/private11集成和19基础共30。builder已幂等newtext-first，合源后测试用现完整source。Root已应用。文档active_dispatch_INTEGRATION.txt。active.project是根final growth补的。
+ - shenbing_passives：native_shenbing_passive_entry.py（11真实Store/Entry）+native_shenbing_passive_damage.py（8真实calculator），原policy/reader/names28，共47。Root已接其所有4路径。Marker原32rank四固定category全0，extra闭合明确local规则、native=False不造图标。原2110001 CostExtra按实际marker一次500/425/350/275/200，不再次折扣。Black攻击投影仍原玩家only（现单机无PvP owner，NPC不放大）；pending人类选项决定本地PvE模式。
+ - shenbing_advanced：native_shenbing_combat.py真实Store桥9、runtime envelope4、其余原34共47；God16审计另4。God16当前实际grants77140333..348原Add仅功力20×rank；2500600/.4和2500601/.8真实payload及137..140倍率存在，但是旧天气/窍穴触发，当前God16不自动授这组技能。原QiaoxueConst有移除窍穴赔偿文字。不能把payload手放快捷栏或宣称合法天气触发已恢复。audit advanced_effect_gongxin_audit.json+read_plan（PLAN_ONLY，不RPM）。根普通damageoverlay能在合法root出现时执行，未造触发。
+
+已通过根离线证据：
+ - 顶层所有*shenbing*.py此前99通过（22.35s）；后新增paidguard待最终重跑。
+ - active_*test.py现完整源30通过。
+ - 新test_shenbing_entry_composition6、penetration_runtime4、routed_hits5（真实4paths 172→Skills→cost/hit+IO）、paid_runtime4（God10/11/12/13/16真原材料升级、dedupe、fail保存/不带runtime拒），active_profiles1内部14×5rank全过。
+ - staged_shenbing_incoming3（实际DungeonRuntime+real盾+QLS+Store22、IO回滚、换scene重用flow不重复）；staged_entry3；staged_damage1。
+ - private旧runtime33/public旧runtime22过；passive_entry11过；根Store22+QLS bridge/runtime+incoming24过。
+ - static/test_career_session_integration.py、test_growth_profile.py、test_identity_music_profile.py、test_panel_attribute_units.py仅把旧不完整shenbing={'rows':[]}fixture修为default字段，生产schema未放宽。
+ - 顶层test_shenbing_profile条件旧拒绝test改为已审计row能运行且未知warning仍拒，11过含session/GM。
+
+测试均已收尾：42414 books+fusion兼容15/15；7607神兵子套件125/125；80650最终顶层神兵99/99。91481 active profile1内部14×5全过。没有运行中的测试session或functions cell。
+
+stage_next_runtime.py现在兼容已经真实合入：newtext-first幂等；组合active builder over mapping；load_for_tests检测current==staged则正常import不reload，防共享class fixture类型不一致。next_runtime是review副本不是新server路径，勿从那里启动游戏/保存角色。
+
+后续必须：收尾全测试；optionalBlack原PVP/本地NPC用户答复处理（未答先保留原）；补32源闭包到职业owner的freeze（根不抢他们freezer），最终运行roleless import/compile并检真档字节不变；产root冷合handoff sourceSHA+测试+剩余live明确事项，交回锁给职业owner继续他们localtick/control，然后全任务结束才统一重启实测。不可把离线通过当live完成。
+
+最新交接已完成：audit_cold_merge.py读闭包32+shared13，共45路径/31py编译，roleless1、role=None、3真实Store前后hash完全相同。COLD_MERGE_HANDOFF_20261103.json SHA26399ceb4e3a8ab1f4d7f0cf5367025c2fccc3d50a687345a8778dd1fb770272，full_live_acceptance=false。已给职业owner和话本owner发送完整source清单/SHA/测试，并明确root停笔交回共享代码窗口。后续不得未经重新协调修改Entry/runtime/world/common/motion与普通damage；职业owner将继续接独立localtick/control并统一freeze。已告知他们native_shenbing_release.closure_paths()先import18模块再将32路径并到统一freezer，根没抢改freezer。

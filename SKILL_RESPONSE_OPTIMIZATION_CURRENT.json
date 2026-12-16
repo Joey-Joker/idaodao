@@ -1,0 +1,178 @@
+{
+  "updated": 1793884721.3605838,
+  "task": "优化按下技能到释放的延迟",
+  "stage": "manual skill responsiveness accepted",
+  "baseline_release": "0858b3274214f1550485122d47569abde2b53170bbdbc9e6e2a02c135074b00e",
+  "source_backup": "D:\\天涯明月刀\\analysis\\codex_takeover\\deployment_backups\\skill_response_before_20261105",
+  "changes": [
+    "identity_craft_catalog.py",
+    "identity_crafting.py",
+    "identity_reset.py",
+    "native_career_phase_sources.py",
+    "native_career_owner_facts.py",
+    "native_career_phase_bridge.py",
+    "freeze_skill_release.py"
+  ],
+  "benchmarks": [
+    "static/learning/skill_response_before_20261105.json",
+    "static/learning/skill_response_after_20261105.json",
+    "static/equipment_growth/PURCHASE_STORE_FROZEN659_BEFORE_AFTER_20261105.json"
+  ],
+  "lab_first_phase_cpu_ms": [
+    138.97925,
+    86.15115
+  ],
+  "real_save_unchanged": true,
+  "previous_movement_fixes": "all three user-accepted;preserved v5",
+  "pending": [
+    "TianXinZhu entry user verification still pending"
+  ],
+  "release_sha256": "df828f199cd0fa5c99349b5f8e97ee96df0facca5eb40580ce56c78dd9c5b9af",
+  "freeze": {
+    "compiled": 377,
+    "sources": 602,
+    "roles_unchanged": 3
+  },
+  "regression": {
+    "identity_cache_unlocks": 47,
+    "broad_routes": {
+      "passed_first_run": 101,
+      "obsolete_legacy_fixture_error": 1,
+      "fixed_fixture_store_rerun_passed": 3
+    },
+    "physical_contract": 68,
+    "store_cache_resources_lightflight": 31
+  },
+  "performance_scope": "Cold temporary fixture timings;not yet actual native press-to-animation latency",
+  "session": "487fa696c8fd47ea8146b0bf6b3cd09f",
+  "server_log": "offline_sessions/487fa696c8fd47ea8146b0bf6b3cd09f.server.jsonl",
+  "hook_log": "offline_sessions/487fa696c8fd47ea8146b0bf6b3cd09f.hook.jsonl",
+  "post_start_all_602_hashes_match": true,
+  "pre_start_role659_sha256": "aca704238309a0eeeef7948732b5c74883a570adcc77bdaa46337729f9ba85f7",
+  "observed_live_skill_requests": 21,
+  "live_connection_errors": [],
+  "live_latency_verified": true,
+  "human_acceptance": "响应明显更快，连招正常",
+  "live_verification_scope": "Human responsiveness and combo acceptance;server timestamps measure request to commit,not native input/frame latency",
+  "matched_live_phases": [
+    {
+      "skill": 17100001,
+      "flow": 1,
+      "request_to_accept_ms": 65.271,
+      "request_to_first_committed_phase_ms": 189.779,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 2,
+      "request_to_accept_ms": 48.612,
+      "request_to_first_committed_phase_ms": 147.893,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 3,
+      "request_to_accept_ms": 54.86,
+      "request_to_first_committed_phase_ms": 166.488,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 4,
+      "request_to_accept_ms": 47.152,
+      "request_to_first_committed_phase_ms": 163.165,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 6,
+      "request_to_accept_ms": 48.42,
+      "request_to_first_committed_phase_ms": 136.964,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 7,
+      "request_to_accept_ms": 45.26,
+      "request_to_first_committed_phase_ms": 133.774,
+      "phase_reason": null
+    },
+    {
+      "skill": 17106001,
+      "flow": 10,
+      "request_to_accept_ms": 66.279,
+      "request_to_first_committed_phase_ms": 487.711,
+      "phase_reason": null
+    },
+    {
+      "skill": 17101001,
+      "flow": 11,
+      "request_to_accept_ms": 61.76,
+      "request_to_first_committed_phase_ms": 244.826,
+      "phase_reason": null
+    },
+    {
+      "skill": 1107001,
+      "flow": 12,
+      "request_to_accept_ms": 31.745,
+      "request_to_first_committed_phase_ms": 200.027,
+      "phase_reason": null
+    },
+    {
+      "skill": 17103001,
+      "flow": 14,
+      "request_to_accept_ms": 74.888,
+      "request_to_first_committed_phase_ms": 163.766,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 16,
+      "request_to_accept_ms": 53.798,
+      "request_to_first_committed_phase_ms": 145.126,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 17,
+      "request_to_accept_ms": 58.912,
+      "request_to_first_committed_phase_ms": 162.611,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 18,
+      "request_to_accept_ms": 62.954,
+      "request_to_first_committed_phase_ms": 171.744,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 19,
+      "request_to_accept_ms": 60.368,
+      "request_to_first_committed_phase_ms": 162.325,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 20,
+      "request_to_accept_ms": 59.129,
+      "request_to_first_committed_phase_ms": 159.349,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 21,
+      "request_to_accept_ms": 56.843,
+      "request_to_first_committed_phase_ms": 160.161,
+      "phase_reason": null
+    },
+    {
+      "skill": 17100001,
+      "flow": 22,
+      "request_to_accept_ms": 57.06,
+      "request_to_first_committed_phase_ms": 156.122,
+      "phase_reason": null
+    }
+  ]
+}

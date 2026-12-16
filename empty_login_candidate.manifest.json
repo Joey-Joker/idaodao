@@ -1,0 +1,58 @@
+{
+  "scope": "Single synthetic empty-role login probe; not a playable server",
+  "installed": false,
+  "source_trace": "D:\\天涯明月刀\\analysis\\codex_takeover\\runs\\20261028_233604_dx12_none.jsonl",
+  "source_trace_line": 42,
+  "source_trace_sha256": "012a548afa1c46fb397c8634acf14c29e89e052f452b0051f5ff0cd25070feee",
+  "historical_code_dump_sha256": "f7659d1b76cd17a0d6c860668d17c8db182eecbb15921ae413545bc16895e061",
+  "request_inner_length": 389,
+  "request_sha256": "eb5ace0336c51ea284ccf3c886008c053ba45d79068c971423fd8f2ca8452778",
+  "request_uid": 5555,
+  "request_client_version": 202507000,
+  "native_decode_version": "0x358",
+  "response_fields": {
+    "iRet": 0,
+    "iUser_id": 5555,
+    "iActor_count": 0,
+    "iSvrtime": 1793204049,
+    "iFlag": 0,
+    "bExtra_active_role_num": 0,
+    "iPre_register_on": 0,
+    "iSvr_launch_time": 0,
+    "bHaobangzhu_whitelist": 0,
+    "dwUid": 0,
+    "iConnect_id": 0
+  },
+  "response_inner_length": 50,
+  "response_inner_hex": "00000032000002ef000002ef00000000000015b3000000006ae21f5100000000000000000000000000000000000000000000",
+  "response_wire_hex": "3200000000000032000002ef000002ef00000000000015b3000000006ae21f5100000000000000000000000000000000000000000000",
+  "candidate_path": "D:\\天涯明月刀\\analysis\\codex_takeover\\empty_login_candidate.dat",
+  "candidate_length": 453,
+  "candidate_sha256": "81a5d5ed3449fff7136748eeaf695e8e96b0e49e33267bfbd85210e19e9b6f2f",
+  "sources": {
+    "request_uid": "Current trace inner+28; request selector inner+24; codec 0x39636c0",
+    "response_id": "0x3969a10 selector table: only 0x2ef maps to 0x3964660",
+    "body_types": "0x3964660: three i32, actor vector(count=0), two i32, u8, two i32, u8",
+    "success_path": "0x1d531e7 registers 0x1d46360; 0x1d457a0 tests ret==0 and accepts count==0, publishes EventLoginDataChanged",
+    "inbound_header": "0x38e2a45..0x38e2af5 consumes 8 bytes before union decode; 0x1d4ef90 uses same short header",
+    "group_tail": "0x396b200 reads selector, body, BE u32 dwUid then BE i32 iConnect_id",
+    "raw_transport": "0x3d366a0 prepends LE u32 inner length",
+    "replay_format": "0x38df890/0x38dfe30: LE int16 msgId,int32 length,u8 direction,payload"
+  },
+  "assumptions": [
+    "Synthetic return=0 and count=0 exercise a statically present success path.",
+    "Server time is current Unix seconds; other optional policy/time flags are zero defaults, not captured server values.",
+    "dwUid/iConnect_id tail are zero, matching captured request tail; no real server sample establishes their response values.",
+    "Historical dump has not been byte-compared against live memory in this script.",
+    "Validation transcribes static decode fields; no native decoder or game execution was performed."
+  ],
+  "checks": [
+    "captured outer and inner lengths match",
+    "selector and uid parsed at evidenced offsets",
+    "response selector dispatch and native version instructions match dump",
+    "30-byte body and 50-byte inner response exact",
+    "response fields round trip",
+    "four malformed candidates rejected",
+    "both SavedPacket records round trip"
+  ]
+}

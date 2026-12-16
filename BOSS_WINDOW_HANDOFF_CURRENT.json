@@ -1,0 +1,22 @@
+{
+  "schema": "boss-skill-window-handoff-v1",
+  "updated": 1793604644.00688,
+  "state": "complete",
+  "session": "9a2414f9cd1f406aad13d8a9e8dc6557",
+  "game": {
+    "exe": "D:\\天涯明月刀\\XVersion\\WuXia_Client_dx12.exe",
+    "created": 134380767686876062,
+    "pid": 116292
+  },
+  "owner": {
+    "exe": "E:\\Python315\\python.exe",
+    "created": 134380767576895429,
+    "pid": 23556
+  },
+  "window_owner": "user",
+  "start_stop_owner": "identity",
+  "stage": "jump_mount_regression_patch_in_progress",
+  "source_freeze_sha256": "27a27115be3b882ad83f12f4a11c0ec6194dd2ada2bbdf040cd952abbac090c2",
+  "report": "static/skills/full_repair_release_evidence.json",
+  "no_pending_root_live_operations": false
+}

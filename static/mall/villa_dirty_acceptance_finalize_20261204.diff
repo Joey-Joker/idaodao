@@ -1,0 +1,46 @@
+--- D:\天涯明月刀\analysis\codex_takeover\villa_dirty_acceptance_20261204\1796371523785180400\sources\run_villa_dirty_acceptance_20261204.py
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\run_villa_dirty_acceptance_20261204.py
+@@ -50,7 +50,7 @@
+     manifest = []
+     frozen = qa/'sources'
+     frozen.mkdir()
+-    for path in (Path(__file__), observer, HERE/'housing_villa_dig.py', HERE/'housing_villa_water_state.py',
++    for path in (Path(__file__), observer, HERE/'native_local_server.py', HERE/'housing_villa_dig.py', HERE/'housing_villa_water_state.py',
+                  HERE/'housing_villa_water.py', HERE/'housing_villa_scene.py', Path(lifecycle.__file__),
+                  Path(lifecycle.verify.__file__)):
+         shutil.copyfile(path, frozen/path.name)
+@@ -78,7 +78,8 @@
+         world['lots'][str(neighbor)] = [actor+1, *world['lots'][str(home)][1:]]
+         world['formal_unions'] = [dict(members=[actor, actor+1], created=int(time.time()))]
+         _replace_purchase_bytes(qa/auction.WORLD_FILE, auction.encode_world(world))
+-        inventory.update(actor=actor, partner=actor+1, before=deepcopy(store.state.furniture))
++        inventory.update(actor=actor, partner=actor+1, before=deepcopy(store.state.furniture),
++                         partner_before=deepcopy(other.state.furniture))
+ 
+     def events():
+         owned = [record for path in offline.session_paths() if (record := offline.load_record(path))['owner']['pid'] == os.getpid()
+@@ -239,12 +240,21 @@
+         if inventory:
+             store = PurchaseStore(store_path(qa, inventory['actor']), inventory['actor'], item_policies())
+             inventory['after'] = store.state.furniture
+-            inventory['restored'] = inventory['before'] == inventory['after'] and not store.state.villa_furniture.get('entities')
++            other = PurchaseStore(store_path(qa, inventory['partner']), inventory['partner'], item_policies())
++            inventory['partner_after'] = other.state.furniture
++            inventory['restored'] = (
++                all({tid: count for tid, count in inventory[before].items() if count}
++                    == {tid: count for tid, count in inventory[after].items() if count}
++                    for before, after in (('before', 'after'), ('partner_before', 'partner_after')))
++                and not store.state.villa_furniture.get('entities')
++                and not other.state.villa_furniture.get('entities'))
++        report['passed'] = error is None and len(checks) == len(scenarios) and inventory['restored']
+         output = qa/'report.json'
+         output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
+         assert json.loads(output.read_bytes()) == json.loads(json.dumps(report))
+-        print(json.dumps(dict(dirty_acceptance_report=str(output), passed=len(checks), error=error), ensure_ascii=False), flush=True)
+-    if error is not None or len(checks) != len(scenarios) or not inventory['restored']:
++        print(json.dumps(dict(dirty_acceptance_report=str(output), checks_passed=len(checks),
++                              passed=report['passed'], error=error), ensure_ascii=False), flush=True)
++    if not report['passed']:
+         raise SystemExit('独立修边客户端验收未通过，详见报告')
+ 
+ 

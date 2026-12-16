@@ -1,0 +1,510 @@
+东陵羽林宫修复接手记录（2026-11-26）
+目标状态：进行中；保持五个智能体协作。当前修复和自动化验收完成一轮，原玩法仍有未实现部分。
+原任务：01a2120c-f225-71b0-a67d-f1b936eab543
+当前统筹：01a216b5-8e38-7b02-a724-9ca7dccbf3f6（承接01a2152c-0e5a-7e03-a536-4143d4788f76）
+工作目录：D:/天涯明月刀/analysis/codex_takeover
+
+最新续修进展（2026-11-26；必得奖励入场结算与空词缀品质，优先于后文历史）：
+- 沿用原Goodall/Gibbs/Copernicus/Beauvoir/Erdos五个ID继续协作，没有另建一批。
+- 从既有tablebin原始范围[1657100000,1657450000]补提取71条教程/颜色记录，
+  保留每条原始offset/size/SHA256：static/yulingong/tutorial_strings_20261126.json。
+  可复跑提取脚本extract_tutorial_strings_20261126.py；未扫描整个大文件。
+- 教程REWARD_TEXT_1及BATTLE_TEXT_5明确：付体力成功入场即获得必得奖励，失败也保留。
+  原生产只在胜利时发RewardId固定货币，新增回归7项中4项真实失败。
+  已在native_travel.loaded的instance_enter确认事务内调用prepare_fixed_reward，
+  与active/pending/钱包及每实例fixed_reward_claimed标记一同持久化。
+  训练不领；未确认/错误地图/取消不领；通关不重复；写盘失败保持原状态可重试。
+- 旧active无标记挑战在原重登session改写事务中补领一次，避免继续失败仍漏必得奖励；
+  新2项旧档检查中旧active项的2个重登子场景先真实失败。已complete旧局不再补，
+  因旧胜利路径已经发过；胜利路径仍保留无标记旧在途挑战的一次兼容领取。
+  travel_state严格校验标记为bool、源版本至少255，训练或loading不得出现True。
+- Common_167856874.lua:2模块全名与ABC setStrTxt的调用全名一致；:678-691确认
+  节点品质0..4分别为白绿蓝紫金。配合原表WHITE对应AffixNum=0，当前未生成词缀
+  的query/recon节点第三字段已由node_pos改为0。此为本地空词缀状态修复，
+  不等于实现随机词缀或证明原服务端初始化writer。详情颜色键_0的黄色不混作节点色。
+  新2项覆盖21路线/270有效节点，修前291个子场景失败，修后通过。
+- 当前生产改动只涉及native_yulingong.py、native_travel.py、travel_state.py、
+  yulingong_protocol.py。修前备份分别在backups/yulingong_entry_reward_20261126、
+  backups/yulingong_empty_quality_20261126；新测试文件不声称有修前备份。
+- 最终整合319项通过、9.322秒：static/yulingong/entry_quality_integrated_20261126.log。
+  含全部羽林宫非会话模块、原智能体新增3项奖励恢复、通用旅行/存档/奖励队列/天波府。
+  初次完整整合有旧恢复夹具2个子场景失败：它把无领取标记的旧active状态当作新已领状态。
+  已将该夹具改为已正常入场fixed_reward_claimed=True，保留死亡状态且不重复发奖励；
+  旧未领分支由新的恢复测试独立覆盖。不是通过删除失败覆盖来绕过业务问题。
+- 真实临时Coordinator会话：entry_reward_session_20261126.log为12项通过、106.969秒；
+  node_quality_session_20261126.log为另2项通过、25.552秒，共14个不同会话用例。
+  最后旧active迁移补丁后重跑3项重登及上述2项节点会话，5项通过、53.456秒：
+  entry_quality_final_resume_session_20261126.log；这5项与前14项重叠，不另累加。
+  entry_reward_regression_20261126.log现为10项通过；阶段143/37/12等与最终结果重叠。
+- 次数调查已闭合详情r13为所选节点配置项，但+0x18到Cnt列及运行时+4写入仍未知。
+  最终UI method37仅直接格式化cur/max，没有相减、零次锁定或计数方向判断。
+  教程“失败超过3次”与Cnt=3的具体边界不能猜；教程10档与现表11档也存在版本差异。
+  iChallenge_cnt仍错误填camp_pos，是下一明确未修字段；不要把本轮品质修复扩大成全部节点状态完成。
+- 五人下一分工：Goodall完成独立奖励恢复3项；Gibbs转查现有离火事件回调/作者配置；
+  Copernicus收束节点颜色证据后转查印记激活/选择/重置；Beauvoir查据点词缀洗炼协议与费用；
+  Erdos复核旧active入场奖励迁移边界。新的玩法契约报告尚待交付，不宣称已实现。
+- 未操作真实客户端/真实角色档，未访问被拒的Ghidra工程或重试被拒权限。
+  完整玩法（次数扣减/重置、随机词缀、印记、完整冶炼、多倍、其他五行）及真实客户端验收仍未完成。
+  当前目标保持active。
+
+最新续修进展（2026-11-26；侦察失败响应，优先于后文历史）：
+- 原五名智能体均沿用原ID恢复并继续分工；未新增或替换。Goodall查乾金环目标选择；
+  Gibbs查节点次数配置与计数方向；Copernicus查节点品质颜色消费者；
+  Beauvoir审查准入迁移与侦察失败响应；Erdos核查震木奖励/重连提交边界。
+- 确认并修复一处独立协议缺口：有效帧中的非法路线/空槽/越界侦察及缺场景，
+  原先仅返回聊天提示；现在返回0x4398、iRet=-1、完整全零节点，再保留聊天提示。
+  原生静态证据native_node_cache_contract_20261126.txt:27表明只有iRet==0才写节点缓存；
+  本次没有把失败全零节点当作成功状态，也没有修改次数、品质或准入规则。
+- yulingong_protocol.recon新增code关键字；native_yulingong仅增加RECON业务失败响应分支。
+  成功字节布局与零基坐标保持原路径；畸形帧/错误actor仍在业务异常处理之前拒绝。
+- 修前新增2项回归在9个子场景真实失败：recon_failure_baseline_20261126.log。
+  修后协议模块24项通过；11模块整合158项通过、2.450秒：
+  static/yulingong/recon_failure_integrated_20261126.log。24项包含在158项内，不另累加。
+- 新增真实临时Coordinator侦察失败会话1项通过、15.569秒，覆盖空槽/负坐标/非法路线/
+  int32最大坐标/缺场景，确认没有调用Store._commit、存盘字节不变，之后正常query/recon可用。
+  日志static/yulingong/recon_failure_session_20261126.log；该项不在158项中。
+- 只读战斗属性兼容检查遍历270个节点的生成结果，218种模板经npc_from_content均成功。
+  脚本static/yulingong/check_combat_compatibility_20261126.py；不等于完整战斗或客户端运行验收。
+- 修前备份backups/yulingong_recon_failure_20261126含两份生产文件及协议测试。
+  未操作真实客户端/角色存档。节点次数/品质业务来源、词缀/印记、完整冶炼与多倍仍未完成。
+  品质agent下一步已明确为从现有完整ABC载体定向提取setStrTxt；不要把0x03b8f080/
+  func_0x03cf1dc0的格式化/打印路径误当响应业务handler继续追状态写回。目标保持active。
+
+上一轮接手进展（2026-11-26；节点状态等已落盘结果）：
+- 五名原智能体均已恢复并继续调用，ID不变：Goodall/Gibbs/Copernicus/Beauvoir/Erdos。
+- 当前exec_command已可用：shell指定C:/Windows/System32/cmd.exe，cwd指定上述工作目录，
+  cmd直接调用双引号包住的E:/Python315/python.exe -B -X utf8；避免再嵌套cmd/pwsh造成引号丢失。
+- build_catalog.py原先遗漏全部398个节点的Cnt和5行品质表；已补回并重新生成runtime.json。
+  对照备份逐项比较，除此之外原目录所有值保持一致；node_catalog_regression_20261126.log为22项通过。
+  新增2项先失败基线保存在node_catalog_failure_baseline_20261126.log。
+- 原生缓存/桥接与UI常量交叉支持状态值1锁定、2进行中、3已完成；2不是独立准入条件。
+  新证据node_state_semantics_20261126.txt进一步确认详情native按status==1/3分别生成isLocked/isPassed。
+  challenge_node移到yulingong_catalog共用，native_yulingong保持原名导入兼容；
+  新node_status以当前本地解锁/通关进度生成首字段，query/recon不再把节点ID当状态。
+  修前node1侦察返回status1而应为进行中2，已实际断言复现；修后进行中/锁定/通关/后继/空槽检查通过。
+  node_status_protocol_regression_20261126.log为76项通过；更完整语义/准入回归由原智能体继续补充。
+- 新增test_yulingong_node_session.py，用真实临时Coordinator执行训练通关、正式通关、重登与后继通关，
+  query/recon状态序列分别保持(2,1,1,1)、转为(3,2,1,1)、重登保持、再转为(3,3,2,1)。
+  node_status_session_regression_20261126.log：1项通过，27.880秒；只使用临时角色存档。
+- 本轮最终整合：node_status_integrated_regression_20261126.log，156项通过，2.086秒。
+  含目录、节点字段保留、核心流程、原生布局、进度、锻造协议、13项准入、3项独立首字段、2项转换回归。
+  上述1项临时会话不在156项中；旧22/76/116等阶段日志与本次有重叠，不再累加。
+  审查已移除把“已通关后4次重打”当作次数耗尽规则的错误诊断回归，相关报告已更正。
+- 注意：本轮仅修node首字段。iChallenge_cnt/iQuality仍待替换旧camp/node赋值，
+  Cnt原表和品质表保留不等于已实现剩余挑战次数扣减、重置或词缀随机生成。
+- 修前备份：backups/yulingong_node_semantics_20261126。目标保持active，未操作真实客户端/角色档。
+- 下一步关键断点：详情maxChallangeCount数据对象r13+0x18到Cnt的映射；
+  iChallenge_cnt剩余/已用语义及扣次/重置时点；节点iQuality枚举及词缀数量生成契约。
+  锻造等级/材料提交、多倍、印记、其他五行机制及真实客户端验收仍在原目标范围内，均未宣称完成。
+
+本轮生产修复：
+1. tianbofu_dungeon.py：死亡退出保留checkpoint；羽林宫复用天波府的玩家恢复分支，只恢复HP/MP/定力和复活表现，不重置boss或波次。
+2. native_dungeon_runtime.py：死亡断线返程按yulingong凭证识别，不再因41001等地图不在默认maps而漏恢复；仍保留羽林宫实例的重连不回血，避免断线续命。
+3. native_yulingong.py：double_drop=1在扣体力或切图前明确拒绝，不再以普通奖励静默成功。原始倍率契约没有核实，不能按名字推定双倍。
+
+可核实的失败基线：
+- 死亡退出：无0x53D复活包，HP0/60617、MP0/1053。增强会话用例先失败，修复后通过。
+- 未实现的多倍模式：入口返回成功且改变角色状态；新增边界测试先失败，修复后通过。
+
+实际验证（独立用例合计211项，重复复跑不计入）：
+- 羽林宫整合单元/目录/奖励/协议/恢复：93项通过（3.196秒）。
+- 羽林宫会话：9项通过（95.079秒）；死亡退出专项另1项通过，包含复活包、满HP/MP、无0x58D重刷、返图新采样后可施法。
+- 天波府主流程和会话：37项通过（93.125秒）；补丁后死亡退出专项另1项通过（20.591秒）。
+- 旅行恢复：10项通过；角色存档：49项通过；掉落队列：9项通过。
+- 通用副本恢复和野外死亡边界：4项通过（1.924秒）。
+- 奖励智能体另做8场景纯内存核验，不计入211项；失败不会增加固定货币/通关记录，旧待发奖励仍按既有事务补发。
+
+五个智能体与当前职责：
+Goodall 01a2152f-dcd3-7e90-b68c-d5f92280d30c：会话，9项通过并增强死亡退出。
+Gibbs 01a2152f-dcff-7f90-acf7-4d4fd056189e：奖励，test_reward新增6项，11项通过，失败/旧奖励核验完成。
+Copernicus 01a2152f-dd2b-74e2-a57f-4420d6cd6dea：存档恢复，新增test_yulingong_state_recovery.py，6项通过。
+Beauvoir 01a2152f-dd56-7e33-acff-b537fac0b289：协议，新增test_yulingong_protocol.py，16项通过；原字段iDouble_drop和iMulti_drop已区分。
+Erdos 01a2152f-dd8d-7093-900b-2e107943dcc6：天波府共用链路、死亡恢复独立审查；两组生产补丁复核通过。
+
+本轮修改测试：static/yulingong/test_yulingong.py、test_reward.py、test_yulingong_session.py；新增test_yulingong_state_recovery.py、test_yulingong_protocol.py。
+修复前生产备份：backups/yulingong_death_return_20261126/。
+整合测试日志：static/yulingong/continue_regression_20261126.log。
+
+尚未完成与下一步：
+- 多倍掉落：现有原表MultiDropTime=0;28;56、MultiDrop=150;200;250，不能证明开关与消耗/奖励的关系。须继续核对原客户端/服务端证据和赛季时间来源后实现。
+- 词缀、锻造数据的完整玩法仍未实现；下一轮基于现有tmp/ylg_scripts原生schema和导出资料分拆可验证业务路径，避免把未知字段伪装成完整状态。
+- 本轮未进行真实客户端界面验收、未重启真实游戏、未改真实角色存档。
+- exec_command返回CreateProcessWithLogonW267；采用Node工具读取源码及运行既有E:/Python315/python.exe。源资料继续调查曾出现waitingOnApproval，已停止相关操作；未绕过审批。
+
+本轮追加：锻造首次积分与协议局部修复（2026-11-26）
+目标状态：仍为active；保持原Goodall/Gibbs/Copernicus/Beauvoir/Erdos五人。整套羽林宫未完成。
+
+生产已落盘：
+- yulingong_state.py：FORGE_SAVE_VERSION=255，新增forge_total_score；体力刷新保留积分；新版本严格校验字段、int32非负范围，拒绝布尔。
+- travel_state.py/native_purchase_store.py：253/254旧档按已通关节点的可选FirstPassForgeScore补入确认积分；255版本保存，重登不重复补分，旧版本不能预带新字段。
+- native_yulingong.py：非训练首次胜利在同一proposal内同时记录积分和cleared_nodes；重复首通不重复加分；查询按全目录大统领进度计算A/H/flag，与浏览路线无关。
+- yulingong_protocol.py：master数组按首字段A发送；增加0x43e3与真实累计积分查询；节点词缀按N项写入，去掉固定40项填充；地图尾印记列表不再混入通关坐标。
+- tianbofu_dungeon.py：成功事务后发送0x43e3，和持久化/查询积分一致；训练、死亡失败与写盘失败不发送成功积分通知。
+- catalog构建提取六档forge_levels、保留两套season_catalog_variants及冲突元数据；未选择默认赛季或激活未知倍率规则。
+
+本轮可核实验证：
+- 237项整合回归全部通过，7.771秒。覆盖羽林宫目录、主流程、奖励、存档恢复、全局进度、两个协议模块、独立线宽/印记边界、角色存档、旅行、掉落队列和天波府主流程。
+  日志：static/yulingong/forge_integrated_regression_20261126.log
+- 新3项真实临时Coordinator积分会话通过，50.313秒；验证首通/重复/训练、重登查询、持久化与写盘失败原子性。
+  日志：static/yulingong/forge_session_compact_node_20261126_1795659163983.log
+- 本轮较早原9项与新3项会话合并12项通过（200.261秒），后续改动词缀线宽后仅重跑受影响新3项。
+  日志：static/yulingong/session_combined_20261126_1795656477618.log
+- 独立线宽回归11项通过；内存还原旧实现后3项测试触发7个预期断言失败，能检出固定词缀填充、侦察过长和假印记。
+- Gibbs独立审查29项检查通过；不等同237项之外新增29个唯一场景，不重复计数。
+
+重要新发现及真实剩余缺陷：
+1. 原node前三字段为iStatus/iChallenge_cnt/iQuality；生产仍错误传入node_id/camp_pos/node_pos。状态枚举、次数和品质业务来源未查明，尚未修复。已在源码注释和报告明确。
+2. 原map->camp包含印记与临时候选字段；旧_map_info额外写camp_pos并遗漏这些域。现有导出只有camp formatter，缺0x0390d640实际编码器，完整camp映射尚未修复。协议测试中保留camp2i只是本地格式验收，不构成native兼容证据。
+3. 锻造等级当前仍0；仅首次积分链路接通。iNeedScoreToUpGrade累计/逐级规则、iUnlockLevel比较对象、PassForgeScore三档和首通叠加关系仍无消费者证据。不能称完整锻造已实现。
+4. 多倍、节点词缀选择、印记获取/选择、锻造动作/保存、跨季策略与真实客户端界面仍未完成。末尾iMax_level_finied/iMax_level_master_node值也无业务证据。
+
+分析连接与权限阻碍：
+- REA IDA调用search_strings返回fetch failed，binary_session确认provider unavailable；已关闭目标，保存static/yulingong/rea_forge_connection_20261126.json（0条证据，不当作分析成功）。
+- 已安装REA doctor的PS启动被系统执行策略拒绝，没有改策略。
+- 使用既有Ghidra只读项目尝试导出camp编码器，先遇到启动参数问题，修正后实际报NotOwnerException: Project is owned by ADMIN。
+- exec_command申请以当前账户只读运行被工具返回Rejected(rejected by user)。未改owner、未重试提权、未用其他方式打开该被拒项目。
+- 失败日志：static/yulingong/camp_export_failure_20261126.log。仅新增导出脚本ExportYlgCamp.java及失败启动cmd，未得到camp新线码。
+
+本轮生产改动前备份：backups/yulingong_forge_progress_20261126/。
+关键证据报告：static/yulingong/{query_progress_contract_20261126.txt,node_recon_contract_20261126.txt,forge_level_contract_20261126.txt,multi_drop_contract_20261126.txt,forge_material_contract_20261126.txt}。
+未修改真实角色存档，未重启/操作真实客户端。下一步应先取得原节点状态消费者及camp实际线码，修复这两个明确映射错误，再做真实客户端查询/侦察验收；保持原五个智能体，不新增一批。
+
+五人本轮收尾：Copernicus已交node_status_contract_20261126.txt；1913份既有Lua、22份导出和相关索引中未找到状态枚举消费者。iStatus具体枚举仍unknown，未填猜测值。五个智能体均保留原ID，未新增、未关闭。
+
+本轮新证据与进行中改动（2026-11-26，原五人持续协作）
+- camp_raw_disassembly_20261126.txt：离线原字节交叉匹配完整node/map编码器和相对CALL闭环，确认原camp线码。生产新增五参数_camp，未给未知印记空态默认值。独立camp向量与生产一致性22项通过（Beauvoir执行）。
+- 主线程已将protocol/forge测试解码器改为原camp线码，先测4项产生20条route预期失败；日志native_camp_failure_baseline_20261126.log。生产_map_info尚未切换，阶段性失败仍待修复。
+- 20路线原目录slot审计确认camp6第五格不可压缩；报告slot_position_contract_20261126.txt。
+- 已准确提取真正UI.sfc主界面frame515742388、据点详情337161743、战牌冶炼91207721；来源摘要与字节码见ui_source_index_20261126.txt和ui_evidence/。
+- UI iState常量1/2/3，原生桥接直接读node首int到iState并以status0跳过空槽；桥接坐标为零基。仍在追网络->缓存状态与UI->请求坐标，未据此直接宣称wire坐标或完整枚举已闭合。
+- 原GameString九条冶炼说明：首通额外分、铸剑蓝紫金三档分、每2难度开放品质上限；精确原文/偏移/摘要见smelter_game_strings_20261126.json。49条相关提示见gameplay_hint_strings_20261126.json。
+- Gibbs已复现震木300秒延迟死亡回调可抢先判胜的问题，负责最小事务截止修复与test_yulingong_deadline.py；尚未报告验证完成。离火铸造和超时分支仍缺完整服务端规则。
+- 未操作真实客户端、真实角色存档或被拒Ghidra项目；当前目标仍active。
+
+本轮继续推进记录（2026-11-26）
+
+- 原生 camp 编码接入后修复了所有已识别的旧格式解码断言。
+  static/yulingong/native_camp_protocol_regression_20261126.log：78项通过。
+  生产 query 节点仍按节点ID/camp/node填充前三字段；状态链未闭合前不伪装已修复。
+- 新 camp 帧改变积分会话解析偏移。修订 test_yulingong_forge_session.py 解码器后，
+  static/yulingong/forge_session_native_camp_20261126.log：3项会话测试通过，
+  覆盖首次积分、训练、重登查询和写盘失败原子性。修前失败保存在
+  forge_session_native_camp_old_decoder_failure_20261126.log。
+- Gibbs已增加震木300秒事务截止验证与生产修改；
+  static/yulingong/deadline_regression_20261126.log：20项专项通过，覆盖299.99/300/301秒、
+  提案跨界、提交跨界、训练、写盘失败、重登和失败后离场。需待原智能体交付审查其最终文件状态。
+- Copernicus交付 static/yulingong/ui_evidence/forge_native_bridge_20261126.txt：
+  当前等级材料 ItemID/ItemCost、背包数量、下一级进度显示上限已桥接并交叉核验；
+  积分升级比较、扣分/保留、实际扣料提交仍未知，尚未贸然实现。
+- 原五个智能体已用原ID恢复并继续工作：Goodall查manager空初始化；Gibbs修震木截止；
+  Copernicus查锻造宿主；Beauvoir查query/recon接收至manager状态缓存；
+  Erdos查UI零基坐标至wire sender转换。没有新增或替换智能体。
+- 本轮尚未完成完整玩法；node状态/挑战次数/品质、坐标边界、印记选择、
+  大统领额外规则、离火铸造及其他五行机制仍未完全验证。目标保持active。
+
+本轮追加：原生零基坐标边界修复（2026-11-26）
+
+- 根因证据见 static/yulingong/native_node_wire_bridge_20261126.txt：地图 UI 的 iCampPos/iNodePos 零基；详情、直发/确认回调和 0x4399 sender 原样传递，不做 +1。目录 node_at 使用一基位置。
+- yulingong_protocol.decode 对 0x4397/0x4399 入参各加1，保留目录与玩法层一基约定；recon、challenge_reply、finished 序列化响应时各减1，恢复原生零基。侦察刷新回调也核对了0x4397原样传坐标。
+- 更新协议向量、270个非空槽侦察路由、临时会话挑战请求为零基。native_camp_zero_based_integrated_regression_20261126.log：79项通过；core_zero_based_coordinates_regression_20261126.log：40项通过；session_zero_based_coordinates_regression_20261126.log：9项通过；forge_session_zero_based_coordinates_regression_20261126.log：3项通过。
+- 截止回归 deadline_regression_20261126.log：20项通过。
+- Goodall确认初始化清零覆盖完整manager map，selected与三候选初值为0；map_initialization_contract_20261126.txt 明确这不定义未选择业务哨兵。
+- Copernicus完成 forge_native_bridge_20261126.txt：显示映射闭合，升级/扣料提交仍未知；已请其继续窄查OnSmeltReq/Keep/GiveUp/Continue的宿主提交链。
+- Gibbs已交震木截止修复并通过20项专项；原五人ID全部保留。Erdos完成坐标报告。Beauvoir当前追query/recon原始缓存复制；其执行线程暂遇传输错误，已在同一原线程继续调用。节点原生iStatus业务值仍未改写。
+- 当前生产改动没有宣称完整玩法：节点状态/挑战次数/品质、锻造动作、印记玩法、多倍掉落、离火与其他五行完整规则及真实客户端验收仍是未完成范围。
+本轮追加：接收缓存链与锻造提交边界（2026-11-26）
+
+- Beauvoir交付 static/yulingong/native_node_cache_contract_20261126.txt：
+  解码器以大端解析 iStatus，manager query/recon handler段未见首字段数值转换；recon按0xb8字节原样复制。
+  recon写入缓存链闭合。query使用目标/源/长度的间接跳板，参数和manager偏移吻合，但最终跳板符号与
+  parser返回到registered handler的交接未闭合；不宣称query端到端调用已证明。
+- 因此当前证据证明status缓存阶段没有转换，并与UI桥接“原样传给iState”相接；
+  但 status合法枚举/业务意义仍unknown。现有生产_node前三项(node_id/camp/node)仍为明确错误映射，
+  暂不写猜测状态或挑战次数/品质值；下一步需基于已获证据设计真实状态来源。
+- Copernicus追加 static/yulingong/ui_evidence/forge_native_smelt_commit_20261126.txt：
+  OnSmeltReq和Keep/GiveUp/Continue只证实参数与任务派发；0x43e4/0x43e6封包不证明扣料、
+  积分/等级写回或阈值比较。任务虚调用及通知消费者是具体断点，暂无足够证据实现锻造提交。
+- 五人仍为原Goodall/Gibbs/Copernicus/Beauvoir/Erdos。Goodall继续UI挑战次数链；
+  Gibbs核对准入/解锁规则；Erdos复核坐标补丁；Beauvoir检查query/recon缓冲链交接。
+- 现有通过的局部回归仍以 native_camp_zero_based_integrated_regression（79）、
+  core（40）、session（9）、forge session（3）、deadline（20）各日志为准；这些范围有重叠，
+  不累加宣称总唯一覆盖，也不等价于完整羽林宫玩法或当前客户端运行验收。
+- 另新增零基非法 challenge 坐标边界回归：负值、越过6个营地、越过5个节点均原样拒绝且不提交存档；日志 static/yulingong/zero_based_invalid_challenge_regression_20261126.log。
+
+本轮追加：原技能/NPC取证与冷却、普通树灵出生状态修复（2026-11-26）
+
+- 延续原五个智能体：Goodall查次数方向；Gibbs查离火材料交互；Copernicus从未定位的印记UI改查原BuffLogical_YLG_S4；Beauvoir查普通词缀刷新费用；Erdos从未闭合的位置链改做真实施放会话边界验证。五个原ID均保留，无新建替换。目标仍active。
+- extract_wood_skill_contract_20261126.py成功按原根RefObj定向提取Data.Table.SkillLogical.SkillLogical_YLG_S4。SFC索引SHA为73ca232accb38b7e6e9f6315e62572e3480043d60d13cbb48a3ac40c1b646c21，322行全部114字段读到footer，保留29条木系行。原件、解密件、字段span/行摘要与归档路径见wood_skill_source_20261126/wood_skill_contract.json。
+- 实际复现341015接受后冷却截止等于当前时刻10.0而不是13.0；四个root通用metadata此前均available=False。native_dungeon_damage.skill_metadata仅为341009/341015/341017/341019补原表CD/MP投影，build_catalog生成runtime.wood_skills，其他未知技能保持unknown。CD分别30000/3000/0/3000ms，无猜测GCD或CD显示缓存ID。
+- extract_wood_npc_contract_20261126.py按已有NPC索引精确source_offset取六行原XML，验证索引属性、行边界与摘要，并再次执行检查保留原件字节一致。普通树灵2692001原BornEvent十项状态此前完全漏发；修前测试只收到节点buff780026。native_yulingong.WOOD_NPC_BIRTH_BUFFS现补该十项，1029持续1000ms、其余永久，与原始具名参数逐项比对。
+- 新增test_yulingong_skill_cooldown.py与test_yulingong_npc_source.py；扩展原tree/baby/boss出生测试。最终wood_cd_birth_final_regression_20261126.log：91项通过，16.737秒，含5项CD专项、原BornEvent载荷核验、羽林宫核心/截止/目录和5项共用施放流程。此前85/3等阶段日志与此重叠，不累加。全部使用临时角色/存档，未操作真实客户端。
+- 另曾扩大到共用runtime模块：wood_skill_cooldown_integrated_20261126.log共120项，其中full_twenty_boss...用例因缺成就键6574及test_all_dungeon_runtime导入失败，产生1failure/3subtest errors；用备份原skill_metadata替换执行同一用例，shared_runtime_pre_cooldown_failure_baseline_20261126.log复现相同错误。未把它算作通过，也未扩改其他副本。
+- 生产备份：backups/yulingong_wood_skill_cooldown_20261126/与backups/yulingong_wood_tree_birth_20261126/。runtime结构对比仅sources增加wood_skill_contract.json摘要以及新增wood_skills，其他既有键值一致。
+- 新NPC证据：2692007/8出生调用341021且nDelayTime=900；2692009为1000。341017原表仅召唤2692009，无直接341018边。捕获延迟、单/多目标、baby_buffs增益、769356/982216来源仍需原Buff逻辑闭合，不能把技能序号配对或900延迟当成完整捕捉契约。
+- forge_native_callbacks_probe_20261126.py实际核验同一mixed镜像五个vtable+0x10/thunk/完整函数。OnSmelt任务落到0x2de2a10，UI火木土水金0..4明确映射bForge_type 1/5/2/4/3，iTarget_attr原样传递，找到GUID背包后发0x43e4/13字节；Keep/GiveUp/Continue确认与直发体均闭合。已修正forge_native_smelt_commit_20261126.txt过时的虚调用unknown结论；服务端扣料、随机属性、积分升级仍未知。
+- Goodall已证实原YulingongMapNodeTable字段注册Cnt→entry+0x18，详情最大挑战次数链闭合。当前iChallenge_cnt已用/剩余与扣次边界仍未确认，尚未修复错误camp_pos赋值。Gibbs已提取43001..3三份原Designer并--write/--check通过，但材料转温度/品质未闭合。印记实际GFX尚未定位，已停止重复UI扫描。
+- 本轮局部修复不代表完整羽林宫：词缀生成/刷新、印记、完整冶炼、离火及其他五行、真实客户端验收均在未完成范围。
+
+本轮继续推进：accepted 施放冷却竞态修复（2026-11-26）
+
+- 根因：两个木系施放可以同时通过 preflight；通用 accepted 路径原先没有再次检查已启动的冷却，第二个反馈因此可能继续进入 wood_cast。
+- 修复：在 cast 登记时保存已验证的授权重施标记；accepted 且尚未结算时重新按 _cd_key 检查冷却。非授权重施命中已启动冷却时返回失败包、移除待处理 cast，不扣环、不写 receipt。
+- 新增会话回归已验证两个预准入 341015 flow：首个反馈只消耗一环并启动3秒冷却，第二个反馈被拒；写盘失败后状态和磁盘保持不变，原反馈重试只提交一次。日志：static/yulingong/wood_skill_session_regression_20261126.log，2项通过。
+- 修复后按原91项精确测试集合重跑：static/yulingong/wood_cd_birth_after_acceptance_fix_20261126.log，91项通过；py_compile 通过。
+- 本轮五名原智能体均继续使用原ID并完成窄范围交付：挑战次数方向仍未知；离火铸造服务端提交链仍未知；印记具体消耗数量/道具ID及提交时点仍未知；刷新候选表已取得但扣费路径未闭合；accepted 冷却竞态已验证并修复。
+
+本轮继续调用五个原智能体（2026-11-26）
+
+- Goodall 继续追踪节点运行记录 +4 的业务写入，确认查询/侦察整块覆盖、挑战响应和结算通知均未提供次数写回；初值、方向、扣次及重置仍无直接证据，见 static/yulingong/node_party_entry_contract_20261126.txt。
+- Gibbs 补查离火功能 269405100：与无关功能共用 EventGroup 11，native_instances.py 未发现专用处理；材料扣除、温度/品质写入、成功标记和 dispatcher 仍未闭合，见 static/yulingong/fire_designer_20261126/fire_forge_chain_audit_20261126.txt。
+- Copernicus 补齐印记动作契约：激活消耗飞羽币，重置消耗1枚重置道具并返还已花飞羽币，但单价、道具ID和服务端提交路径未知，见 static/yulingong/imprint_action_contract_20261126.txt。
+- Beauvoir 补查词缀刷新：客户端费用库存查询、0x4397请求和0x4398整块回写已闭合；服务端实际扣费与持久化仍未知，见 static/yulingong/node_affix_reroll_contract_20261126.txt。
+- Erdos 继续审查 accepted 冷却修复，保持原线程未替换；其专项结果待收束。五个智能体均未修改生产代码，主线程继续统一维护生产实现。
+
+本轮继续推进：木系施放事务与冷却原子性（2026-11-26）
+
+- Erdos 的专项用例发现木系技能写盘失败时，通用 accepted 层先写入内存冷却和 charged 标记，木环及 receipt 事务随后失败，造成短暂的半提交状态。
+- 主线程将木系四个原表技能的冷却/charged 更新延至 wood_cast 成功提交后；accepted 阶段仍保留冷却复核，因此先后两个预准入 flow 不会同时消耗乾金环。一般副本施放流程继续走原冷却处理位置。
+- 故障注入测试现明确检查失败后 store/磁盘、ring、receipt、冷却和 charged 状态均未变化；同一 accepted feedback 重试后只提交一次并开始冷却。专用会话 3 项通过，日志 static/yulingong/wood_skill_session_atomicity_regression_20261126.log。
+- 按原91项精确集合重跑，全部通过，日志 static/yulingong/wood_cd_birth_after_atomicity_fix_20261126.log；相关生产与测试文件 py_compile 通过。
+- 该修复没有闭合其他未实现玩法：节点次数写入者、印记费用/提交、词缀刷新服务器扣费、离火铸造状态链仍缺直接证据。原五人已再次分别领取这些不重叠只读核查与施放专项验证任务。
+
+本轮继续：木系业务拒绝终结处理与侦察失败回归补强（2026-11-26）
+
+- Erdos 复核发现木技能 accepted 反馈在 wood_cast 返回业务失败包后，调用方仍设置 charged 并启动冷却；若随后重放反馈且临时条件恢复，可能绕过“本次业务处理失败”状态继续结算。
+- native_dungeon_runtime.py 现检查 wood_cast 成功标记 cast['hit']：失败时将该 flow 终结并移出待处理 cast，不写 charged 或冷却；成功提交路径仍按原逻辑写冷却。存盘异常仍在 wood_cast 提交处抛出，保持状态不变且可用同反馈重试。
+- 新增 test_business_rejection_does_not_charge_or_start_cooldown，注入 accepted 阶段原生采样缺失，验证失败包、存档/磁盘/ring/receipt/CD不变；重放不产生业务提交。修复后定向回归90项通过，34.142秒，日志 static/yulingong/wood_cd_birth_after_business_rejection_fix_20261126.log。相关协议模块24项通过；涉及生产和测试文件 py_compile 通过。
+- 0x4397 有效节点测试改为显式覆盖270个本地槽位：检查失败码/全零节点/拒绝事件、完整 store.state 不变且无提交；该行为只阻止未实现的词缀刷新虚报成功，不代表已实现刷新与扣费。协议模块复跑24项通过。
+- 原五智能体继续并行：Goodall追次数写入链，Gibbs追离火入口分派与失败语义，Copernicus查印记请求的安全响应契约，Beauvoir独立审阅木技能失败终结路径，Erdos补充确认 accepted 状态边界。挑战次数扣减、印记交易、词缀重掷和离火完整铸造仍未完成；目标保持进行中。
+
+本轮追加：离火锻造NPC请求显式拒绝（2026-11-26）
+
+- Gibbs闭合本地 0x151A 分派证据：NPC功能269405100已配置为类型50/EventGroup 11，但当前没有对应业务处理器，原请求最终落到None；客户端因此没有明确结果。项目中已实现的同类类型50功能在当前条件不满足时返回0x1519/error=-1。
+- career_session.py 对精确功能269405100增加显式失败回执，使用既有NPC协议解码器和回复构造器，不模拟EventGroup 11、不扣材料、不改温度/品质/存档。
+- 新增 static/yulingong/test_yulingong_forge_route.py，以临时羽林宫会话核验0x1519字段、error=-1和存档状态不变。该用例通过；NPC协议19项、Instances 7项、羽林宫协议与木系会话28项通过；木系相关整组90项回归仍记录于上一日志， py_compile通过。直接脚本方式运行新用例因包导入路径不匹配未执行测试，改用仓库标准 `python -m unittest` 方式后通过。
+- 显式失败仅修复悬空分派，不代表离火铸造功能完成。仍缺材料扣除、温度/品质写入与成功提交的服务端证据。五名原智能体均收到本轮继续核查/独立复核任务，目标保持进行中。
+
+本轮继续：0x4397 调用语义校正与回归复验（2026-11-27）
+
+- 首次扩大到全部羽林宫测试时，248项中有2项 node-session 用例失败：夹具把 0x4397 当作状态查询并要求成功节点快照。复核原生 UI sender 后确认该 opcode 由 OnRefreshAffixButtonClick 在费用检查后发出，是据点词缀刷新动作；现有 0x4396 query 才是地图状态快照。失败原因是测试语义错误，不能为使测试变绿而把未实现刷新恢复成成功。
+- 修正 static/yulingong/test_yulingong_node_session.py：状态进度/训练/重登一致性全部从 query 快照读取；RECON 测试专门验证 0x4397 无论非法还是有效槽位、缺场景均返回 iRet=-1/全零节点且不写 store；后续 query 仍返回原节点状态。
+- 最终 `python -m unittest discover -s static/yulingong -p 'test_*.py'`：248项通过，140.540秒，日志 static/yulingong/yulingong_discover_regression_20261127_final.log。木系会话4项通过：static/yulingong/wood_skill_session_terminal_contract_20261127.log。NPC协议和实例路由从 static 工作目录执行26项通过；此前从项目根执行因测试模块导入路径错误未算通过，标准目录运行日志 static/yulingong/native_route_regression_20261127.log 保留失败导入记录，未作为验证结果。生产与相关测试文件 py_compile 通过。
+- 五人本轮复核：Goodall确认次数初值/方向/扣次仍无权威写回值，camp_pos不能安全替换成推测值；Gibbs确认269405100精确功能失败回执只命中该功能且存档不变；Copernicus确认印记0x43B2/0x43B4/0x43B6载荷字段虽可结构化，但失败码与客户端丢弃载荷语义未知，不能安全合成拒绝包；Beauvoir确认0x4397应拒绝而0x4396用于已建立状态查询；Erdos确认木技能成功/业务拒绝/写盘异常分别为 hit+charged、hit且未charged、未hit未charged可重试。
+- 当前局部协议与事务修复继续通过；羽林宫完整玩法仍有明确缺项：节点挑战次数写回与重置、印记业务交易、词缀重掷与实扣、离火材料/温度/品质提交、完整客户端实际运行验收。目标保持进行中。
+
+本轮续修：印记请求回放隔离（2026-11-27）
+
+- 五个原智能体继续按原 ID 分工核查：Goodall 核实 0x43B1/0x43B3/0x43B5 的请求结构与缺失的业务失败契约；Gibbs 复核挑战次数无权威当前值/扣次/重置链；Copernicus 复核 0x4396 查询与 0x4397 刷新分工；Beauvoir 确认离火周边无额外 NPC 功能入口；Erdos 审查回归覆盖与优先缺口。
+- yulingong_protocol.py 加入三类印记请求的精确 8/12 字节解析与标准 actor/envelope 校验；native_yulingong.py 对有效帧返回空结果，阻止 ReplaySession 按 opcode 发送旧响应。没有伪造 0x43B2/0x43B4/0x43B6 业务响应，也不改存档。
+- 新增 static/yulingong/test_yulingong_imprint_routing.py，以真实临时 Coordinator 和 ReplaySession 注入旧响应哨兵，验证游标、内存状态和磁盘字节保持不变；畸形长度和 actor 在回放前拒绝。
+- 定向协议/会话测试 26 项通过；py_compile 通过；完整羽林宫测试集 250 项通过（192.895 秒）。记录：static/yulingong/yulingong_imprint_routing_20261127.log。
+- 印记读取、选择、重置、费用/写回仍未实现；挑战次数写回/重置、词缀重掷扣费、离火材料/温度/品质提交和真实客户端验收仍是开放项。目标继续进行中。
+
+本轮五人结论收束（2026-11-27）
+
+- Beauvoir 确认离火表中只有已处理的 `269405100`“开始锻造”功能，周边模板没有第二个功能绑定；通用 EventGroup 11 由大量 NPC 功能共用，不能据此补造玩法。未知 `0x151A` 功能的全局静默行为不在本次扩大范围。
+- 按 Beauvoir 建议将离火回归改为重复提交同一合法请求两次，每次均只返回 `0x1519/error=-1`，存档状态及磁盘字节保持不变；定向 1 项测试通过，`py_compile` 通过。
+- 五名原智能体均已完成本轮分工；挑战次数、印记业务、词缀刷新扣费和离火完整铸造仍缺可用于安全实现的业务写入/费用契约。
+
+本轮续修：节点业务字段错配清理（2026-11-27）
+
+- 五个原智能体继续使用原 ID 并完成第二轮核查：Goodall/ Copernicus 均未找到 iChallenge_cnt 的真实 writer；Gibbs 确认 0x4396/0x4398 的现有错配；Beauvoir 确认词缀刷新扣费与持久化仍未闭合；Erdos 排除新的完整端到端切片。
+- yulingong_protocol.py 的 query/recon 节点构造不再把 camp_pos 写入 iChallenge_cnt；当前无次数存档来源，因此挑战次数保持零值占位，iQuality 继续保持无词缀零值。节点状态、可变词缀和外层坐标不变。
+- static/yulingong/test_yulingong.py 更新查询/侦察字段断言；static/yulingong/test_yulingong_protocol.py 新增跨营地回归，确保营地坐标不会进入挑战次数或品质字段。
+- 定向测试 65 项通过，相关 py_compile 通过；完整羽林宫测试集 251 项通过（160.984 秒）。
+- 挑战次数的初值/方向/扣次/重置仍未闭合，不能用配置 Cnt 或 cleared_nodes 推导；印记交易、词缀刷新实扣、离火完整铸造和真实客户端验收继续保持未实现。
+
+本轮续修：九智能体协作与最新全量回归（2026-11-27）
+
+- 按用户要求持续保持9个协作位：原有智能体沿用上下文，完成者由同范围替补接续；本轮未因完成一个专项而减少编制。
+- 节点协议补强：新增按路线、六营槽位顺序、稀疏槽、第六营末位和0x4398侦察布局的回归；未知iChallenge_cnt继续保持零值占位，没有从camp_pos、Cnt或cleared_nodes推导次数。
+- 新增入场确认失败会话覆盖：同一加载帧重试、震木掉线重登，验证固定奖励/体力/实例状态的事务边界。
+- 印记回放边界继续加固：重复请求及改变level/camp/index的同opcode请求均不消费旧录制响应，不改变内存、存档和回放游标；印记业务交易仍未实现。
+- 多倍掉落静态证据报告确认两份赛季表存在冲突，尚无赛季选择、时间锚点、倍率计算和结算发奖的完整链路；生产继续拒绝double_drop=1。
+- 离火锻造证据仍只闭合到入口和明确失败回执；未找到材料扣除、温度/品质写入或成功持久化链，生产不模拟成功。
+- 当前工作树执行：`E:/Python315/python.exe -B -X utf8 -m unittest discover -s static/yulingong -p 'test_*.py'`，257项通过，137.267秒。该结果取代此前251/250/248项旧记录作为当前全量验证基准。
+- 当前仍未闭合：节点挑战次数写回与重置、印记读取/选择/重置交易、词缀刷新扣费与持久化、离火完整铸造提交、多倍掉落和真实客户端验收。
+
+本轮续修：九智能体并行核查、震木状态夹具修正与全量回归（2026-11-28）
+
+- 按用户要求维持9个协作位，沿用本工作上下文已有的9名智能体并分派互不重叠任务：入场体力校验、目录/运行时一致性、冶炼响应证据、奖励去重边界、震木 actor 槽位、赛季字段消费者、CallPendantMonster/341021、挑战次数写回与奖励/恢复回归。没有关闭协作位。
+- 入场 pending 的 `yulingong_stamina` 必须与所选节点 `Tili` 相同；篡改回归在主线程和专项复核均通过。目录审计交叉核验398节点、20路线、270地图槽及目录/会话引用，没有发现确定性缺陷。
+- 全量回归首跑为269项，其中25项在截止/冷却测试 `setUp` 写入合成木系状态时失败。生产校验根据事件槽位要求捕获分数与捕获 actor 对应；`test_yulingong_deadline.py` 旧夹具将空 `captured` 状态设为42分，与已建立的 writer 契约冲突。仅将该夹具初始分数改为0，未放宽生产校验。截止及冷却专项25项通过。
+- 修正后重新运行 `E:/Python315/python.exe -B -X utf8 -m unittest discover -s static/yulingong -p 'test_*.py'`：269项通过，232.365秒。奖励与状态恢复专项另独立运行16项通过；此前入场体力单项运行通过。
+- 奖励审计确认 `delivered` 仅保留最近512个 key，当前没有全局登记或迁移机制，因此证据支持保留范围内防重，不支持永久去重；本轮未改奖励实现。
+- 节点次数审计仍未找到权威的当前值 writer、扣次事务和重置时点；配置 `Cnt`、三次机会 UI 文本、查询/侦察整块复制及失败面板本地减一均不足以确认 `iChallenge_cnt` 的初值或剩余/已用语义。
+- `iSeason_rewarded` 已确认是0x4396响应中的32位字段，但未找到原始赋值链或专门 UI 消费者；赛季表字段不能据此映射。冶炼失败字段和成功包构造、CallPendantMonster/341021延迟结算、奖励永久防重仍待对应专项取得更多一手证据。
+- 本轮只改测试夹具并更新本记录；未操作真实客户端或真实角色存档。上述未知业务继续保持未实现；9个协作位保持启用以便后续接续。
+
+本轮续修：仍可恢复实例的领奖凭证保留（2026-11-28）
+
+- 9名智能体继续沿用原ID并行推进，未关闭协作位。真实Store回归复现：震木实例已成功领取奖励后，正常投递512个其他奖励会淘汰旧delivered key；重开同一存档后，同一奖励NPC再次对话会重复发放物品，并重新满足生成条件。修前专项1项测试的2个子断言失败。
+- dungeon_journal.claim超出512条时，现在保留当前travel.instance及travel.pending.previous_instance对应的既有羽林宫领奖凭证，删除最旧的非保护项。总容量仍为512，不新增领取字段或独立状态源，不把未领取实例标为已领取。旧策略已经淘汰的历史凭证不能由本修复恢复。
+- test_yulingong_reward_dedup.py真实投递512笔其他奖励并重开存档，修后1项通过（3.112秒）。奖励、状态恢复及原重连/重登专项18项通过（19.771秒），日志static/yulingong/reward_retention_integration_20261128.log；共用static.test_dungeon_journal当前10项通过（1.656秒），其中新增无可恢复实例时维持原FIFO淘汰的回归。这些范围不累加为唯一测试总数。
+- test_yulingong_reward_rollback.py通过真实会话验证切图pending.previous_instance中原领奖凭证经512次其他投递、超时退款和重登后仍保留，NPC不重生且不重复发奖：1项通过（21.031秒）。test_yulingong_reward_retention_atomicity.py注入淘汰时os.replace失败，验证背包、pending、delivered及磁盘均不变，重试及重开后仅投放一份：1项通过（2.840秒）。
+- 本轮生产修改后的完整羽林宫回归已结束：`E:/Python315/python.exe -B -X utf8 -m unittest discover -s static/yulingong -p test_*.py`，272项全部通过（177.362秒），进程退出0；日志static/yulingong/yulingong_reward_retention_full_20261128.log。此为当前全量验证基准，取代此前269项记录。
+- 木系阈值证据更正：Common_35278230.lua、Common_35283362.lua、Common_35288452.lua第238行原脚本提供100显示上限及40/70奖励档位提示，证据报告static/yulingong/wood_score_threshold_evidence_20261128.txt已追加更正。此为客户端显示/提示依据，尚不能替代服务端比较及封顶实现；3/20计分writer仍未知。
+- 木系Buff解析取得新证据：复用已验证的stBuff哈希排序及Reader，完整恢复34字段顺序，三行匹配原始摘要与精确行尾。764017的dwBehaviorID为764015，九个QS回调均为空；764001/764002原名分别为树苗跑步/树人宝宝跑步，dwBehaviorID均为0。交叉验证14条轻功原始行、8份字段定义及7个非空表达式，probe退出0，原件未变。证据为wood_buff_source_20261126/wood_buff_schema_reuse_20261128.json；尚未据此推定移速或捕获结算，继续追764015实际行为。
+- 独立审查确认当前实例和pending.previous_instance覆盖现有重连/回滚快照，正常入场成功、退出及取消时保护期与可恢复性一致；满包pending奖励原条目不被重复入队或重掷覆盖。本轮未更改这些既有业务路径。
+- Common三份各171个回调的注册与定义已定点审查：计分槽位19、档位提示及领奖面板回调均未转发到3/20 writer；一条词缀名跨脚本边仅返回名称。后续不重复扫描这些已排除的提示/面板入口。
+- 本段结束时的待查项已在紧随其后的接续段推进：BuffBehavior 764015、印记错误回包/编码、history淘汰后的实例ID复用均取得原始证据或完成修复；不再把这些标记为当前未解。iSeason_rewarded生产者仍待后续专项结论。未操作真实客户端或真实角色存档，也未宣称完整玩法完成。
+
+本轮接续修复：新挑战身份与印记明确失败回执（2026-11-28）
+
+- test_yulingong_instance_identity.py以真实临时Store/Travel复现：首场完成领奖并退出，receipt的FIFO加入256条其他成功凭证，同会话重发相同挑战并再次扣体力。修前两场ID同为6589441658912060475、体力100→80→60，第二场随机奖励未入队且少发应得15件；1项测试的两个子断言失败（1.138秒）。
+- native_yulingong只将新获准入场的instance_id改为UUIDv4前8字节数值，原请求token/history/pending防重保持不变。已提交context的加载、重连、退出及奖励继续读取保存的ID；不扩大通用副本身份逻辑，也不新增存档字段。UUIDv4前8字节含固定非零版本位，满足非零uint64契约。
+- 身份回归、羽林宫协议及冶炼回放隔离专项共32项通过（37.345秒），日志static/yulingong/identity_and_protocol_20261128.log；原身份复现用例不改断言单独复验1项通过（1.039秒）。test_yulingong_imprint_reply.py基于独立硬编码golden包验证三种失败结构、441组int32字段组合及实际路由，6项通过（0.037秒）。
+- Goodall更新test_yulingong_imprint_routing.py后，三项真实回放隔离回归通过（116.412秒）：有效、重复/改字段请求均返回完整失败帧和提示，游标、内存及磁盘不变，畸形请求仍在回放前拒绝。
+- 包含身份、完整印记拒绝和领奖保留修复的完整羽林宫回归已结束：`E:/Python315/python.exe -B -X utf8 -m unittest discover -s static/yulingong -p test_*.py`，279项全部通过（196.775秒），进程退出0；日志static/yulingong/yulingong_identity_imprint_full_20261128.log。此为当前全量验证基准。
+- Feynman按原始镜像及CALL rel32闭合共同错误入口0x2660440，848字节/231条指令；ECX=-1走错误日志及条件提示分派，入站RDX未被用作印记成功body。不能保证-1有具体本地化提示。证据static/yulingong/imprint_error_handler_20261128.txt，未开启真实客户端或大型分析。
+- Plato进一步核验43B2/B4原生encoder及大端i32 writer，覆盖405字节/128条指令，11个离线解释案例通过。完整失败body为43B2 >4i(L,C,-1,0)、43B4 >6i(L,C,I,-1,0,0)、43B6 >3i(L,C,-1)，长度16/24/12字节；43B4仍携带两整数stImprint_info，失败时不截断。证据为static/yulingong/imprint_encoder_contract_20261128.txt及同名probe。
+- Plato又闭合了43B2/43B4的原生decoder：43B2完整失败帧返回0并消费16字节，43B4返回0并消费24字节；分派路径消费含opcode的20/28字节；截断包返回-2，43B2非法count -1/4分别返回-6/-7。该证据支持当前失败帧保留完整结构；外层封装和真实客户端接受仍未验证。
+- yulingong_protocol新增imprint_rejected，native_yulingong对三类有效印记请求返回相应完整失败帧及系统提示，继续在ReplaySession消费旧记录前截获。该变化补明确操作结果，不实现印记费用、生成、选择、重置退款或成功写回。畸形帧仍由原envelope/长度/actor校验拒绝。
+- 主线程新增wood_buff_source_20261126/probe_wood_birth_buffs_20261128.py，复用34字段序顺序解读1160行并精确抵达原footer，提取12个出生Buff。新边为764003→764013、764005→764005、764025→764016、769358→769207；九类QS回调仍全空。probe退出0，输出wood_birth_buff_fields_20261128.json已独立重读验证合法，不据名称或编号推定行为效果。
+- Gauss沿行为引用提取764015及上述四条新边：764015原名乾金环被困特效，添加/移除各94个事件向量全空，持续阶段仅一个m_vecEffectBehaviorSet；其余四行非空事件也均为Effect。原行边界、摘要、hex及具名字段保存在wood_buff_behavior_764015_20261128.json和wood_birth_buff_behaviors_20261128.json；新增定向probe退出0，原件摘要未变。该配置未提供捕获条件、计分3/20或延迟结算writer；fSampDistance=1000不能当作1000毫秒。
+- 本轮生产改动涉及dungeon_journal.py、native_yulingong.py和yulingong_protocol.py；完整集合已覆盖奖励凭证保留、历史淘汰后的新实例身份、印记完整失败回包三条路径。羽林宫完整玩法仍未闭合：节点挑战次数写回/重置、印记真实交易、词缀刷新实扣、离火完整铸造、多倍掉落及真实客户端验收。
+- 后续窄审计未发现UUID实例ID在木系重连或pending入场恢复时重新生成；已保存context的ID贯穿加载、回滚、重登和退出。印记拒绝路由只在已选角色且三个明确请求码上触发，未知opcode仍由请求集合过滤。
+- 追加窄审计：2692101/2/3奖励NPC的BornEvent六项Buff与`WOOD_REWARD_BIRTH_BUFFS`的ID、顺序、持续时间逐项一致，未发现奖励出生状态漏发；证据static/yulingong/wood_reward_birth_buff_source_audit_20261127.txt。入场体力审查确认398节点Tili均为20至30，训练成本为0，非训练只在唯一入场路径扣一次；Store写失败和超时退款不会重复扣/退，已有会话回归覆盖这些边界。UUID前8字节转uint64后由场景包、NPC协议、Store校验和actor_id链完整承载，无符号截断或固定高位依赖。
+- 9名智能体已重新分派后续互不重叠窄审计，继续保持协作位和active目标。
+- 印记路由独立复核确认只有选中角色后才构造Yulingong服务；请求集合外opcode先行过滤，拒绝帧分支早于体力/入场或其他业务提交。现有路由回归覆盖选中角色路径，未专门以clear_role后请求作为测试，但career_session调用契约保证该服务不在未选中状态被分发。
+- 新实例seed契约复核确认：同一已提交实例跨重连保持ID、seed和奖励key稳定；真正新入场使用新身份，可重新抽取。本地不保证不同seed的随机掉落结果必然不同，且没有跨新实例稳定seed的契约。
+- 计分证据边界再确认：本地native_yulingong存在3/20 writer、100 cap、40/70 tier和奖励NPC映射；这些是本地实现/存档契约。原始Common仅确认客户端显示参数100及40/70提示，不能独立证实服务端结算；3/20原始writer仍未找到。
+- 43B6也由原生encoder/decoder确认完整读写三int32，`iRet=-1`不导致截断，12字节body可完整消费；含opcode decoder消费16字节，短字段返回-2。证据追加于imprint_encoder_contract_20261128.txt。
+- 运行时分派顺序复核确认完整印记opcode、角色与帧校验通过后才发拒绝帧，handler非None会在ReplaySession查找前短路；错误actor/畸形长度不会生成该回执且cursor不动。未知opcode自身不触发印记回执，但通用ReplaySession后续按低16位分组的语义是否存在实际可达opcode别名，作为下一窄审计。
+- 新窄审计结果：769356“树人宝宝标记”仅有显示关闭、说明和图标字段，dwBehaviorID=0、九类QS回调全空；AlienWorld 982216“乾金环无法使用”仅有显示/减益说明，dwBehaviorID=0、九类QS回调全空。两条已保存row_hex均按34字段读到行尾并通过SHA校验，不能作为捕获/计分writer。
+- Store重载、奖励key和actor_id均使用完整十进制实例ID；actor_id虽派生48位哈希用于Actor RID，但没有反向恢复实例ID的调用契约。
+- 在query/recon/challenge/finish限定链中仍未发现节点挑战次数writer：query/recon节点次数固定0，状态仅有体力、清关节点和锻造积分，finish通知不被REQUESTS消费。次数来源、递增时机和持久化字段仍未闭合，未据此修改占位值。
+
+本轮接续：九席窄审计、测试夹具修正与旧档刷新冷重载回归（2026-11-28）
+
+- 持续维持9个并行协作位；完成的范围由接续代理替换。任务覆盖节点次数、木系计分、赛季标志、词缀刷新、印记交易、离火锻造、多倍掉落、冶炼响应、341021延迟召唤、客户端目标身份、存档迁移/恢复与当前补丁审查。未让代理写生产代码。
+- 窄查未找到 `iChallenge_cnt` 权威writer或重置源；沿原生UI追到的次数显示与失败面板减一只改缓存，不写节点或存档。不得把 `Cnt`、面板值或失败本地减一直接当作服务端当前次数。
+- 木系原始 `BornEventFunc` 仍只证实AddBuff；近/远环和CallPendantMonster(2692009)最终进入341021出生事件，但尚未连到3/20计分或100封顶writer。原始计分仍未知，未据面板显示上限补写规则。
+- `iSeason_rewarded` 在历史镜像序列化对象偏移 `+0x18e0` 被读出；原始赋值生产者及语义未知。本地查询目前对应零占位，未按冲突赛季表构造领奖状态。
+- `0x4397` 费用候选19201/19202、词缀组和权重未连成服务端扣费、节点写回及同事务提交链；保留明确拒绝。印记教程虽支持每层最多9个、重置道具19211及返还已花飞羽币，激活单价、候选索引、货币账本字段和提交/幂等语义仍缺；不模拟交易成功。
+- 离火269405100仍只有本地 `0x1519/error=-1` 入口拒绝；共用EventGroup 11和战牌冶炼协议不能证明材料、温度/品质和提交契约。`0x43E5/0x43E7`历史decoder字段已列出，但成功/失败枚举值及UI状态消费未闭合。双倍掉落仍无表选择时间锚点/最终发奖完整链，继续拒绝开启。
+- 已安装 `WuXia_Client_x64.exe` 与 `WuXia_Client_dx12.exe` 虽同为2.2.5070.0，摘要、大小和PE时间戳不同。既有 `ylg_runtime_image.bin` 是独立mixed诊断镜像；其原生协议结论只作为历史证据，未认定适用于任一当前PE。dx12节点词缀部分报告与目标摘要匹配，但范围限于已比对函数。
+- 旧253版已完成震木存档若缺 `reward_until`，且奖励未进入pending，重登后领奖窗口关闭；目前无权威击败时刻可安全补发600秒。已新增 `test_legacy_progress_refresh_query_commit_survives_cold_reload`，覆盖253版读取迁移、864秒体力刷新、查询提交、冷重载状态及不重开旧领奖窗；该项1测试通过。
+- 全量回归首跑279项出现1个夹具错误：`test_wood_capture_targets_reject_normal_and_targetless_casts` 用 `object.__new__` 绕过 `DungeonRuntime.__init__`，漏设生产初始化会置为None的 `document_mechanics`。仅修测试夹具补该字段；专项1项通过。修后全量 `E:/Python315/python.exe -B -X utf8 -m unittest discover -s static/yulingong -p test_*.py`：279项通过，330.899秒。之后新增的旧档刷新冷重载用例另单项通过；未宣称已重跑含新增用例的完整集合。
+- 体力边界复核确认864秒周期、800封顶、旧零时间戳、时钟回拨和入场退款路径未发现问题；专项4项通过。测试未覆盖这些每秒边界的既有差异由本轮只读探测核对。
+- 本轮唯一代码改动为测试夹具初始化字段和旧档持久化集成回归；没有修改生产玩法逻辑、真实客户端或真实角色存档。九席继续接续；挑战次数/重置、3/20原始writer、印记交易、词缀刷新扣费、离火提交、赛季标志、双倍掉落和当前客户端原生协议验收仍未闭合。
+
+本轮接续：完整操作码回放隔离、独立导入与当前镜像比对（2026-11-28）
+
+- 复用Bacon、Laplace、Kant、Mencius、Parfit、Noether、Ptolemy、Hilbert、Cicero九个既有智能体，已收齐本轮结果。未重启客户端或操作真实角色存档。
+- 主线程复现真实可达的回放别名：完整32位未知请求0x143B1等绕过精确Yulingong handler后，ReplaySession原先用mid & 0xffff查找旧录制，消耗相应合法请求的响应与游标。新增test_yulingong_replay_opcode.py：修前九种REQUESTS操作码子测试全部失败；native_local_server.py仅将回放key改为完整mid，保留所有原生handler先行分派。
+- 修后回放两项测试覆盖九种请求、三种高16位前缀、FrameReader输入，以及完整32位原生handler和合法精确回放；连同static.test_native_local_server共38项通过（0.275秒，exit 0）。Noether独立核对录制头<hiB与grouping：真实player_speed_candidate.dat的四条请求头/包内opcode一致，新旧规则对这些请求的响应字节及有效游标一致；单独两项回放测试也通过。不得把这个兼容性结论扩大到未检查的其他录制文件。
+- Bacon仅新增static/yulingong/__init__.py，沿用既有路径约定把源码目录加入sys.path。修前四个独立冷导入均报ModuleNotFoundError，修后通过；主线程进一步从工作区根目录以-B -E -X utf8为37个test_*.py分别启动独立进程，37个模块全部导入成功、失败0，消除全套导入顺序掩盖问题。
+- Ptolemy仅更正wood_capture_delay_contract_20261127.txt的过时结论：764017已按34字段解码，行为764015的已解析事件仅持续Effect；fSampDistance=1000不是延迟依据。原始捕获时点、341021结算及CallPendantMonster隐式行为仍未知，未据此改变wood_cast。
+- 其他窄审计未复现新的本地缺陷：捕获提交失败/重试与actor-context隔离、体力时钟/恢复/退款、领奖NPC/实例/截止/满包/幂等/写失败、int32坐标失败回包、同时保留两个可恢复奖励凭证、稀疏节点/训练门禁均保持原生产实现。各审计测试范围有重叠，不相加成唯一全量数。Cicero已撤回“forge_total_score迁移缺测试”的错误结论；专用恢复文件已有直接覆盖，四项定向用例通过。
+- 新增ui_evidence/compare_forge_callback_images_20261128.py与同名JSON，实际执行exit 0并回读核验。mixed/x64/dx12三份SHA均符合既有身份；历史五个锻造完整函数在两个当前文件共十组搜索均0精确命中，同物理offset也全部不同。只证明这些整段字节未精确复现，不能认定函数不存在，也不能移植mixed地址/语义。当前等价函数及客户端原生验收仍未闭合。
+- 原生工具状态：REA MCP的IDA分析返回upstream fetch failed，随后已关闭该会话；CLI doctor默认沙箱因用户目录Win32 5失败，按审批流程在沙箱外重跑后确认Ghidra 12.1.4与Java 25可用。MCP旧环境缺GHIDRA_INSTALL_DIR，不应原样重试；本轮没有成功反编译当前客户端函数，也未修改全局配置或安装新引擎。
+- 较早19项组合运行出现两个MemoryError，随后两个相关用例各自单独通过（25.652秒、9.988秒）；未把该19项组合记为全部通过，也未把资源竞争当作已证实原因。
+- 计数更正：此前279项全量之后单独新增旧档刷新冷重载用例，集合已为280；本轮又新增两项回放用例。最终全量命令E:/Python315/python.exe -B -E -X utf8 -m unittest discover -s static/yulingong -p test_*.py已结束：282项全部通过，418.258秒，进程exit 0；日志static/yulingong/yulingong_replay_opcode_full_20261128.log。此为当前全量验证基准，取代此前279项记录。
+- 目标仍为active。挑战次数权威写回/重置、3/20原始计分writer、赛季领奖标志、印记真实交易、词缀刷新实扣、离火提交、双倍掉落及当前客户端端到端验收仍是未完成项。
+
+执行范围更新：用户明确授权本地离线规则（2026-11-28）
+
+- 用户已回答“允许本地离线规则，优先整套可玩（推荐）”。缺少原服服务端实现的印记、词缀、离火及关联交易现在按客户端已知字段补成明确标注的本地离线规则。继续保留已知原生协议结构、原始资料与本地设计的区别；不得再把缺少原服writer本身当作停止实现的理由。
+- 目标仍是整套玩法可玩。九席转入互不重叠的状态迁移、词缀、印记、冶炼、离火状态机、原生运行时、协议、交易回归与奖励验证；主线程负责集成和实际验收。通过既有回归或发拒绝包不等于目标完成。
+
+本地可玩实现接续（2026-11-28；离火首节点网页闭环及当前源码538项全量已通过）
+
+- 已落盘：v256可选local状态及253/254/255兼容；成功loaded才累计挑战次数；印记生成/选择/重置退款；永久材料的词缀刷新；五种原生wire冶炼模式及完整配平候选；本地离火状态机、NPC开炉、GM四操作；正式双倍体力及固定/随机奖励数量翻倍，首通积分不翻倍。规则详见static/yulingong/LOCAL_OFFLINE_RULES.md，均不冒称原服实现。
+- 已接通战斗效果：印记生命、输出和承伤倍率；已保留战牌属性源；词缀修改真实NPC行及出生Buff。发现原表部分战斗模板攻击为0，新增yulingong_combat.py本地基础值，在词缀前应用；树灵捕捉目标保持原样。150级占位模板补300..450外攻与3000HP，已恢复的非零攻击和非占位HP保留。
+- 离火GM命令已加入instance_id十进制字符串，避免uint64经JS失真，并绑定提交实例；runtime在事务锁内拒绝换场后才执行的旧队列。GM版本6新增离火动作，原v4货币能力仍按v4门槛，展示补算按PRESENTATION_VERSION判断。
+- 已补现有GM页面的本地冶炼卡片，展示真实背包战牌、定向选项、已保存属性和完整配平候选。gm_core和native_yulingong接入同一冶炼事务；真实GUID与位置同时核对，GM回执与扣费/候选/属性在同一存档提交，重复请求从gm_history重放，返回当前金钱/背包/属性。真实临时Coordinator/LiveGM/SQLite专项9项通过（62.668秒）；完整网页到存档闭环另行验收，不据纯请求测试宣称完成。
+- 已取回上次诊断结果：440项，16 failures/286 errors；281个错误来自旧侦察NS夹具缺session_nonce，另有旧炉等级0、离火清怪即胜、未实现拒绝等过时预期。已按真实Store及新规则修正对应夹具，不削弱生产原子性、旧档隔离或失败拒绝。该失败诊断日志为static/yulingong/yulingong_local_integration_diagnostic_20261128.log。
+- 主线程实际回归：原节点/奖励/词缀/本地战斗组合76项通过（3.056秒）；入场必得奖励10项通过（1.179秒，明确驱动离火品质100）；GM核心/社交/展示/货币组合22项通过（19.810秒）。专项结果有重叠，不相加宣称全量总数。其它席专项交接分别保存在各测试文件与规则文档。
+- 真实GM网页离火四动作验收通过，包含HTTP载荷、临时队列、大于JS安全整数的实例ID、宽窄布局和JS异常检查；截图static/yulingong/local_fire_controls_20261128.png。只使用隔离临时队列，未操作真实角色存档或客户端。
+- 前次全量集成503项、433.884秒有1 error，日志static/yulingong/yulingong_local_playable_integration_20261128.log；原因是legacy旧档fixture经runtime._commit触发fireguard，已改由store._commit构造旧档，单项复验1项通过（19.632秒）。保留该次失败结论，不将其记为全量通过。
+- 最终冻结集成已实际完成：E:/Python315/python.exe -u -B -E -X utf8 static/yulingong/run_local_final_20261128.py，538项、440.127秒全部通过，failures/errors/skipped均0，exit 0。包含static/yulingong全套和根目录印记专项；runner总445.488秒，78个相关源码/测试/UI文件SHA256前后无变化（source_changed=[]）。日志static/yulingong/yulingong_local_final_20261128.log，结果与摘要清单static/yulingong/run_local_final_20261128.json。此为当前本地玩法全量基准；各专项不再累加。
+- GM全集66项通过（56.967秒），日志static/yulingong/gm_local_panels_full_20261128.log。Ptolemy隔离冶炼网页脚本check_local_smelter_controls_20261128.py/.cjs已实际运行exit 0：五种模式、keep/discard、大GUID 9007199254740993、费用/字段、8笔临时SQLite请求、1280/760宽度无溢出及零JS错误。该脚本只检查页面与队列，不执行真实扣币。主线程给验收脚本增加可选工作区输出目录，复跑exit 0并实际看图，发现3组label/select同行挤碎标签；仅对gm_ui.js这6处增加既有form-label/full类，反向SHA证明无其他内容变化并保留原CRLF。
+- 布局后UI复验曾有一次90秒TimeoutExpired，未取得当时子进程输出，不能认定原因。Ptolemy补充已捕获stdout/stderr、队列及阶段时序后定向复验exit 0：8341ms完成所有交互，9007ms browser.close返回（关闭666ms）；8请求、五模式、大GUID、候选及宽窄布局、零JS异常均通过，新版宽窄截图已实际看过。没有放宽90秒超时或加入自动重试。日志static/yulingong/smelter_ui_timeout_diagnostic_20261128.log，截图在同名目录。
+- 真实完整网页闭环已执行exit 0：E:/Python315/python.exe -u -B -E -X utf8 static/yulingong/check_local_playable_flow_20261128.py static/yulingong/playable_acceptance_final_20261128。临时Coordinator中1次真实17100001技能产生3个唯一击杀及3铁；真实网页经HTTP/CommandBus/LiveGM完成20笔applied命令（6笔冶炼、14笔离火）。两次定向与一次配平及保留扣币5000→4400；候选/已保存/真实profile/powers同步；品质100、首节点清关及首通积分正确；推进测试时钟2秒后经正常c.poll_replies投递15件随机奖励，pending空。gm_history20、native local receipts仍0，无bridge或浏览器错误；存档证据与原临时存档逐字节一致。report.json、browser_result.json、离火/冶炼截图、browser_trace.zip及offline_inventory.mall.json保存在上述工作区输出目录，报告status=passed。
+- 前次网页运行因测试“恰好三杀”以及跨refresh读取回执的假设失败，Bacon已改为按真实范围击杀核对铁料并捕获同一完成回执；后来一次完整网页运行虽20笔均applied，仍因冻结的测试clock未触发两秒奖励poll而在奖励断言失败，证据保留于static/yulingong/playable_acceptance_20261128。最终脚本只推进测试调度时钟并走正常轮询，不直接改HP、dead、铁料、胜利或奖励；最终通过不回写抹去旧失败记录。
+- 后续SHA比对发现共享native_purchase_store.py在20:42:10被并行修改，相对19:56冻结清单已有变化；未回退或占有该文件，未确定作者。已基于当前共享源码重跑同一538项全套：测试402.056秒、runner407.275秒，failures/errors/skipped均0，exit 0；source_changed=[]，78个受检文件前后稳定，主线程结果回读后再次计算也无变化。结果与清单另存static/yulingong/run_local_shared_store_final_20261128.json，日志static/yulingong/yulingong_local_shared_store_final_20261128.log；这是当前全量基准，不覆盖19:56旧快照和失败记录。
+- 本次网页端到端仅证明临时角色的离火43001首节点，实际HTTP handler/CommandBus/LiveGM后端通过测试app外壳服务网页，不冒称完整GMApp启动流程验收；profile的primary/fight/powers合成及投影已检查，持久化powers只显式比较气血上限。磁盘字节一致指临时Store文件与留存证据副本。当前游戏原生客户端、其他路线/节点及网页断网重连尚未取得本次端到端证明；已有单独会话/写盘/ACK恢复测试不能扩大为这些场景已在网页实测。目标保持active，9席协作位保留。
+
+整套可玩接续：木系真实准入缺陷与隔离客户端准备（2026-11-28）
+
+- 工具连接恢复后已收取旧session63897：exit 1。原生验收准备在无terrain桥时提前加载首领演出配置，角色激活触发None.enable_intros；没有启动游戏。仅修改独占验收脚本，将offline_dungeon_rules.json复制推迟至临时角色初始化结束，移除未用import及不必要会话强引用。新准备session76032已收取exit 0，独立目录static/yulingong/native_preflight_second_20261128的preparation.json已回读：当前dx12 SHA符合e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063，130级羽林验收角色、5000飞羽币及真实战牌均在该目录隔离存档。prepare-only不启动客户端；不可据此宣称原生入场通过。
+- Mencius真实木系最小复现：41001/节点17正常生成树灵，但Coordinator实际341015请求被技能入口unsupported_spell拒绝，accepted/hit均false、HP/环/分/阶段/背包不变。四个震木事件技能均未learned/handled；现有注入接受反馈测试未覆盖此入口。已授权Mencius最小修复场景技能准入并重跑实际捕捉到领奖退出流程。
+- Laplace真实营地3已76/76击杀、42次施法，两波/胜利/入包/幂等轮询/退出通过；营地2在120次施法时344/576、营地4为181/385，属于先前验收施法上限而非已证实生产故障；总首领仍因五统领未通未入场。后续改合理有界施法数继续验证，不直接填通关或HP。
+- Bacon目录检查270有效槽位均可达、无门禁循环；路线1共21关、单倍总耗455体力，解锁后再入路线2需累计475。此为纯目录/门禁证据，不冒称21关实战。已安排连续闯关脚本使用测试时钟与真实体力恢复，不直接写cleared。
+- 新增五模式网页交易、冷重连退出、网页丢ACK及真实GMApp验收脚本已静态准备完成；动态结果未收回前不列为通过。资源调度保持约两项重型验收并行，九个原智能体协作位继续复用。
+- Noether已确认赛季/周期/终局及其他功能的现有缺口；已授权本地赛季6/表变体18、周一05:00 Asia/Shanghai周期的纯业务模块及测试，保留历史首通与永久领奖防重，后续接入共享存档与操作入口。未知原服writer不阻塞本地实现。
+- Computer Use初始化可导入sky，但list_windows返回native pipe不存在；尚无Windows UI输入或游戏窗口截图，不能声称界面验收通过。
+
+真实木系、全部冶炼网页、完整GMApp及原生载入里程碑（2026-11-28）
+
+- Mencius已修native_gameplay.py的震木场景授予和准入：0x187只投影四个本地事件技能，须匹配当前捕捉实例/角色/场景及真实preflight；不永久加入职业技能。新增test_yulingong_wood_scene_skills.py的2项回归通过（18.093秒）。真实check_local_wood_playable_20261128.py最终exit0：三次真实捕捉命中，rings5→2、score0→9；341009迎战后17100001杀首领HP3000→0；奖励NPC发13种绑定物品各1，重谈不重发，正常退出重登保留。仍只覆盖路线1/震木首节点；旧wood_skill_session的先拒绝再注入accepted夹具出现过时断言，正迁移，不据旧538基线宣称新源码全套通过。
+- Parfit五模式真实网页验收exit0，16笔命令全部applied；实际总扣1400飞羽币，20000→18600，最终无候选。火/木普通、土淬炼、水定向两属性、金配平四属性总7档均保留通过，并验证普通/配平放弃及配平刷新网页恢复。报告static/yulingong/smelter_all_modes_20261128/212258_54311493/report.json已回读status=passed；13张截图、HAR/trace及存档证据在同目录。首轮212147_d7d032f1为脚本备份断言误拦正常临时进场，已保留失败报告；仅修脚本，不改生产，9受检文件SHA稳定。淬炼本次恰好成功，未据此宣称失败分支实网页通过。
+- Hilbert完整gm_server.GMApp实际验收exit0：真实App.state/role、HTTP/handler/CommandBus/LiveGM、角色选择和未知角色拒绝、owner lock、shutdown/worker退出通过；5applied中冶炼定向21011并保留、5000→4800，profile/fight/powers同步；离火start/heat/cool温度500→680→480。夹具原入场已有1个临时备份，脚本改为核对GMApp前后备份集合/字节不变；首轮脚本断言失败保留。无生产变更，无GM bridge错误；不扩大到固定端口发现、浏览器DOM或其他路线。
+- 原生首次运行在prepare被并行修改native_raid_team.py第418行的意外缩进阻塞。主线程仅移除该行4个多余空格，保留既有team_changed调用与其他协作改动，AST通过；相关离队专项通过。另一个预共建测试失败于执行leave前的超时STATUS/CONFIRMED断言，保留该独立失败，未扩大修复到其他协作业务。
+- 下一次原生准备成功但现有启动器拒绝非管理员令牌；第一次UAC子进程exit1且未生成新验收日志，未捕获其原始错误，不能确认唯一原因。另查Windows PowerShell各ExecutionPolicy作用域均Undefined；随后经系统管理员/单次进程脚本策略授权已实际运行并完成，主线程收取session45058 exit0。未关闭现有启动器的SHA、隔离、防火墙或watchdog校验。
+- 当前原生报告static/yulingong/native_client_20261128_223339_048/native_verification.json已回读：status=native_scene_loaded、completed_normally=true、yulingong_native_loaded=true、cleanup_verified=true。实际dx12 PID83176自然载入10001；验收器明确注入QUERY/CHALLENGE后，客户端自然载入43001，实例6008185301707607985 active/node1。full_native_playthrough_verified=false，没有原UI点击或截图，不冒称原生战斗/领奖/退出闭环。
+- owned会话offline_sessions/7cff7e3076204fd18fde95758a8f0ff4.json为complete，replay_cleanup=restored、firewall_cleanup=complete、cleanup_errors=[]；SavedPacket前后SHA均e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855。角色与Store仍在独立QA根，直接JSONL为UTF8；旧Windows PowerShell重定向日志中文曾被误解码，仅给后续wrapper显式设UTF8，不重跑已通过原生载入。
+- 当前继续实施257可选季/周期元数据、真实GM赛季入口、终局词缀及成长天赋，保留原256含义和旧档四字段兼容。九席保留；21关连续实战、冷重连退出、网页丢ACK和最新全套仍待对应实际结果，不预填完成。
+
+257宿主接线进行中（2026-11-28，本轮主线程）
+- native_yulingong已接prepare_cycle/prepare_result/prepare_failure；QUERY和entry使用current-round gate，历史首通不清。胜负cycle_result幂等，胜利EXP与终局记录同草稿；训练不进度/扣额/加经验。木超时guard同步真实failure草稿。
+- gm_season/gm_final/gm_growth共用transaction_lock/GM回执单次commit；季资格取宿主实际历史/实际profile，settle冻结，claim/inherit永久防重；错误season/复用不同命令ID/提交失败均不写草稿。
+- catalog boss门禁改取前五camp实际最后非零节点，兼容终局稀疏布局。query可投影真实final最高分和boss_value，不编造未知外层43DF字节。普通recon gate遵守current-round；终局本地编辑走GM，拒绝无效消耗普通刷新材料。
+- 新增test_yulingong_campaign_host.py内存事务9项通过；最近host/catalog/protocol/affix组合51项通过(新增第9项后单独host9项通过)，重叠不相加。
+- 新增test_yulingong_campaign_session.py实际临时Coordinator+磁盘Store+LiveGM+CommandBus+冷重连赛季领取链1项通过，20.169秒exit0，日志static/yulingong/campaign_session_20261128.log。历史master为明确夹具，不声明实际技能通关。
+- Bacon连续实战第一轮1—12关通过、13关死亡(HP279后降0)，报告campaign_playthrough_20261128_224439；有catalog源漂移，不是冻结基准通过。脚本正在补真实治疗/复活策略，未注入HP/死亡/通关。
+- 九席分工继续：Kant schema；Noether失败hook后hunyuan；Parfit实际成长profile/战斗；Hilbert GM/UI+季奖网页；Laplace终局/土水实战；Mencius真实GUID方案/本地战力；Ptolemy真实gear；Cicero本地history/honor；Bacon连续实战。新全套未跑，旧538项仍仅旧快照。
+
+2026-11-29 00:22+08 继续（目标仍未完成，用户已授权本地离线规则优先整套可玩）：
+- 战力统一实际primary/fight与Decimal公式，部署小型zhanli_catalog，不改全局_ratings。host/plans/growth定向58项通过；plans后续扩为38项。终局实际GM配置/冻结/加载/冷重连专项1项通过21.227秒，未声称终局实战通关。
+- 修复真实native丢弃方案战牌后残留288外攻：Discard在同草稿重组profile，写盘成功后才安装。新增真实请求/失败/重试专项通过；与旧inventory_discard合跑8项有1既有achievement断言失败，内存撤销本补丁的负控制确认同样失败，未把8项称全通过。见native_discard_bonus_fixed_20261128.log及discard_reload_negative_control_verified_20261129.log。
+- 火营退出应回世界profile，修正旧测试基准；root失败hook23项+实际火营profile1项共24项通过20.130秒，日志campaign_runtime_rating_fixed_20261128.log。
+- camp2实际完整战斗诊断在cast195遇到Exact successful shared Store required before speed install，未到旧末怪停伤点；报告check_local_combat_camps_20261128.camp2.diagnostic.json保留。主线程已写第一版顺序修补：成长/season准备移至speed封存前，成长资源显式重封action，phase结束后才安装profile；原Store/profile严格校验保留。原失败23项及原action/speed守卫47项通过，新增实际胜利/升级回归尚在跑，暂不记根因已验收。
+- GM赛季真实浏览器闭环通过exit0，session14690已收；4次HTTP/3唯一请求/3持久回执，领取与继承ACK失败同ID重试不重复；实际战力205372。report在gm_season_browser_20261129_001858，核心14及额外监控63文件无变化。历史十阶为夹具，非实战证明。
+- resume/exit最终失败报告保留：完成离火后的冷重连按既有Travel契约正常返城，旧脚本却要求同实例；正在改验收为active重连与complete返城分别验证，尚未重跑通过。
+- 魂渊独立host33+纯模块70共103项通过（5.872秒），未挂共享hook的旧测试不能算生产闭环。当前接career场景/owner，Kant接schema，Noether接死亡/退出/钱包，Hilbert接GM；实际Coordinator十波/claim/quit仍待验证。未知43CD..43D4 codec未编造。
+- 队伍确认纯服务19与真实双Coordinator宿主11项分别通过，真实原子多人准入、共享羽林宫战斗/奖励仍未完成。Cicero继续独立事务适配。
+- 21关脚本已补真实药品/体力恢复及34项依赖指纹，暂等胜利提交修复后实跑。gear真实专项正在slot2执行，slot1给胜利回归；新全套runner已扩范围但未取得新全量结果。
+
+2026-11-29 00:38+08 实战与新回归进展：
+- 第一版胜利顺序修补实际level-up单项通过：events严格为store→speed→profile，expected_store与成功Store无差异；准备回调实测修改HP上限60797→60977及最高战力125514→126668，证实此前同草稿在speed封存后变更，未证明嵌套二次提交。原CAS仍在；独立静态审查未发现新增可触发缺陷。
+- 最小2项首轮1过1失败：故障注入case因6次攻击未击杀而未触达写盘，尚不能判故障恢复通过；Laplace正在修调度。不得把2项记为全过。
+- 主线程完整camp2实战已通过exit0，报告camp2_phase_order_fixed_20261129.json/同名.log：205次实际accepted施法，576/576从完整HP自然击杀，最终phase=complete，playerHP44722/60797，exit_verified=true，151.341秒；诊断状态bounded_no_stall/stop_reason=terminal。10个实际审计核心源无漂移；未种HP/dead/完成/奖励，旧失败诊断保留。这是camp2实战，不是整路线通关。
+- Kant补魂渊schema后campaign_state/local_state共62项通过1.252秒（新增8项）；拒绝错误版本/结构/层号/倍率/体力费，真实临时Store落盘与失败原子覆盖。
+- gear实际会话首轮遇到冷读物品排序断言：序列化按格位、内存按插入顺序；正在改测试快照按真实GUID对齐，仍比较全部字段，没有据此改生产。
+
+2026-11-29 00:43+08 新闭环结果：
+- 胜利最小真实回归两项均通过20.912秒，exit0/session78572已收。失败注入正确经过既有guard排队，存档/profile不变；一次原phase重试顺序store_failed→retry_queued→store→speed→profile，仅一次成功最终提交。日志test_yulingong_victory_phase_commit.rerun_20261129.log，6源无漂移。首轮1项失败保留，失败原因是测试错误地要求OSError直达调用方而未按既有guard处理后的原phase重试契约观察。
+- gear实际全链复验1项通过33.925秒exit0：兑换/凭证开启/打磨/独立淬炼/分解/四符合成/方案切换profile；同ID、真实写盘失败、ACK失败和冷重连防重通过，23持久回执，余额48550，19000=53/19699=11、roll8、外攻上下限各+100。16源无漂移；只修测试排序，未改生产。
+- 主线程直接执行新版resume/exit，exit0、status=passed/stage=done，17源无漂移。first_entry/active_cold_resume/reward_poll/complete_cold_return/second_entry_and_exit五检查点均完成；两次冷建Coordinator/Store/State，active保留同实例，complete按契约返城，无二次奖励/叠属性。日志resume_exit_main_20261129_0041.log及同前缀.sources.json，旧失败报告不删。
+- 魂渊GM四操作query/challenge/claim/quit和实际panel控件已挂接，GM_VERSION仍7；75项轻量定向通过1.434秒exit0，node --check通过，日志gm_hunyuan_regression_20261129_003633.log。定版gm_core=e0268dfa844df96b696e3f9dad1aa02f072326529399f8e5eedaab10c7b016d0，gm_ui=d7041cda82fb42e9860684262ac2f4caa933834253c82cff42baa137485113a8。真实网页魂渊仍待执行。
+- Noether共享死亡/转场/退出/钱包hook已冻结，报告142项轻测通过；实际魂渊7项由主线程直接接管运行，日志hunyuan_session_main_20261129_0043.log，尚未取得结果。21关长验证等该新宿主关键路径确认，仍未重跑，不得写整套已完成。
+
+2026-11-29 接续会话01a2254f：
+- 已读取上轮最后失败调用。录制1105013和frame helper字节相同，不能靠替换helper修好；原NeedsStatusFunc明确禁止StatusBattle。旧spawn轮询在警戒距离100内先触发aggro，已按其他真实fixture将初次生成采样移至2000外，并在疾跑前断言非战斗；原技能门禁未改。
+- 该修正触达真实生产错误：NPC致死时HunyuanDungeon._commit在incoming_speed封存后才prepare_failure，导致Exact successful shared Store required before speed install。失败日志hunyuan_session_resume_20261129.log保留。native_dungeon_runtime.py现在在incoming target/speed封存前将魂渊失败写入同一草稿，保留原Store及速度严格校验。
+- 实际执行魂渊session7项全部通过，49.220秒、exit0（session26127已收）；涵盖十波真实完整HP击杀、领取/退出/冷重连、loading退款、active首波断线不退、入场/领取/退出写盘失败及重试、疾跑状态下原NPC攻击致死。日志static/yulingong/hunyuan_session_order_fixed_20261129.log。
+- 实际host/shared组合55项通过，9.210秒、exit0，日志static/yulingong/hunyuan_host_shared_resume_20261129.log。各专项重叠不相加宣称全量。全量runner补入新team_store源码指纹与测试，但最新全量尚未执行。
+- 首路线21关真实连续会话已启动，session97966；输出static/yulingong/campaign_playthrough_resume_20261129及同名.log，尚未收结果。两席独立接续：Singer负责魂渊网页到临时Store闭环（slot2），Lorentz负责多人writer/原子准入/共享战斗剩余链；共享生产源由主线程集成。
+
+2026-11-29 接续：魂渊冷重连与连续实战容量
+- 魂渊实际疾跑致死后的冷重连复现0 != 60617；native_dungeon_runtime.recover_disconnected_death实例识别加入hunyuan。新增真实NPC致死写盘失败同次重试，保留Store/Entry/RNG，修后8项实际Coordinator会话全部通过46.989秒exit0，日志hunyuan_full_recovery_20261129.log；旧失败hunyuan_death_cold_reconnect_20261129.log保留。通用incoming/speed owner 34项通过17.529秒，日志incoming_speed_regression_20261129.log。
+- 21关campaign_playthrough_resume_20261129实际exit1：前12关通过，第13关385击杀获胜、HP52732/60797，但32格初始包已占31格，17种奖励按正常契约留pending；source_changed=[]。不记整路线通过。
+- 只改QA准备：经真实商城0x3A6B购买9790永久40格包，正常0x3E80安装两次，32→72→112格；保留GUID与扣费/写盘断言。新版campaign_playthrough_bags_20261129已启动session66473，真实购包两次及首2关已通过，整路线尚未收结果。
+
+2026-12-03 接续：羽林宫多人原生战斗与回归
+- 修正 test_yulingong_team_host.py 的真实双Coordinator战斗链：GM组队只负责队伍准入；战斗通过职业技能请求、EntrySkills签发的阶段包和Coordinator.accepted_combat处理。之前手工构造通用0x15f包被EntrySkills的凭证门禁正确拒绝，不能据此判生产战斗失败。修后验证原生NPC HP下降、两名成员Store中的HP/dead一致、队友收到NPC血量同步，并确认共享运行记录缺失时战斗停止且Store字节不变。
+- 重跑队伍/宿主/TeamStore/TeamRuns四个模块共59项，104.215秒，全部通过。日志输出本轮直接核验；未覆盖旧的全量结果。
+- 单人羽林宫Coordinator与本地NPC战斗合计18项首轮有17项通过；唯一失败是退出副本后仍要求保留副本内60797生命上限。实际回到世界后Store与当前世界profile上限均为60617。只修正该验收断言；其余17项首次通过，修正用例单独复测通过（18.843秒）。
+- Python 5个受影响模块py_compile及node --check gm_ui.js通过。未启动真实客户端。
+- TeamRuns仍是进程内运行记录；进程重启后的共享运行恢复尚未实现。记录缺失时的fail-closed路径会拒绝战斗并保留Store，但不能称为冷启动恢复或多人玩法完成。
+- static/yulingong/run_local_final_20261203.log是此前1134项全量结果（81 failures、47 errors、5 skipped）；本轮没有重跑该全量命令，也没有覆盖或把它算作本轮结果。
+- 继续审查冷启动恢复边界：TeamHost.confirmations._records、ReadyTicket所绑定的lease/nonce和TeamRuns._runs都只存在内存；各Store中的gm_history仅保存原请求、原成员顺序和实例结果，不能证明重连后的新会话再次获准。没有新增按Roster重建运行的路径，维持拒绝战斗。扩展双Coordinator真实技能用例：原存档回执仍在时重建空TeamHost/TeamRuns，Coordinator停止并发0x1343，两个Store字节不变；定向用例1项通过，24.129秒。冷启动共享恢复仍待具备明确重新授权的协议。
+- 当前源码21关实战复验：旧same_week报告42个指纹中20个已漂移，故重新执行。首轮在离火节点发现tianbofu_dungeon.fire_action重复局部导入遮蔽模块级build_system_chat，修复后重跑报告status=passed、21/21节点、1755次真实Coordinator施法；实际商城扩容32→112格，体力消费455、恢复355，临时存档证据字节一致，42个源码指纹运行前/后及当前均无漂移，production_writes=false。报告static/yulingong/campaign_playthrough_current_20261203_rerun/report.json；首次失败报告保留在campaign_playthrough_current_20261203/report.json。此证据覆盖本地Coordinator连续流程，不覆盖浏览器或原生客户端。
+
+2026-12-03 后续：宿主夹具基线与全量复跑
+- `test_yulingong_local_gm_runtime.py` 初始化临时挑战后显式调用 `c.hunyuan.query()`，避免首次只读查询创建Hunyuan周期状态并污染不变快照。该模块6项通过。
+- 冶炼夹具在Store中新增战牌后先冷重连，再开始快照断言；入场后新增普通背包战牌会在重连时被现有自动方案规则选中并正确改变羽林宫属性，所以测试以Store重建后的profile为基线。`test_yulingong_local_gm_smelter.py` 9项通过，原交易余额及属性断言保留。
+- 木系状态边界4项通过。全量runner `run_local_final_20261128.py` 对当前源码重跑1135项：failures=0、errors=0、skipped=5、source_changed=[]，测试611.954秒、总计616.994秒；报告`static/yulingong/run_local_current_20261203.json`、日志`static/yulingong/run_local_current_20261203.log`。runner退出码1仅因其策略要求skipped=0。
+- 5项skip属于默认关闭的`YulingongFinalHostTransactionTests`。单独设置`YULINGONG_FINAL_HOST=1`试跑5项得到1 pass/4 errors：fixture没有经合法流程解锁普通十阶大统领，4项配置/准入调用被生产代码按契约拒绝；没有伪造cleared状态。Route11终局真实宿主交易与实战验证仍未完成。

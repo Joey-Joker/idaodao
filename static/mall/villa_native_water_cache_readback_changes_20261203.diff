@@ -1,0 +1,257 @@
+--- before_cache/villa_native_water_20261203.js
++++ after_cache/villa_native_water_20261203.js
+@@ -6,16 +6,36 @@
+ const hex=(p,n)=>Array.from(new Uint8Array(p.readByteArray(n)),b=>b.toString(16).padStart(2,'0')).join('');
+ const specs=[['paint_style1',1,0,1],['erase_style1',0,1,0],['paint_style2',1,0,2],['erase_style2',0,1,0]];
+ let armed=false,started=false,waiting=false,failed=false,index=0,brush=null,voxel,manager,pending;
+-let lookup,voxelLookup,voxelManager,getCache,construct,paint,commit,destruct,getVersion;
++let lookup,voxelLookup,voxelManager,getCache,getBorderInfo,construct,paint,commit,destruct,getVersion;
+ let borderRows=[];
+ function snapshot(){
+  const grid=voxel.add(0x68).readPointer(),cells=[],info=Memory.alloc(0x70);
+  for(let y=0;y<47;y++)for(let x=0;x<47;x++){const style=grid.add(y*47+x).readU8();if(style)cells.push([x,y,style]);}
++ const count=voxel.add(0x140).readU32(),nodes=[voxel.add(0x130).readPointer()],seen=new Set(),borders=[];
++ const borderInfo=Memory.alloc(0x18);
++ if(count>47*47)throw Error('native water border RID count invalid: '+count);
++ while(nodes.length){
++  const node=nodes.pop();if(node.isNull())continue;
++  const address=node.toString();
++  if(seen.has(address)||seen.size>=47*47)throw Error('native water border RID tree is cyclic or too large');
++  seen.add(address);
++  const cellIndex=node.add(0x20).readS32();
++  if(cellIndex<0||cellIndex>=47*47)throw Error('native water border index invalid: '+cellIndex);
++  borderInfo.writeByteArray(new Uint8Array(0x18));
++  getBorderInfo(voxel,borderInfo,cellIndex);
++  borders.push({index:cellIndex,rid: borderInfo.add(8).readU64().toString(),
++   rid_map:node.add(0x28).readU64().toString(),template:borderInfo.readS32(),
++   native_shape_code:borderInfo.add(0x10).readS32()});
++  nodes.push(node.readPointer(),node.add(8).readPointer());
++ }
++ if(borders.length!==count)throw Error('native water border RID tree count differs');
++ borders.sort((a,b)=>a.index-b.index);
+  return {cells,voxel_dimensions:[voxel.add(0xf8).readS32(),voxel.add(0xfc).readS32()],
+   voxel_origin:[0xc0,0xc4,0xc8].map(o=>voxel.add(o).readFloat()),
+   cached_version:getVersion(manager.add(0x18).readPointer(),uint64(config.land)),
+   pending_cells:getCache().add(0x30).readU32(),pending_edges:getCache().add(0x58).readU32(),
+-  borders:borderRows.map(row=>{const found=lookup(manager.add(0x18).readPointer(),uint64(row.rid),info)!==0;
++  border_cache:{source:'original_voxel_getter_0x2e30790',rid_count:count,borders},
++  message_borders:borderRows.map(row=>{const found=lookup(manager.add(0x18).readPointer(),uint64(row.rid),info)!==0;
+    return {...row,found,...(found?{actual_template:info.add(8).readS32(),
+     actual_position:[0x2c,0x30,0x34].map(o=>info.add(o).readFloat())}:{})};})};
+ }
+@@ -59,6 +79,7 @@
+   voxel=voxelLookup(voxelManager,uint64(config.land));
+   if(voxel.isNull())throw Error('current land voxel unavailable');
+   lookup=fn(0x36d5290,'uchar',['pointer','uint64','pointer']);getVersion=fn(0x36d7e10,'int',['pointer','uint64']);
++  getBorderInfo=fn(0x2e30790,'pointer',['pointer','pointer','int']);
+   getCache=fn(0x2e26b30,'pointer',[]);construct=fn(0x2e2cce0,'pointer',['pointer','int','int']);
+   paint=fn(0x2e2d6b0,'void',['pointer','pointer']);commit=fn(0x2e2cff0,'uchar',['pointer']);
+   destruct=fn(0x2e2ce00,'void',['pointer']);
+--- before_cache/run_villa_native_water_20261203.py
++++ after_cache/run_villa_native_water_20261203.py
+@@ -31,6 +31,8 @@
+         evidence = function_evidence(address)
+         start, end = (int(x, 16) for x in evidence['range'])
+         guards.append(dict(address=start, hex=native.rd(start, end-start).hex()))
++    # 原unwind元数据拆分了此函数；保护完整入口至两个返回分支。
++    guards.append(dict(address=0x2e30790, hex=native.rd(0x2e30790, 0xff).hex()))
+     config = dict(guards=guards, land=str(next(iter(catalog.local_lands()))))
+     frozen = HERE/'backups/villa_native_water_20261203'/str(time.time_ns())
+     frozen.mkdir(parents=True)
+@@ -83,6 +85,7 @@
+             config=config, manifest=manifest, frozen=str(frozen),
+             boundaries=['QA指定格子和笔刷配置；不是鼠标射线或Flash选择的证据。',
+                         '原笔刷校验、预览、动作管理、发送器、真实网络及原回包消费者参与。',
++                        '包边独立枚举原voxel的RID树，并调用0x2E30790读模板与RID；回包消息另行保留。',
+                         '本轮数据验证；不代表GPU验收。'])
+         output = frozen/'native_water_failure.json'
+         if len(owned) == 1:
+--- before_cache/verify_villa_native_water_20261203.py
++++ after_cache/verify_villa_native_water_20261203.py
+@@ -8,6 +8,21 @@
+ HERE = Path(__file__).resolve().parents[2]
+ sys.path.insert(0, str(HERE))
+ from housing_villa_dig_protocol import decode, decode_reply
++
++
++def verify_border_cache(state, saved):
++    expected = {row[0]: row for row in saved.get('water', {}).get('borders', [])}
++    cache = state['border_cache']
++    rows = cache['borders']
++    actual = {row['index']: row for row in rows}
++    if (cache['source'] != 'original_voxel_getter_0x2e30790'
++            or cache['rid_count'] != len(rows) or len(actual) != len(rows)
++            or set(actual) != set(expected)):
++        raise ValueError('原水体包边缓存格索引或数量与落盘不同')
++    for index, row in expected.items():
++        current = actual[index]
++        if current['rid'] != str(row[1]) or current['rid_map'] != str(row[1]) or current['template'] != row[2]:
++            raise ValueError('原水体包边缓存RID或模板与落盘不同')
+ 
+ 
+ def audit(token):
+@@ -72,16 +87,20 @@
+         for state in (synced['after'], complete['after']):
+             if sorted(state['cells']) != sorted(cells) or state['pending_cells'] or state['pending_edges']:
+                 raise ValueError('原水格回包消费或编辑缓存清理不符')
++            verify_border_cache(state, saved)
+         if len(cells) != (9 if expected_style else 0) or any(row[2] != expected_style for row in cells):
+             raise ValueError('落盘水格数量或样式不同')
+         saved_borders = {str(row[1]): row for row in saved.get('water', {}).get('borders', [])}
+-        actual_borders = {row['rid']: row for row in complete['after']['borders']}
++        actual_borders = {row['rid']: row for row in complete['after']['message_borders']}
+         if set(saved_borders) != set(actual_borders):
+             raise ValueError('原同步包边RID与落盘不同')
+         for rid, row in saved_borders.items():
+             actual = actual_borders[rid]
+-            if actual['template'] != row[2] or max(abs(a-b) for a, b in zip(actual['position'], row[3:6])) > .02:
+-                raise ValueError('原同步包边模板或位置与落盘不同')
++            if (actual['template'] != row[2]
++                    or max(abs(a-b) for a, b in zip(actual['position'], row[3:6])) > .02
++                    or min(sum((a-sign*b)**2 for a, b in zip(actual['rotation'], row[6:]))
++                           for sign in (1, -1)) > 4e-10):
++                raise ValueError('原同步包边模板或变换与落盘不同')
+         if (result.operation != command.operation or result.version != command.version+1
+                 or result.version != saved['version'] or result.version != complete['version']
+                 or result.version != complete['after']['cached_version']):
+@@ -96,10 +115,11 @@
+         if sha256(Path(item['frozen']).read_bytes()).hexdigest() != item['sha256']:
+             raise ValueError('冻结的原水体验收源发生变化')
+     output = root/(token+'.native_water.audit.json')
+-    result = dict(schema='villa-native-water-audit-v1', session=token, passed=True, goal_status='active',
++    result = dict(schema='villa-native-water-audit-v2', session=token, passed=True, goal_status='active',
+         versions=versions, water_cell_counts=[9, 0, 9, 0], border_counts=border_counts,
+         optional_general_entity_lookup_found=found_counts,
+         current_original_brush_action_generation=True, current_original_network_submission=True,
++        original_border_cache_matches_persistent_state=True,
+         original_water_cache_matches_persistent_state=True, cleanup_verified=True,
+         report_sha256=sha256(path.read_bytes()).hexdigest(), hook_sha256=report['hook_sha256'],
+         lifecycle_sha256=sha256(lifecycle_path.read_bytes()).hexdigest(),
+--- before_cache/check_villa_native_water_probe_20261203.py
++++ after_cache/check_villa_native_water_probe_20261203.py
+@@ -1,5 +1,6 @@
+ """离线核对新增QA笔刷的原字段写入；不代替实机编辑与发送验证。"""
+ import ast
++from copy import deepcopy
+ from hashlib import sha256
+ import json
+ from pathlib import Path
+@@ -11,12 +12,25 @@
+ from static.mall.emulate_empty_actor import CPU, OUTPUT
+ from static.mall.inspect_villa_edit_flags_and_refresh_20261201 import run_window
+ from static.mall.inspect_villa_entity_create_transform_20261130 import function_evidence, native, current_vtable_evidence
++from static.mall.verify_villa_native_water_20261203 import verify_border_cache
+ 
+ 
+ def main():
+     functions = [function_evidence(a) for a in (0x2e2cce0, 0x2e2d6b0, 0x2e2dda0,
+         0x2e2dce0, 0x2e2cff0, 0x36dae10, 0x2e2b020)]
++    cache_windows = []
++    for start, end in ((0x2e30790, 0x2e3088f), (0x100f6a0, 0x100f70d),
++                       (0x14b2320, 0x14b24ff), (0x2e30c60, 0x2e30fce)):
++        code = native.rd(start, end-start)
++        decoded = [dict(address=hex(ins.address), bytes=ins.bytes.hex(),
++                        asm=(ins.mnemonic+' '+ins.op_str).rstrip())
++                   for ins in native.MD.disasm(code, start)]
++        if sum(len(bytes.fromhex(row['bytes'])) for row in decoded) != len(code):
++            raise ValueError(('原水体缓存指令范围不完整', hex(start), hex(end)))
++        cache_windows.append(dict(range=[hex(start), hex(end)], historical_sha256=sha256(code).hexdigest(),
++                                  instructions=decoded))
+     instructions = {row['address']: row['asm'] for f in functions for row in f['instructions']}
++    instructions.update({row['address']: row['asm'] for f in cache_windows for row in f['instructions']})
+     checks = {
+         '0x2e2ddf9': 'mov qword ptr [rip + 0x43b4da0], rax',
+         '0x2e2de07': 'mov dword ptr [r14 + 0x84], eax',
+@@ -33,6 +47,24 @@
+         '0x36dbc2b': 'call 0x36d7e10',
+         '0x36dbc5c': 'call 0x1d4f150',
+         '0x2e2b0c7': 'mov dword ptr [rax], ebx',
++        '0x2e3079c': 'mov r9d, dword ptr [rcx + 0x90]',
++        '0x2e307a6': 'mov r10, qword ptr [rcx + 0x88]',
++        '0x2e307c5': 'mov rsi, qword ptr [rsi + 0x50]',
++        '0x2e307e6': 'lea rbp, [rcx + 0x120]',
++        '0x2e307f5': 'mov rdi, qword ptr [rbp + 0x10]',
++        '0x2e30800': 'lea rdx, [rdi + 0x20]',
++        '0x2e30856': 'mov rcx, qword ptr [rbx + 0x28]',
++        '0x2e3085a': 'mov eax, dword ptr [rsi + 8]',
++        '0x2e30862': 'mov dword ptr [r14], eax',
++        '0x2e30865': 'mov eax, dword ptr [rsi + 0xc]',
++        '0x2e30868': 'mov dword ptr [r14 + 0x10], eax',
++        '0x2e3086f': 'mov qword ptr [r14 + 8], rcx',
++        '0x100f6fb': 'mov dword ptr [rbx + 0x20], eax',
++        '0x14b24ca': 'mov dword ptr [rax + 0x20], ecx',
++        '0x14b24dd': 'inc dword ptr [rsi + 0x20]',
++        '0x2e30eea': 'lea rcx, [rdi + 0x120]',
++        '0x2e30fb8': 'call 0x14afe00',
++        '0x2e30fbd': 'mov qword ptr [rax], rbx',
+     }
+     for address, expected in checks.items():
+         if instructions[address] != expected:
+@@ -72,6 +104,50 @@
+         probes.append(dict(name=name, constructor_action=action, original_fields=list(values),
+             interpreted_instructions=cpu.steps,
+             excluded=['实体初始化', '全局临时RID计数', '画刷范围循环与场景校验', '缓存预览与GPU', '网络提交']))
++    cache_field_probes = []
++    for found in (True, False):
++        cpu = CPU(b'')
++        source, tree, output = OUTPUT+0x1000, OUTPUT+0x2000, OUTPUT+0x3000
++        cpu.write(source+8, 123, 4)
++        cpu.write(source+0xc, 7, 4)
++        cpu.write(tree+0x28, 0x7e00000000000011, 8)
++        cpu.write(output+0x10, 0xaabbccdd, 4)
++        cpu.reg.update(rsi=source, rbx=tree, r14=output)
++        run_window(cpu, 0x2e30856 if found else 0x2e3087b, {0x2e30873, 0x2e30887})
++        values = (cpu.read(output, 4), cpu.read(output+8, 8), cpu.read(output+0x10, 4))
++        if values != ((123, 0x7e00000000000011, 7) if found else (0, 0, 0xaabbccdd)):
++            raise ValueError(('原包边getter输出字段不符', found, values))
++        cache_field_probes.append(dict(hash_key_found=found, original_fields=list(values),
++            interpreted_instructions=cpu.steps, scope='仅原输出拷贝分支；非hash/tree查找或实机缓存'))
++    rid = 0x7e00000000000011
++    saved = dict(water=dict(borders=[[1104, rid, 123, 0., 0., 0., 0., 0., 0., 1.]]))
++    populated = dict(border_cache=dict(source='original_voxel_getter_0x2e30790', rid_count=1,
++        borders=[dict(index=1104, rid=str(rid), rid_map=str(rid), template=123, native_shape_code=7)]))
++    empty = dict(border_cache=dict(source='original_voxel_getter_0x2e30790', rid_count=0, borders=[]))
++    cases = [('empty', empty, {}, True), ('populated', populated, saved, True)]
++    for key, value in (('index', 1105), ('rid', str(rid+1)), ('rid_map', str(rid+1)), ('template', 124)):
++        stale = deepcopy(populated)
++        stale['border_cache']['borders'][0][key] = value
++        cases.append(('stale_'+key, stale, saved, False))
++    for name, rows in (('missing', []), ('duplicate', populated['border_cache']['borders']*2)):
++        stale = deepcopy(populated)
++        stale['border_cache']['borders'] = rows
++        stale['border_cache']['rid_count'] = len(rows)
++        cases.append((name, stale, saved, False))
++    for key, value in (('rid_count', 2), ('source', 'reply_message')):
++        stale = deepcopy(populated)
++        stale['border_cache'][key] = value
++        cases.append(('invalid_'+key, stale, saved, False))
++    consistency_probes = []
++    for name, state, persistent, expected_success in cases:
++        try:
++            verify_border_cache(state, persistent)
++            accepted = True
++        except ValueError:
++            accepted = False
++        if accepted != expected_success:
++            raise ValueError(('包边缓存审计未区分有效数据与失配', name, accepted))
++        consistency_probes.append(dict(name=name, accepted=accepted, expected=expected_success))
+     sources = []
+     for name in ('villa_native_water_20261203.js', 'run_villa_native_water_20261203.py',
+                  'verify_villa_native_water_20261203.py', 'run_villa_client_verify_20261128.py'):
+@@ -82,12 +158,15 @@
+     result = dict(schema='villa-native-water-probe-preflight-v1', passed=True,
+         runtime_started=False, scope='本地历史原指令窗口检查新增QA字段；非实机笔刷或发包结果。',
+         sources=sources, instruction_checks=checks, probes=probes, tables=tables,
++        cache_code_windows=cache_windows, cache_field_probes=cache_field_probes,
++        cache_consistency_probes=consistency_probes,
+         producer_sha256=sha256(Path(__file__).read_bytes()).hexdigest())
+     output = Path(__file__).with_name('villa_native_water_probe_preflight_20261203.json')
+     output.write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
+     if json.loads(output.read_bytes()) != result:
+         raise ValueError('原水体QA预检读回不一致')
+-    print(json.dumps(dict(output=str(output), passed=True, instruction_checks=len(checks), probes=len(probes)), ensure_ascii=False))
++    print(json.dumps(dict(output=str(output), passed=True, instruction_checks=len(checks), probes=len(probes),
++        cache_field_probes=len(cache_field_probes), cache_consistency_probes=len(consistency_probes)), ensure_ascii=False))
+ 
+ 
+ if __name__ == '__main__':

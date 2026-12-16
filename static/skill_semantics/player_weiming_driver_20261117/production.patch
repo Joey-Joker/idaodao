@@ -1,0 +1,679 @@
+--- before/native_career_driver_parent.py
++++ after/native_career_driver_parent.py
+@@ -153,6 +153,9 @@
+             and profile_fingerprint(e.profile)==w.paid.profile and e.clock()<w.until):return False
+         try:
+             owner=w.paid.owner;ctx=_context(owner,e);registry=bind(owner,e,ctx)
++            if (w.target>>48)&15==1:
++                from native_player_combat_driver import valid_window
++                return valid_window(owner,e,w)
+             from native_dungeon_units import target as dungeon_target
+             node=dungeon_target(owner,w.target)if registry.private else owner.state['mobs'].get(w.target)
+             generation=id(node)if registry.private else node.get('generation')if node else None
+@@ -163,9 +166,13 @@
+         if self.window and (e.clock()>=self.window.until or e.generation!=self.window.paid.generation or e.scope!=self.window.paid.scope):
+             return self.clear_window()
+         if not a:return []
++        if a.get('player_binding')and e.cancellation_serial!=a['cancellation']:
++            self.active=None;return []
+         if e.generation!=a['generation']or e.scope!=a['scope']or profile_fingerprint(e.profile)!=a['profile']:
+             self.active=None;return []
+-        if a['pending']is not None:return [a['pending']['raw']]if e.clock()>=a['pending']['retry_at']else[]
++        if a['pending']is not None:
++            if 'player_request'in a['pending']:return []
++            return [a['pending']['raw']]if e.clock()>=a['pending']['retry_at']else[]
+         if e.clock()<a['next_at']:return []
+         if a['index']>=len(a['window'].specs):self.active=None;return []
+         self.flow_serial=(self.flow_serial+1)&65535
+@@ -255,6 +262,10 @@
+         direction=request['caster_direction'],index=0,next_at=e.clock()+w.specs[0].delay/1000,pending=None,receipt=receipt,
+         center=target.physical if target else w.center,generation_map=copy.deepcopy(cast.get('generation_map')),
+         shadow_wire=tuple(ctx['wire_position']),shadow_position=tuple(ctx['position']))
++    if cast.get('player_relation')is not None:
++        relation=cast['player_relation']
++        s.active.update(player_binding=(relation.target.token,relation.target_snapshot.entry_id),
++                        cancellation=e.cancellation_serial)
+     # accepted() groups owned visuals ahead of ordinary packets. Keep the
+     # position update with its owned acknowledgement to preserve wire order.
+     presentation.extend(s.clear_window())
+@@ -395,6 +406,11 @@
+     try:ctx=_context(owner,e)
+     except ValueError:s.active=None;return []
+     if tuple(ctx['scope'])!=a['scope']:s.active=None;return []
++    if (a['window'].target>>48)&15==1:
++        from native_player_combat_driver import accept as accept_player
++        try:return accept_player(owner.c.player_combat,a,job)
++        except ValueError as error:
++            s.active=None;owner.emit('career_driver_player_rejected',reason=str(error),policy=POLICY);return []
+     from native_dungeon_units import target as dungeon_target,prepare_death,install_hits
+     actual_target=dungeon_target(owner,a['window'].target)if ctx['private']else None
+     if ctx['private']and(actual_target is None or actual_target['hp'][0]<=0):
+--- before/native_career_incoming.py
++++ after/native_career_incoming.py
+@@ -176,13 +176,15 @@
+   # Native control immunity/elite/armor never inferred from missing fields.
+   for source,key in(('is_elite','target_is_elite'),('super_armor','target_super_armor'),('control_immune','target_control_immune')):
+    if type(p.before.get(source))is bool:c[key]=p.before[source]
++  from native_career_owner_facts import augment as actual_facts
++  c=actual_facts(self.owner,self.entry,c,incoming_source=self.environment_source)
+   if self.player_source is not None:
+    from native_player_combat_incoming import augment_player_facts,attack_facts,validate_source
+    snapshot=validate_source(self.player_source)
+    if self._facing is not None:c['original_native_facing_radians']=self._facing
++   # 目标仍是已发表的真人本体；可信驱影的来袭距离/前后方最后投影，
++   # 不被通用目标事实再覆盖成本体坐标，也不改变反击的目标身份。
+    c=augment_player_facts(snapshot,c,attack_facts(self.player_source.relation.root),relation=self.player_source.relation)
+-  from native_career_owner_facts import augment as actual_facts
+-  c=actual_facts(self.owner,self.entry,c,incoming_source=self.environment_source)
+   if self.attack_quote is not None and self.attack_quote.get('environmental')is True:
+    c.update(counterable=False,incoming_is_attack=False,incoming_ordinary=False)
+   c['attacker_control_immune']=c.get('target_control_immune')
+--- before/native_player_combat_damage.py
++++ after/native_player_combat_damage.py
+@@ -5,10 +5,10 @@
+ 伤害与概率沿现有明确标注的LOCAL离线数值规则。
+ """
+ from dataclasses import dataclass,replace
+-import hashlib,pickle
++import hashlib,pickle,copy
+ from native_dungeon_damage import Combatant,POLICY,catalog_from_profile,quote_attack,_resolve
+ 
+-from native_player_combat_skills import HEGUANG as ROOT,WEIMING,check as check_skill
++from native_player_combat_skills import HEGUANG as ROOT,WEIMING,DRIVER,check as check_skill
+ _SEAL=object()
+ 
+ 
+@@ -40,21 +40,28 @@
+         raise ValueError('真人主击双方必须保留关系指定的真实player身份')
+     for actor,snapshot in((caster,relation.source_snapshot),(target,relation.target_snapshot)):
+         context=snapshot.context;powers=context['powers']
++        position=(relation.driver['origin']if relation.root==DRIVER and actor is caster else context['position'])
+         if((actor.hp,actor.max_hp)!=tuple(powers[0])
+            or(actor.dingli,actor.max_dingli)!=tuple(powers[3])
+-           or tuple(actor.position)!=tuple(context['position'])or actor.level!=snapshot.profile['level']):
++           or tuple(actor.position)!=tuple(position)or actor.level!=snapshot.profile['level']):
+             raise ValueError('真人主击当前HP、定力、位置或等级与关系快照不符')
+-    if caster.attack_source_actor not in(None,caster.actor_id):
++    if relation.root==DRIVER:
++        if(relation.driver is None or relation.driver['skill']!=skill or relation.driver['parent']!=WEIMING
++           or relation.driver['body_position']!=tuple(relation.source_snapshot.context['position'])
++           or caster.attack_source_actor!=0):raise ValueError('真人驱影须使用已签发的原影子来源')
++    elif caster.attack_source_actor not in(None,caster.actor_id):
+         raise ValueError('真人主击首片不允许驱影或其他代理伤害源')
+     root=relation.root
+     if(root not in caster.learned_skills or caster.branches.get(root)not in(None,root)
+        or caster.skill_catalog is None):raise ValueError('真人主击缺少原普通主击单leaf来源')
+     expected=catalog_from_profile(relation.source_snapshot.profile)['nodes'][str(skill)]
+-    if root==WEIMING:
++    if root in(WEIMING,DRIVER):
+         from native_player_combat_weiming import reader
+         from native_dungeon_damage import _raw_node
+         original=reader(relation.source_snapshot.profile,caster.actor_id,relation.service.registry.clock)
+-        projected=_raw_node(original.stage_row(root,skill))
++        row=copy.deepcopy(original.stage_row(WEIMING,skill))
++        if root==DRIVER:row['selection']['distanceMax']=6000
++        projected=_raw_node(row)
+         if projected['has_logic']:projected['functions']=expected['functions']
+         expected=projected
+     if caster.skill_catalog['nodes'].get(str(skill))!=expected:
+@@ -67,7 +74,8 @@
+ def _modifiers(relation,skill,event,career,incoming):
+     identity=dict(actor=relation.source.actor,target=relation.target.actor,root=relation.root,skill=skill,
+         scope=tuple(relation.source_snapshot.context['scope']),flow=relation.flow,
+-        generation=relation.source_snapshot.generation,phase='default:1')
++        generation=relation.source_snapshot.generation,
++        phase=relation.driver['phase']if relation.root==DRIVER else'default:1')
+     if career is not None:
+         from native_career_damage_modifiers import validate_binding
+         validate_binding(career,**identity)
+--- before/native_player_combat_incoming.py
++++ after/native_player_combat_incoming.py
+@@ -8,7 +8,7 @@
+ from fashion_youyu_effects import _check as check_snapshot
+ 
+ from native_player_combat_skills import HEGUANG as ROOT,check as check_skill,attack_facts
+-POLICY='LOCAL ordinary Heguang/Weiming primary damage; no Chongying or driver'
++POLICY='LOCAL signed player primary damage; ordinary body or authenticated Weiming driver origin'
+ ATTACK_FACTS=dict(counterable=True,attack_is_ranged=True,pierces_immunity=False,
+     pierces_control_immunity=False,attack_has_control=False,incoming_unblockable=False)
+ _SEAL=object()
+@@ -37,6 +37,8 @@
+     check_skill(relation.root,skill)
+     if relation.flow!=flow or relation.source.actor!=actor:
+         raise ValueError('真人首片仅接受原授权普通主击/流水/攻击者')
++    if relation.driver is not None and relation.driver['skill']!=skill:
++        raise ValueError('真人驱影来袭子段与原签发来源不符')
+     return PlayerSource(_SEAL,relation,skill,flow)
+ 
+ 
+@@ -48,6 +50,8 @@
+     if source.flow!=r.flow:
+         raise ValueError('真人来袭技能或流水改变')
+     r.service.validate(r,r.target,check_snapshots=check_snapshots)
++    if r.driver is not None and r.driver['skill']!=source.skill:
++        raise ValueError('真人驱影来袭子段改变')
+     return r.source_snapshot
+ 
+ 
+@@ -168,29 +172,39 @@
+         if type(skill_facts.get(key))is not bool:raise ValueError('真人招式事实须明确：'+key)
+     out=copy.deepcopy(defender_context);source=source_snapshot.context
+     actor=source_snapshot.lease.actor;generation=source_snapshot.entry_id
+-    physical=tuple(source['position']);position=tuple(out['position'])
++    physical=tuple(source['position']);position=tuple(out['position']);origin=physical
++    if relation is not None and relation.driver is not None:
++        from native_career_target_registry import point
++        driver=relation.driver
++        if tuple(driver['body_position'])!=physical:
++            raise ValueError('真人驱影本体位置与原来源快照不符')
++        origin=point(driver['origin'])
++        if origin[3]!=position[3]:raise ValueError('真人驱影来袭不在相同物理层')
+     if physical[3]!=position[3]:raise ValueError('真人来袭来源不在相同物理层')
+     if actor==out['scope'][0]:raise ValueError('真人来袭来源不能是受击者本人')
+     powers=copy.deepcopy(source['powers']);hp=tuple(powers[0])
+     if hp[0]<=0:raise ValueError('倒地真人不能签发新来袭')
+     distance=math.dist(position[:3],physical[:3])
+     out.update(attacker=actor,attacker_generation=generation,attacker_is_player=True,
+-        attacker_is_enemy=True,attacker_position=physical,incoming_source_is_other=True,
++        attacker_is_enemy=True,attacker_position=origin,incoming_source_is_other=True,
+         target=actor,target_generation=generation,target_is_player=True,target_is_enemy=True,
+         target_is_boss=False,target_is_elite=False,target_is_head=False,target_alive=True,
+         target_position=physical,target_powers=powers,target_hp_before=hp,target_hp=hp,
+         target_count=1,target_player_count=1,player_target_count=1,distance=distance,distance_cm=distance,
+-        target_distance=distance,attack_distance=distance,**{k:skill_facts[k]for k in ATTACK_FACTS})
++        target_distance=distance,attack_distance=math.dist(position[:3],origin[:3]),
++        **{k:skill_facts[k]for k in ATTACK_FACTS})
+     # 技能类型来自原批准首片映射；距离仅用于范围判断，不据距离猜远程/近战。
+     out['bypass_immunity']=out['pierces_immunity']
+     out['incoming_front']=None
+     angle=out.get('original_native_facing_radians')
+     if angle is not None:
+         if type(angle)not in(int,float)or not math.isfinite(angle):raise ValueError('本方真实朝向无效')
+-        out['incoming_front']=math.cos(angle)*(physical[0]-position[0])+math.sin(angle)*(physical[1]-position[1])>=0
++        out['incoming_front']=math.cos(angle)*(origin[0]-position[0])+math.sin(angle)*(origin[1]-position[1])>=0
+     origins=out.setdefault('fact_origins',{})
+     origins.update(incoming='signed actual player Snapshot;Relation checked separately by both owners',
+         attacker_generation='actual published player Entry identity;not cast generation',
++        target_position='signed actual player body position;never substituted with driver origin',
++        attack_distance='actual defender position and source-owner sealed driver origin'if relation is not None and relation.driver is not None else'signed actual player body position',
+         incoming_front='actual defender pose;LOCAL front half-plane'if angle is not None else'actual defender facing unavailable')
+     for key in ATTACK_FACTS:origins[key]=POLICY
+     return out
+--- before/native_player_combat_phase.py
++++ after/native_player_combat_phase.py
+@@ -8,12 +8,12 @@
+ from native_dungeon_damage import player_from_profile
+ from native_career_target_registry import point
+ 
+-from native_player_combat_skills import HEGUANG as ROOT,WEIMING,LEAVES,check as check_skill
++from native_player_combat_skills import HEGUANG as ROOT,WEIMING,DRIVER,LEAVES,check as check_skill
+ POLICY='LOCAL player ordinary Heguang/Weiming issued primary phase v2'
+ _SEAL=object()
+ _TARGET_FACTS=frozenset(('target_position','target_powers','target_hp','target_hp_before',
+     'target_broken','target_dingli_broken','target_alive','target_state','target_native_status',
+-    'target_generation','target_scope','distance','distance_cm','target_distance','attack_distance'))
++    'target_generation','target_scope','target_wire_position','distance','distance_cm','target_distance','attack_distance'))
+ 
+ 
+ def _sha(value):return hashlib.sha256(pickle.dumps(value,protocol=5)).hexdigest()
+@@ -84,7 +84,7 @@
+ 
+ 
+ def _allowed(batch,*,cast=False,root=ROOT):
+-    if set(batch.power_changes())-{3,9}:raise ValueError('真人主击源方出现HP/MP/XP或其他非首片资源变化')
++    if set(batch.power_changes())-({10}if root==DRIVER else{3,9}):raise ValueError('真人主击源方出现未接入的资源变化')
+     for action in batch.actions:
+         kind=action['kind'];feature=action.get('feature')
+         if kind=='delegate_mechanic'and(cast and feature=='base.root:'+str(root)
+@@ -112,6 +112,7 @@
+         target_state=copy.deepcopy(s.state),target_native_status=copy.deepcopy(context['native_status']),
+         target_generation=s.entry_id,target_scope=scope,distance=distance,distance_cm=distance,
+         target_distance=distance,attack_distance=distance)
++    if source_facts['root']==DRIVER:facts['target_wire_position']=tuple(context['wire_position'])
+     return facts
+ 
+ 
+@@ -123,7 +124,8 @@
+     builder=Builder(profile,before_state,facts);builder.add('before_damage')
+     batch=builder.finish();_allowed(batch,root=root)
+     return bind_math(batch.modifiers,actor=facts['scope'][0],target=facts['target'],root=root,skill=skill,
+-        scope=facts['scope'],flow=facts['flow'],generation=facts['generation'],phase='default:1')
++        scope=facts['scope'],flow=facts['flow'],generation=facts['generation'],
++        phase='LOCAL-driver:'+str(facts['ordinal'])if root==DRIVER else'default:1')
+ 
+ 
+ def _validate_target_facts(source,facts):
+@@ -241,6 +243,8 @@
+ 
+ 
+ def validate_source(source,*,stage='prepare'):
++    from native_player_combat_driver import DriverSource,validate as validate_driver
++    if type(source)is DriverSource:return validate_driver(source,stage=stage)
+     if type(source)is not Source or source.seal is not _SEAL or source.signature!=_signature(source):
+         raise ValueError('真人主击源方提案签名改变')
+     s=source;e=s.entry;owner=s.owner
+--- before/native_player_combat_relation.py
++++ after/native_player_combat_relation.py
+@@ -4,14 +4,14 @@
+ 准备5秒沿原INSTANCE.10012；邀请超时10秒是明确的LOCAL规则。
+ """
+ from dataclasses import dataclass,replace
+-import uuid
++import uuid,copy
+ from fashion_youyu_effects import _check as check_snapshot
+ from native_raid_team import TeamRejected
+ from native_local_server import wire
+ import native_player_combat_protocol as protocol
+ 
+ _SEAL=object()
+-from native_player_combat_skills import HEGUANG as ROOT,WEIMING
++from native_player_combat_skills import HEGUANG as ROOT,WEIMING,DRIVER
+ PREPARE_SECONDS=5.
+ INVITE_SECONDS=10.
+ 
+@@ -33,6 +33,8 @@
+     flow:int
+     request_token:str|None=None
+     quotation_id:str|None=None
++    driver:dict|None=None
++    driver_signature:str|None=None
+ 
+ 
+ @dataclass
+@@ -264,10 +266,10 @@
+                 subject,key=frame.token;self.sent_pk[(lease.token,subject)]=key
+             return True
+ 
+-    def authorize(self,lease,target_actor,*,root,flow):
++    def authorize(self,lease,target_actor,*,root,flow,driver=None,driver_owner=None):
+         with self.registry.lock:
+             self.registry._peer(lease,owner=True);self._prune()
+-            if root not in(ROOT,WEIMING):raise Rejected('真人切磋当前仅接非冲盈、无驱影和光同尘及微明生灭普通主击')
++            if root not in(ROOT,WEIMING,DRIVER):raise Rejected('真人切磋尚未接入此根技能')
+             if type(flow)is not int or not 0<=flow<65536:raise Rejected('原技能流水号无效')
+             token=self.registry.actors.get(target_actor)
+             if token is None:raise Rejected('所选玩家已离线')
+@@ -280,6 +282,15 @@
+                 raise Rejected('未获双方原切磋开始通知的指定对手授权')
+             grant=Relation(_SEAL,self,uuid.uuid4().hex,lease,target,self._snapshot(lease),
+                            self._snapshot(target),duel.token,root,flow)
++            if root==DRIVER:
++                from native_player_combat_service import Owner
++                from native_player_combat_driver import authority
++                from native_player_combat_phase import _sha
++                if(type(driver_owner)is not Owner or driver_owner.lease is not lease
++                   or driver_owner.manager.relations is not self):raise Rejected('驱影关系需要本连接原owner签发')
++                value=authority(driver_owner,driver,target=target_actor,flow=flow,snapshot=grant.source_snapshot,
++                                target_snapshot=grant.target_snapshot)
++                grant=replace(grant,driver=copy.deepcopy(value),driver_signature=_sha(value))
+             self.grants[grant.token]=grant
+             return grant
+ 
+@@ -289,6 +300,12 @@
+             if(type(grant)is not Relation or grant.seal is not _SEAL or grant.service is not self
+                or self.grants.get(grant.token)is not grant or lease not in(grant.source,grant.target)):
+                 raise Rejected('真实玩家关系凭据无效')
++            if grant.root==DRIVER:
++                from native_player_combat_phase import _sha
++                if grant.driver_signature!=_sha(grant.driver):raise Rejected('驱影关系的原影子来源已改变')
++                if grant.request_token is not None:
++                    job=self._reservation(grant)
++                    if job.request.payload.get('driver')!=grant.driver:raise Rejected('驱影来源与原Request不符')
+             duel=self.duels.get(grant.duel)
+             if(duel is None or duel.started!={grant.source.token,grant.target.token}
+                or self.members.get(grant.source.token)!=duel.token
+--- before/native_player_combat_service.py
++++ after/native_player_combat_service.py
+@@ -6,7 +6,7 @@
+ from fashion_youyu_effects import _profile_hash
+ from native_player_combat_phase import preflight_source,prepare_source,validate_source,finish_source,validate_result
+ from native_player_combat_incoming import preflight_snapshot,attack_facts,Unsupported
+-from native_player_combat_skills import WEIMING
++from native_player_combat_skills import WEIMING,DRIVER
+ 
+ PENDING_VISIBILITY_SECONDS=.5 # LOCAL：等待主击回执时真实姿态的最小发布间隔。
+ 
+@@ -109,12 +109,22 @@
+         return False
+ 
+     def preflight(self,request):
+-        from world_mob_combat import request_target
+-        target=request_target(request)
++        from world_mob_combat import request_target,WorldCombatRejected
++        try:target=request_target(request)
++        except WorldCombatRejected as error:
++            if request['spell_id']!=DRIVER or str(error)!='explicit_world_mob_target_required':raise
++            target=0
++        driver=None
++        if request['spell_id']==DRIVER:
++            from native_player_combat_driver import preflight_window
++            driver=preflight_window(self.host,self.entry)
++            if target not in(0,driver.target):raise ValueError('驱影只能接管原微明目标')
++            target=driver.target
+         if (target>>48)&15!=1:return None
+         if self.blocked:raise ValueError('前一真人命中尚未完成')
+         self.c.fashion_youyu.publish_current()
+-        relation=self.manager.relations.authorize(self.lease,target,root=request['spell_id'],flow=request['request_flow'])
++        relation=self.manager.relations.authorize(self.lease,target,root=request['spell_id'],flow=request['request_flow'],
++            driver=driver,driver_owner=self if driver is not None else None)
+         try:self.tx.preflight(relation.target)
+         except TransferRejected:
+             self.manager.relations.grants.pop(relation.token,None);raise
+@@ -124,7 +134,7 @@
+         check=preflight_snapshot(relation.target_snapshot,self.manager.registry.clock(),attack_facts(request['spell_id']))
+         if not check['ready']:raise Unsupported((*check['blocked'],*check['required_quotes']))
+         context=self.context(request['spell_id'],request['request_flow'],target)
+-        preflight_source(self.host,self.entry,context)
++        if driver is None:preflight_source(self.host,self.entry,context)
+         return relation
+ 
+     def context(self,root,flow,target):
+@@ -185,6 +195,8 @@
+         except Rejected as error:raise TransferRejected(str(error))from error
+         if(request.source.lease_token!=relation.source.token or request.target.lease_token!=relation.target.token
+            or request.payload['key']!=request.key):raise ValueError('真人阶段连接或身份改变')
++        if relation.root==DRIVER and(request.payload.get('driver')!=relation.driver or relation.driver is None):
++            raise ValueError('真人驱影Request必须绑定原已签发影子段')
+         if self.lease is relation.source:
+             source=self.sources[request.key];validate_source(source)
+             if request.payload['source']!=_encode_source(source)or request.payload['rng']!=self.host.rng.getstate():
+@@ -221,7 +233,7 @@
+         source=self.sources[request.key];e=self.entry;w=self.host
+         self.tx.validate_ack(request,ack)
+         # 受方Store已成功的ACK可跨切磋结束/受方离线；不重新借用已撤销关系授权。
+-        extra_effects=None
++        extra_effects=None;driver_visual=None;driver_window=None
+         if ack.accepted:
+             receipt=ack.value['quotation']
+             if(receipt['request']!=request.token or receipt['key']!=request.key
+@@ -237,6 +249,10 @@
+             if hit['hit']and plan['damage']>0:
+                 raw=append_damage_feedback(raw,[(plan['target'],plan['damage'],plan['new_hp'][0],int(hit['critical']))])
+             packets=[raw,build_unit_powers(plan['target'],hp=plan['new_hp'],dingli=plan['new_dingli'])]
++            if source.facts['root']==DRIVER:
++                from native_player_combat_driver import visuals,feedback
++                visual_packets,driver_visual=visuals(source,result.facts)
++                packets=[*visual_packets,feedback(raw),*packets[1:]]
+             if changes:packets.append(build_unit_powers(e.actor,powers=changes))
+             if source.facts['root']==WEIMING:
+                 from native_player_combat_weiming import source_effects
+@@ -251,6 +267,10 @@
+             from skill_support import build_cast_failure
+             result=None;changes={};packets=[build_cast_failure(source.phase['root'],source.phase['flow'])]
+             def validate():validate_source(source,stage='settle')
++        if source.facts['root']==WEIMING:
++            from native_player_combat_driver import window_change
++            driver_window,window_packets=window_change(self,source,request,ack)
++            packets.extend(window_packets)
+         def install():
+             if result is not None:
+                 if extra_effects is None:e.state=copy.deepcopy(result.state)
+@@ -259,10 +279,16 @@
+                     install_effects(extra_effects)
+                 w.c.active[1].bag.effect_handler.powers.update(changes)
+                 w.rng.setstate(ack.value['after_rng'])
+-            source.phase['done']=True;source.cast['hit']=True
++            if source.facts['root']==DRIVER:
++                from native_player_combat_driver import install as install_driver
++                install_driver(self,source,ack,driver_visual)
++            else:source.phase['done']=True;source.cast['hit']=True
+             if source.facts['root']==WEIMING:
+                 from native_player_combat_weiming import record
+                 record(self,source,request,ack)
++                if driver_window is not None:
++                    driver,window,marker=driver_window
++                    driver.window=window;driver.marker=marker
+             self.sources.pop(request.key);self.raw.pop(request.key)
+             self.manager.relations.grants.pop(request.payload['relation'],None)
+             if ack.accepted and ack.value['defeat']:self.manager.relations.finish(self.lease,'LOCAL_duel_defeat')
+--- before/native_player_combat_skills.py
++++ after/native_player_combat_skills.py
+@@ -1,15 +1,16 @@
+ """已接收的原真人主击形状；逐段身份不从客户端隐藏技能编号推断。"""
+ HEGUANG=18108001
+ WEIMING=18103001
++DRIVER=18102001
+ LEAVES={HEGUANG:(HEGUANG,),WEIMING:(18103101,18103201,18103301,18103401,18103501)}
+ 
+ 
+ def check(root,skill):
+-    if root not in LEAVES or skill not in LEAVES[root]:
++    if skill not in (LEAVES[WEIMING] if root==DRIVER else LEAVES.get(root,())):
+         raise ValueError('真人主击不属于已接入的原根技能及子段')
+ 
+ 
+ def attack_facts(root):
+-    if root not in LEAVES:raise ValueError('真人主击没有已接入的招式事实')
++    if root not in (*LEAVES,DRIVER):raise ValueError('真人主击没有已接入的招式事实')
+     return dict(counterable=True,attack_is_ranged=root==HEGUANG,pierces_immunity=False,
+         pierces_control_immunity=False,attack_has_control=False,incoming_unblockable=False)
+--- before/native_player_combat_transfer.py
++++ after/native_player_combat_transfer.py
+@@ -265,7 +265,9 @@
+             raise ValueError('玩家事务包必须在Store前完成原wire编码')
+         if len(self.outbox)+len(draft.packets)>MAX_OUTBOX:raise TransferRejected('玩家事务反馈队列已满')
+         if source:
+-            if draft.store is not None or type(draft.changes)is not dict or set(draft.changes)-{3,9}:
++            driver=job.request.payload.get('driver')
++            allowed={10}if driver is not None else{3,9}
++            if draft.store is not None or type(draft.changes)is not dict or set(draft.changes)-allowed:
+                 raise ValueError('首片源方仅允许定力3/阴9会话收益，不能写源Store')
+         elif type(draft.store)is not type(self.store.state)or draft.store is self.store.state:
+             raise ValueError('受方必须准备独立的实际Store草稿')
+--- before/native_world_mob_runtime.py
++++ after/native_world_mob_runtime.py
+@@ -224,6 +224,10 @@
+         try:target=request_target(resolved_request)
+         except WorldCombatRejected:target=0
+         player_relation=None
++        if req['spell_id']==18102001:
++            from native_career_driver_parent import _service as driver_service
++            driver=driver_service(entry)
++            if driver and driver.window and (driver.window.target>>48)&15==1:target=driver.window.target
+         if (target>>48)&15==1 and target!=self.mall.actor and image_alias is None:
+             if self.c.player_combat is None:return [build_cast_failure(*key)]
+             try:player_relation=self.c.player_combat.preflight(req)
+--- /dev/null
++++ after/native_player_combat_driver.py
+@@ -0,0 +1,201 @@
++"""微明已结算本体阶段的驱影接管；影子打击沿原真人双owner事务。"""
++from dataclasses import dataclass,replace
++import copy,math,struct
++from native_player_combat_skills import DRIVER,WEIMING,LEAVES
++from native_player_combat_phase import Source,_signature,_sha,_phase_identity,_cast_identity,_facts,quote_source
++from native_career_driver_parent import _service,_remaining,_SEAL as PARENT_SEAL,Window
++from native_career_mechanic_state import profile_fingerprint,NAMESPACE
++
++_SEAL=object()
++ACK_SECONDS=2. # LOCAL：每个已签发影子段等待受方提交的期限；不延长原两秒接管窗口。
++
++
++def window_change(service,source,request,ack):
++    service.tx.validate_ack(request,ack)
++    e=source.entry;s=_service(e);w=s.window if s else None
++    if w is None or w.paid.root!=WEIMING:return None,()
++    if(w.paid.owner is not source.owner or w.paid.entry is not e or w.paid.flow!=source.phase['flow']
++       or w.paid.generation!=source.generation):raise ValueError('微明玩家回执与原付款窗口不符')
++    specs=_remaining(w.paid,source.phase['ordinal'])if ack.accepted else()
++    remaining=round((ack.value['plan']['quoted_at']+2-e.clock())*1000)if ack.accepted else 0
++    if not specs or remaining<=0:
++        from native_buff_protocol import build_buff_remove
++        from native_career_driver_parent import MARKER_INSTANCE
++        return (s,None,None),(build_buff_remove(e.actor,s.marker,MARKER_INSTANCE),)if s.marker else()
++    # 窗口从受方报价时点开始；迟到ACK不重新授予两秒。
++    window=replace(w,phase=source.phase,ordinal=source.phase['ordinal'],specs=specs,
++                   until=ack.value['plan']['quoted_at']+2)
++    from native_buff_protocol import build_buff_add
++    from native_career_driver_parent import MARKER_INSTANCE
++    return (s,window,s.marker),(build_buff_add(e.actor,s.marker,e.actor,MARKER_INSTANCE,
++                          remaining),)
++
++
++def valid_window(owner,e,w):
++    from native_player_combat_weiming import settled
++    service=owner.c.player_combat
++    if(service is None or service.closed or w.paid.root!=WEIMING or w.phase is None or w.phase.get('valid')is not True
++       or not settled(owner,e,w.phase)or not w.specs):return False
++    with service.manager.registry.lock:
++        token=service.manager.registry.actors.get(w.target)
++        if token is None:return False
++        lease=service.manager.registry.peers[token].lease
++        snapshot=service.manager.relations._snapshot(lease)
++        return snapshot.entry_id==w.target_generation and snapshot.context['powers'][0][0]>0
++
++
++def preflight_window(owner,e):
++    s=_service(e)
++    if s is None or not s.valid_window()or s.window.paid.root!=WEIMING:
++        raise ValueError('真人驱影需要已完成受方ACK的微明剩余段窗口')
++    w=s.window
++    own=e.state.get(NAMESPACE,{}).get('0',{}).get('statuses',{})
++    if(w.paid.plan.get('original_manual_chain',{}).get('zhenwu_empowered')
++       or own.get('chongying_armed',{}).get('until',0)>e.clock()):
++        raise ValueError('真人冲盈驱影合击尚未接入')
++    return w
++
++
++def authority(service,permit,*,target,flow,snapshot,target_snapshot):
++    """关系签发只接本owner真实窗口或当前pending影子job，绝不信任客户端leaf。"""
++    e=service.entry;s=_service(e)
++    if type(permit)is Window:
++        if(permit.seal is not PARENT_SEAL or permit is not preflight_window(service.host,e)
++           or permit.target!=target or permit.target_generation!=target_snapshot.entry_id):
++            raise ValueError('真人驱影原付款窗口改变')
++        return None
++    a,job=permit
++    if(s is None or s.active is not a or a['owner']is not service.host or a['pending']is not job
++       or s.issued.get(job['raw'])is not job or a['window'].paid.root!=WEIMING
++       or a['window'].target!=target or a['flow']!=flow or e.generation!=a['generation']
++       or a['player_binding']!=(target_snapshot.lease.token,target_snapshot.entry_id)
++       or e.cancellation_serial!=a['cancellation']
++       or e.scope!=a['scope']or profile_fingerprint(e.profile)!=a['profile']
++       or job['ordinal']!=a['index']+1 or job['spec']is not a['window'].specs[a['index']]):
++        raise ValueError('真人驱影必须是本owner已付款的当前唯一影子段')
++    return dict(parent=WEIMING,skill=job['spec'].leaf,ordinal=job['ordinal'],
++        origin=tuple(a['shadow_position']),body_position=tuple(snapshot.context['position']),
++        phase='LOCAL-driver:'+str(job['ordinal']),parent_flow=a['window'].paid.flow,
++        parent_generation=a['window'].paid.generation)
++
++
++@dataclass(frozen=True)
++class DriverSource(Source):
++    active:object;job:object;body_position:tuple;active_stamp:str;spec_stamp:str
++
++
++def _active_stamp(a):
++    w=a['window']
++    return _sha((id(w),id(w.paid),w.target,w.target_generation,w.paid.root,w.paid.flow,
++        a['flow'],a['generation'],a['scope'],a['profile'],a['index'],a['shadow_position'],a['shadow_wire'],a['receipt'],
++        a['player_binding'],a['cancellation']))
++
++
++def _driver_signature(s):
++    return _sha((_signature(s),id(s.active),id(s.job),s.body_position,s.active_stamp,s.spec_stamp))
++
++
++def prepare(service,a,job,relation):
++    e=service.entry;owner=service.host;metadata=relation.driver
++    context=service.context(DRIVER,a['flow'],a['window'].target)
++    context['position']=metadata['origin'];powers=copy.deepcopy(context['powers'])
++    distance=math.dist(context['position'][:3],context['target_position'][:3]);now=e.clock()
++    facts=_facts(e,context,powers,a['flow'],a['generation'],job['ordinal'],distance,now,DRIVER,job['spec'].leaf)
++    facts.update(driver_parent_root=WEIMING,driver_parent_flow=metadata['parent_flow'],
++        driver_parent_generation=metadata['parent_generation'],shadow_hit=True,actual_skill_id=job['spec'].leaf,
++        last_phase=job['ordinal']==len(a['window'].specs))
++    mark=a['window'].paid.plan['original_manual_chain']
++    facts.update(manual_combo_key=mark['combo_key'],zhenwu_empowered_combo=mark['zhenwu_empowered'])
++    state=e.fresh_state(context['scope']);modifiers=quote_source(e.profile,state,facts)
++    from native_dungeon_damage import player_from_profile
++    caster=player_from_profile(e.profile,e.actor,hp=powers[0],dingli=powers[3],position=facts['position'])
++    caster=e.modify_combatant(caster,context=facts)
++    caster=replace(caster,attack_source_actor=0,learned_skills=tuple(set(caster.learned_skills)|{job['spec'].leaf}),
++                   skill_catalog=copy.deepcopy(job['spec'].catalog))
++    phase=dict(root=DRIVER,skill=job['spec'].leaf,flow=a['flow'],generation=a['generation'],
++        ordinal=job['ordinal'],kind='driver',last=facts['last_phase'],valid=True,expires=now+ACK_SECONDS,done=False)
++    cast=owner.casts[(DRIVER,a['flow'])]
++    result=DriverSource(_SEAL,owner,e,phase,cast,owner.store.state,context['scope'],copy.deepcopy(e.state),powers,
++        _sha(e.profile),e.serial,e.generation,facts,copy.deepcopy(job['spec'].row),caster,modifiers,None,
++        _phase_identity(phase),_cast_identity(cast),'',a,job,metadata['body_position'],_active_stamp(a),_sha(job['spec']))
++    result=replace(result,signature=_driver_signature(result));validate(result)
++    return result
++
++
++def validate(source,*,stage='prepare'):
++    s=source
++    if type(s)is not DriverSource or s.seal is not _SEAL or s.signature!=_driver_signature(s):
++        raise ValueError('真人影子段源提案已改变')
++    e=s.entry;owner=s.owner;a=s.active;job=s.job;service=_service(e)
++    if(stage not in('prepare','settle')or service is None or service.active is not a
++       or a['pending']is not job or service.issued.get(job['raw'])is not job
++       or owner.c.active[0].entry_skills is not e or owner.c.profile is not e.profile or not owner.active()
++       or getattr(e,'_career_cast_owner',None)is not owner or owner.casts.get((DRIVER,a['flow']))is not s.cast
++       or s.cast.get('charged')is not True or s.cast.get('dedicated_generation')!=e.generation
++       or s.phase['done']or _phase_identity(s.phase)!=s.phase_identity or _cast_identity(s.cast)!=s.cast_identity
++       or owner.store.state is not s.store or e.state!=s.before_state or _sha(e.profile)!=s.profile
++       or e.serial!=s.serial or e.generation!=s.generation or e.scope!=s.scope
++       or e.cancellation_serial!=a['cancellation']
++       or _active_stamp(a)!=s.active_stamp or _sha(job['spec'])!=s.spec_stamp):
++        raise ValueError('真人影子段源状态、窗口或当前段已改变')
++    powers=dict(owner.c.active[1].bag.effect_handler.powers);powers.update(owner.store.state.powers)
++    if powers!=s.before_powers or powers[0][0]<=0:raise ValueError('真人影子段源资源改变')
++    if stage=='prepare':
++        sample=owner._sample()
++        if(sample is None or tuple(sample['physical_position'])+(sample['position'][3],)!=s.body_position
++           or e.clock()>=s.phase['expires']):raise ValueError('真人影子段本体姿态或期限失效')
++    from native_player_combat_phase import _validate_target_facts
++    _validate_target_facts(s,s.facts)
++    return True
++
++
++def accept(service,a,job):
++    from native_player_combat_service import _encode_source
++    if 'player_request'in job:return []
++    e=service.entry;target=a['window'].target
++    service.c.fashion_youyu.publish_current()
++    relation=service.manager.relations.authorize(service.lease,target,root=DRIVER,flow=a['flow'],driver=(a,job),driver_owner=service)
++    previous=service.relations.get(target)
++    if previous is not None:service.manager.relations.grants.pop(previous.token,None)
++    service.relations[target]=relation
++    source=prepare(service,a,job,relation)
++    key=f"player-driver:{a['flow']}:{a['generation']}:{job['ordinal']}"
++    payload=dict(relation=relation.token,source_snapshot=relation.source_snapshot.signature,
++        source=_encode_source(source),driver=copy.deepcopy(relation.driver),rng=service.host.rng.getstate(),key=key)
++    service.sources[key]=source;service.raw[key]=job['raw']
++    try:token=service.tx.submit(key,relation.target,payload,deadline=source.phase['expires'])
++    except Exception:
++        service.sources.pop(key);service.raw.pop(key);service.manager.relations.grants.pop(relation.token,None);raise
++    job['player_request']=token
++    return []
++
++
++def visuals(source,target_facts):
++    # 使用受方实际报价时的位置；逻辑影子位置随成功ACK安装。
++    from types import SimpleNamespace
++    from native_zhenwu_driver_visuals import stage_packets
++    a=source.active;draft=dict(a);position=target_facts['target_position']
++    wire=target_facts['target_wire_position']
++    target=SimpleNamespace(actor=source.facts['target'],physical=position,wire=wire)
++    packets=stage_packets(source.entry,draft,source.job,(target,))
++    return tuple(packets),draft
++
++
++def install(service,source,ack,visual):
++    s=_service(source.entry);a=source.active;job=source.job
++    source.phase['done']=True
++    s.issued[job['raw']]=dict(done=True,raw=job['raw'])
++    while len(s.issued)>512:s.issued.pop(next(iter(s.issued)))
++    if not ack.accepted:s.active=None;return
++    a['shadow_position']=visual['shadow_position'];a['shadow_wire']=visual['shadow_wire']
++    a['index']+=1;a['pending']=None
++    delay=a['window'].specs[a['index']].delay/1000 if a['index']<len(a['window'].specs)else 0
++    a['next_at']=ack.value['plan']['quoted_at']+job['spec'].hold+delay
++    service.host.emit('career_driver_parent_phase_committed',parent=WEIMING,flow=a['flow'],
++        ordinal=job['ordinal'],damage=ack.value['plan']['damage'],targets=[source.facts['target']],
++        policy='LOCAL player receiver Store/ACK remaining Weiming shadow stage')
++
++
++def feedback(raw):
++    raw=bytearray(raw);struct.pack_into('>H',raw,35+8*raw[32],0)
++    return bytes(raw)

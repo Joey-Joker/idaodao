@@ -1,0 +1,3982 @@
+{
+  "date": "2026-12-05",
+  "policy": "保留原服规则，不引入替代概率",
+  "search_paths": [
+    "Cache\\Data\\Table\\WenxinTable\\WenxinXilianProbTable.bin",
+    "Data\\Table\\WenxinTable\\WenxinXilianProbTable.xml",
+    "Cache\\Data\\Table\\WenxinTable\\WenxinXilianItemTable.bin",
+    "Data\\Table\\WenxinTable\\WenxinXilianItemTable.xml",
+    "Cache\\Data\\Table\\WenxinTable\\WenxinXilianTejiTable.bin",
+    "Data\\Table\\WenxinTable\\WenxinXilianTejiTable.xml",
+    "Cache\\Data\\Table\\WenxinTable\\WenxinXilianTable.bin",
+    "Data\\Table\\WenxinTable\\WenxinXilianTable.xml",
+    "Cache\\Data\\Table\\WenxinTable\\WenxinXinjingTable.bin",
+    "Data\\Table\\WenxinTable\\WenxinXinjingTable.xml"
+  ],
+  "archives": [
+    {
+      "path": "data_dyn.sfc",
+      "rows": 114,
+      "index_sha256": "031f9f21bd7e47216cb9ee156c18a1109dfd95177c8cef4a15328c1325a06bf3",
+      "hits": []
+    },
+    {
+      "path": "data_net.sfc",
+      "rows": 6,
+      "index_sha256": "d4b50d8c97eb31bc63e7d1c9a934012cb3d8bf5f1088dd098d3ef6d28cfd6953",
+      "hits": []
+    },
+    {
+      "path": "data_org_dyn.sfc",
+      "rows": 983,
+      "index_sha256": "365b54d695b56e67d3589c75de220248709be078fa95f3e3672f81a9270caa68",
+      "hits": []
+    },
+    {
+      "path": "data_org_dyn_base.sfc",
+      "rows": 983,
+      "index_sha256": "365b54d695b56e67d3589c75de220248709be078fa95f3e3672f81a9270caa68",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Actors_AE.sfc",
+      "rows": 210,
+      "index_sha256": "b8b4639bd708c0efe08ae3ed0a081a7fd077cef0577132593066e8b060ee84a1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Actors_FZ.sfc",
+      "rows": 1584,
+      "index_sha256": "297d0b7c987c91d831e85fd4a7915ac7a98c38cbe272dba68e0fb3d7840f3a40",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Face_AL.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Face_AL_0.sfc",
+      "rows": 2119,
+      "index_sha256": "ebdda88cd1db4cef0ad1c94efcf08016c124942413359662eaf5c11080ae1e9d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Face_AL_1.sfc",
+      "rows": 452,
+      "index_sha256": "7990eadfbffa2dbec5aa03df128657ed9f4a3db52d5ea78bf24b7c7422b69a87",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Face_MZ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Face_MZ_0.sfc",
+      "rows": 853,
+      "index_sha256": "036ae673e3fe092e93108d69534ee168d55f1582688020f9ea40de766768e10d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Face_MZ_1.sfc",
+      "rows": 710,
+      "index_sha256": "312fd9bfea2da3a3e3b03c9720073359497e887e0ae769769c584004476efae6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Face_MZ_2.sfc",
+      "rows": 341,
+      "index_sha256": "c8f4e2c62170f36d54626e777586e612a925bf2d9eb3c0dc2a3890ee8a72fa39",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Face_MZ_3.sfc",
+      "rows": 1404,
+      "index_sha256": "78049aca40fe44e0ea24a4ca8196e3c4f32c62181e6ac8b777723b2696bdca8f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_AE.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_AE_0.sfc",
+      "rows": 290,
+      "index_sha256": "79f5bd1902eec5e792860464b42877adc460f101e5a44cb2cbcea30f64cbe104",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_AE_1.sfc",
+      "rows": 260,
+      "index_sha256": "2b8dbde76441801edffc1463390ea0fd46961e41ef6c7bd9bedc3edcd865d841",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_AE_2.sfc",
+      "rows": 311,
+      "index_sha256": "a7da63f0bf3fab6faaea43369d7bc7eee0b76598d7a2ce87ae78858113bf7867",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_AE_3.sfc",
+      "rows": 185,
+      "index_sha256": "80a0a4417596948c9c7f72102a9b524a8701cbf3176017d3d1de0936488034f6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_AS.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_AS_0.sfc",
+      "rows": 452,
+      "index_sha256": "72c2325a3f13c182b1f98430ce586a362b6897a4c2164604025c7bf36402564d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_AS_1.sfc",
+      "rows": 154,
+      "index_sha256": "0da49c8e85e1c75b88d0d29980c3fb3c48e201ae001783137cec857745bab339",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_AS_2.sfc",
+      "rows": 151,
+      "index_sha256": "2e73b358593a63181836a34869862c05e66da81814f03474b2d2231ef7eacd4d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_AS_3.sfc",
+      "rows": 177,
+      "index_sha256": "1a8789a5097cee6dceb41d3ab2704d50322b6a63cd0aaa77c89804cb581b449f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_AS_4.sfc",
+      "rows": 280,
+      "index_sha256": "94710392445f6715c84bcee32424564b6e0e29bc10d16d6be5ad14be968c78ce",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_AS_5.sfc",
+      "rows": 338,
+      "index_sha256": "4fa59f2d28fcc1d6c71a88115ea07354dcbe25ac0d554201cfc77da8e029008c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_AS_6.sfc",
+      "rows": 78,
+      "index_sha256": "f0812f2692cacda47f864de3a2e2050216ef19840a0be1d1c21b66a058a55d71",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_others.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_others_0.sfc",
+      "rows": 419,
+      "index_sha256": "598c2f34fbd47e02cb762c44e9796e7610ac7005c4171f4f531f00d5517a621f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_others_1.sfc",
+      "rows": 283,
+      "index_sha256": "a0fb8ced72b825c69bb1707741d22929d8663186df5e6b9d5ad3f9ee24341879",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_others_2.sfc",
+      "rows": 216,
+      "index_sha256": "e0c5d7293a7e6e4c562e0d097de44f930b5d83d0d15bdf27dcdaebca0163e674",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_others_3.sfc",
+      "rows": 148,
+      "index_sha256": "84156712c0ea54197fc38559a8dbf1f09a238e80bf3b8eb6c7effe650dbb69cb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_others_4.sfc",
+      "rows": 220,
+      "index_sha256": "1bae5c971b48a3a38d776663083fac1e34f44f8803934ddf14e3838f1abe7e13",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_others_5.sfc",
+      "rows": 296,
+      "index_sha256": "226cce69a14f7ad4393bb65b0270184e5928eb01242b48f9d5190c9d2a154294",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_others_6.sfc",
+      "rows": 267,
+      "index_sha256": "6cbef712aeddf88f35e849cd480741c404a1b9217aa9870c90ca3d85ca7455be",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_others_7.sfc",
+      "rows": 33,
+      "index_sha256": "0e89e3cb874debea063d9e04bf55a87a7601a56b017500d62dc8c6c9a832488a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_T.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_T_0.sfc",
+      "rows": 438,
+      "index_sha256": "7a2210d1712fb21d17d50e331a9bdff4926a3bbbb5f629e81a6b40bc96cfa073",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_T_1.sfc",
+      "rows": 372,
+      "index_sha256": "b647e0c7342fd799f5a8eee26f8d2bb7fd0f5f817fa68f148d4465d2bed520eb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_T_2.sfc",
+      "rows": 117,
+      "index_sha256": "03c47f955a9b2a11b09ad28623776a024406251c1a74e7997f57fc7fc526a969",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_0.sfc",
+      "rows": 889,
+      "index_sha256": "bb8b0058528345c82a70da3c429e83151ff9ed9345c56a0dd1793c408fb8103e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_1.sfc",
+      "rows": 643,
+      "index_sha256": "848bfff95dff93f5759c7457fd856e404128c9e47373cdaeba658d45ff83dc38",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_2.sfc",
+      "rows": 257,
+      "index_sha256": "3a0487eb949467b3537cb90cbf84fa9a08ce7e8fe568e5b6db81dc3a373bdb37",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_H.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_H_0.sfc",
+      "rows": 598,
+      "index_sha256": "12c7993557c038286022e5fd203f33dcc793460799ea73fb9d88b1555a921df6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_H_1.sfc",
+      "rows": 250,
+      "index_sha256": "74db0f51b3da875aafba295939c64b313dc8b9ddab00c8ebb860ee4dd32768c7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_H_2.sfc",
+      "rows": 248,
+      "index_sha256": "c46ade0fda0af4e53c4fe2e6c3657d3f992d9a075b8ef6cda6908d55bea8e6dc",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_H_3.sfc",
+      "rows": 45,
+      "index_sha256": "e180a93649c8ede3d5e8c51af63cbde403c9ce61cc4d5037c7b7b6bd2535e1eb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_0.sfc",
+      "rows": 229,
+      "index_sha256": "9367196684ff418f00a4ab7489d5c0c6b7f6f67fbbac00413f55cf342f64627d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_1.sfc",
+      "rows": 193,
+      "index_sha256": "f4fb1f4709dbf880388f1a2d3f0746ba93dd53343912bd5cda2306c60df795fe",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_10.sfc",
+      "rows": 164,
+      "index_sha256": "1b844af47363a1c028a86147305412bbcd00599ccf58f0edd8e3256c9652f8a3",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_11.sfc",
+      "rows": 168,
+      "index_sha256": "98c98df8d6b585cad3718df5b0896127a7ee4ba4556f408c5398c585d544abc6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_12.sfc",
+      "rows": 444,
+      "index_sha256": "3b904322f1cf062b188aa8682f0216c3095ceb120c6d0d41486d87c2725346bb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_13.sfc",
+      "rows": 221,
+      "index_sha256": "8910994fc58c72667a18565a0fa763e26c8702f85fe47e867de7c3f6612c66d2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_14.sfc",
+      "rows": 492,
+      "index_sha256": "21e79f3c717880c02299eb9411144568b5332f4ba9f2fc6f2ba74fb8e0192804",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_15.sfc",
+      "rows": 214,
+      "index_sha256": "ad9056ceba0ad07e4404e7a57a2fe88d0e8b9ca5f59815f9877c2faafcba5b91",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_16.sfc",
+      "rows": 255,
+      "index_sha256": "a5e0cc0edad2b4cd83c7ff79d884cc64219f355e3890fb7a969913ae2facb078",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_17.sfc",
+      "rows": 162,
+      "index_sha256": "969850b7911fe1eb8fae8338f28642a4d5bfe672836a0e9434f4f1288422cc8e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_18.sfc",
+      "rows": 117,
+      "index_sha256": "6c517300aee415127b5c85d2f5861e7e716c616183bbd3d6e0a2eda633221d20",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_19.sfc",
+      "rows": 124,
+      "index_sha256": "de86fcb77eae2e1996294ed4ffbb461033ca675b410236b8a5e04dc0d667c2ee",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_2.sfc",
+      "rows": 178,
+      "index_sha256": "94c030700f669a48c3918f77db563ce819e5056412cfb8c5b93242ff770ee1d7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_20.sfc",
+      "rows": 136,
+      "index_sha256": "d35e31deb9282d4e69c731f84f87a5f4b140f3f1d26e9fc4adcc5f5d1005987a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_21.sfc",
+      "rows": 159,
+      "index_sha256": "2f17c234304d04529ed806677445f0a3a131a779253eb54be8b85797c5f9d29c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_22.sfc",
+      "rows": 165,
+      "index_sha256": "c85bc2f2c61a0ccd58e07ba9081e47dbb560516ba02218c54213a634b5210746",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_23.sfc",
+      "rows": 139,
+      "index_sha256": "cd5e3d285927d458b616f303bde7765704f15b7c1d26c88e19f181c8c8efd3c6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_24.sfc",
+      "rows": 137,
+      "index_sha256": "c565ead40740ba0c2826d200ef7d6cbd16583ac529a0118be07af2f07f9d2665",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_25.sfc",
+      "rows": 123,
+      "index_sha256": "9cf5c8e56297c17fd839dbfb0fb0f0cd84f4a1d125e75fd45b6bd320915f4f43",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_26.sfc",
+      "rows": 148,
+      "index_sha256": "c4cf27cc6a85c0fc3d204085df18730c3706997e6608a4af58029db31c2ab8e7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_27.sfc",
+      "rows": 149,
+      "index_sha256": "81e6b5379721bbc360ea06217b9de287527cfd33fcc159d9c3ff99cd0a6e8032",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_28.sfc",
+      "rows": 158,
+      "index_sha256": "242b84a9506ff85e2ad2ccce2afef1cec46355dcd1b3e6230c9970b3340e54ab",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_29.sfc",
+      "rows": 175,
+      "index_sha256": "16c7d4d40a77c08125a22767951020ce4abfaa7a2bdbd1e8450c01cb3afa4482",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_3.sfc",
+      "rows": 189,
+      "index_sha256": "dc42ec66cc4fe5b8e1de7de8c52a9e41cf60f786e6c6135890ecb8bbbf05740f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_30.sfc",
+      "rows": 174,
+      "index_sha256": "d9a1d7bde9f1cb41a009ba502520e5421f05f7c9837478499be862063408407c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_31.sfc",
+      "rows": 44,
+      "index_sha256": "75828f62d5e06de61bc2c67462ecd6406a9ecc0c6b13c16b2c3095a034e97bde",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_4.sfc",
+      "rows": 167,
+      "index_sha256": "e2650fd1a69204aed3b1ffe6de9f6523bc8e189aa89808ee0752d6ab71686619",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_5.sfc",
+      "rows": 198,
+      "index_sha256": "6a6f7e20c131636041a2a6b10001225611fe4739c2af427aa84dc79db6ae0f92",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_6.sfc",
+      "rows": 171,
+      "index_sha256": "9a780fc32155865556a53281ad1930a509308d19672f324c380af6947f10b15a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_7.sfc",
+      "rows": 169,
+      "index_sha256": "986f5a4039c1efa472414c5103432ecf4ec4fdc2442d03cefe7df8d63c29dae5",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_8.sfc",
+      "rows": 168,
+      "index_sha256": "751aac7da456c149dcbc8c826f909a86e3b4ffd2ea3840d03ba807fb142a2d95",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_others_9.sfc",
+      "rows": 178,
+      "index_sha256": "cfd1a631ba5685a530482c4fb3902460d02464012ccd7f1ba6fcaddee3ccffd7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3a.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3a_0.sfc",
+      "rows": 176,
+      "index_sha256": "a1816482da0185ee3f81150ebb95397f55445f079fc5509987973bc45b292b65",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3a_1.sfc",
+      "rows": 136,
+      "index_sha256": "980cd4594a2e3ca0714f3c9de410c7d16d4ca51bc65f5debdb6713bec05f0af8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3a_2.sfc",
+      "rows": 141,
+      "index_sha256": "15a1ad64728993106879f4ede2c9a5b61a321b3105d6ad103d62ec2f3c2e5be5",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3a_3.sfc",
+      "rows": 150,
+      "index_sha256": "2cd617deddada9818b8cb9c1a4187156ac485ffa782409c6ea2932e1f15e225d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3a_4.sfc",
+      "rows": 98,
+      "index_sha256": "d840e1008d287348265a9b26afeb5b3d73a75529917b713266e7ffe0ed25ae6a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3b.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3b_0.sfc",
+      "rows": 178,
+      "index_sha256": "6ac732f3d1b37ad22ff7c7f23a93d12170c01490a1384bc48b2673cb8d02970b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3b_1.sfc",
+      "rows": 129,
+      "index_sha256": "1c140da6e866bceda3298347f89fad03f2a5ea189fc3ed1907325c56fe79f8a4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3b_2.sfc",
+      "rows": 135,
+      "index_sha256": "5bec6b2b0d6454de4624d1245dd0e6fee51843fc1af4107f321e7065d46f578a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3b_3.sfc",
+      "rows": 107,
+      "index_sha256": "f4e09348ed0ea463f12dec24d88ab17f54d2df1b9fd7f5bfedcf6c8267985f7e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3c.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3c_0.sfc",
+      "rows": 129,
+      "index_sha256": "689743dac62d1dac5701c798532b411ea9a3dbb815d05737acd3f51514cce994",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3c_1.sfc",
+      "rows": 125,
+      "index_sha256": "dec76440a521cc7ce0f73dd47cbfab2d991b36bba0245920f8cdafc14579c0a9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3c_2.sfc",
+      "rows": 113,
+      "index_sha256": "432509c2b95da5417385424ddbdd7d3b6dc352f6435a6b2c76fa2efafaec1eb4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3d.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3d_0.sfc",
+      "rows": 157,
+      "index_sha256": "85357a7d8aa3c831fff372088708813a211d79728ee10881094eb4a5334fd400",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3d_1.sfc",
+      "rows": 112,
+      "index_sha256": "a043e79f76c0dcc6b3132941ece983d9c28917ebc85ed8ecfcea5445190fa822",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3d_2.sfc",
+      "rows": 133,
+      "index_sha256": "4de31e7aa69fd8b0944de16285380ef1c88fc2fcb0a586dbd37288bb4b7aca49",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T3d_3.sfc",
+      "rows": 63,
+      "index_sha256": "08853c586721b6b45ea87629266cd88621cda7cd9e01b2b5618c0c866d9e80d1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T6.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T6_0.sfc",
+      "rows": 131,
+      "index_sha256": "1b07666a38c83fca41a4845d452fb935acecc27833f4c06137516fbc1ae58649",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T6_1.sfc",
+      "rows": 123,
+      "index_sha256": "dd9cf7b3a0b9c45ddf16f20622463dd698bf3d65512080c8a089155275fd9ba3",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T6_2.sfc",
+      "rows": 127,
+      "index_sha256": "47fea5563ce26989dcaa1c045d8cc3843c203a6330ad5cab58313bbcab2d5119",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_F_TY_T6_3.sfc",
+      "rows": 47,
+      "index_sha256": "91f0b0988d4f8c3e72524882f6ab7d839c0aabc4c5a7cc933a074e9a99d83f1b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL_0.sfc",
+      "rows": 539,
+      "index_sha256": "2e7ee2042391346d815b386959fa7f771a4d3970ff3279c3ee4dc167253491d9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL_1.sfc",
+      "rows": 306,
+      "index_sha256": "a7b8bae3203301fe3d2011f80230f2d19aa1ca5f451902dc8a31bb730ef09735",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL_2.sfc",
+      "rows": 261,
+      "index_sha256": "ac87ced152aee72f442d011632e59537b01a29abd65d9bcd370de267bfb96034",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL_3.sfc",
+      "rows": 229,
+      "index_sha256": "4212e21392d6c9ed332fde087e4b04341687bedef0a392544b9d82f23e00dddf",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL_4.sfc",
+      "rows": 277,
+      "index_sha256": "a96915d073ddb23cf69178f7d9407245006d5a1aaf0a2a860b9775bb1e1e173b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL_5.sfc",
+      "rows": 169,
+      "index_sha256": "ccc7fad0755284115e63e6433c05e23506ae8698312b829c046a9428e503f173",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL_6.sfc",
+      "rows": 144,
+      "index_sha256": "902cdc9635fdff8bea497eba02a7f9556c346929a8f49c6af1f38f7545c11da4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL_7.sfc",
+      "rows": 154,
+      "index_sha256": "6da667ca40a80867d3b38a4a81a86cbb26e4c1da7b35631513c8f6a4e0ef219c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_GL_8.sfc",
+      "rows": 93,
+      "index_sha256": "bbccd53a25609d903cec3b0c9688ae239acfdd19cee46717024953405b1be7ae",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_HQ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_HQ_0.sfc",
+      "rows": 262,
+      "index_sha256": "81026bf5f036937a778a6be9f570c0e2562c9c8352510fa62291be518d3f5dd7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_HQ_1.sfc",
+      "rows": 526,
+      "index_sha256": "1b1d5a444dc34f192e4d2f1f4454f289bf3d16030914cd050bcc1530fc543b48",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_HQ_2.sfc",
+      "rows": 253,
+      "index_sha256": "ec81295bc09fdb4cf7b58868919e5dc3cbac427e3b03c66cf21ec2bb6267c123",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_0.sfc",
+      "rows": 74,
+      "index_sha256": "6c88f932aa2d121e05a7a3d0277545122c09da2e41e9d2235a48959dca1bcb02",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_1.sfc",
+      "rows": 74,
+      "index_sha256": "71da789e381f572f4216d9bf5f4df779eecdaf4c7e578fdd9fdf0ca2e1c296b6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_10.sfc",
+      "rows": 544,
+      "index_sha256": "97b002273bbe4ea6a3b51b5dbd66254fdf03999cae936e19bb0099f6bca24079",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_11.sfc",
+      "rows": 9,
+      "index_sha256": "82a8ad4f36795198e3e237d36fd0fcc808ecce6e671e5100ac3b767d9d406bfe",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_2.sfc",
+      "rows": 280,
+      "index_sha256": "1a494982355728bc7df6a12a486b4dc61cff829bd4e3a5b59e94a65a8562c1ef",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_3.sfc",
+      "rows": 266,
+      "index_sha256": "fef8345047ecc9b0483bd7977b5c5db0a1fb0a80ce63084b9a00665c87b01b98",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_4.sfc",
+      "rows": 166,
+      "index_sha256": "9e8d9486cbaf8b6ca79e8ea2873498e90d9951facfd064141831e9f9aa952e92",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_5.sfc",
+      "rows": 160,
+      "index_sha256": "1a1f8ff17fcd74041bde9f2d048b312ee37aa9be84264df9b2ee101d99dadb52",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_6.sfc",
+      "rows": 237,
+      "index_sha256": "902c699f0d0ca8e7ef3234d00abf5c43350c12a848edb1b58aa43fd94206b727",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_7.sfc",
+      "rows": 239,
+      "index_sha256": "94b0f633b12926d05cd98d36e3732eb048da2b4fd8d86de7e2127b697c660d69",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_8.sfc",
+      "rows": 346,
+      "index_sha256": "461b21cc76d4d72aee4e0e234eddccdd4230065e8ecd283611d271673bbea05d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_others_9.sfc",
+      "rows": 161,
+      "index_sha256": "d217d33ea866758346f52a77d7cb1d6fe89144065dbf692c0d26cf72e34cc6d1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_S.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_S_0.sfc",
+      "rows": 303,
+      "index_sha256": "e846383faf8e0914a687d93231cf3948d7330191e12a777ef5fe80330367fe6c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_S_1.sfc",
+      "rows": 384,
+      "index_sha256": "d23f7ce97b40077de6abe3104c443dc36122c749d01e6a1275b605aec4ed6237",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_S_2.sfc",
+      "rows": 262,
+      "index_sha256": "eb9e5ada4cde927cbdfbbcd43160ad00b05df9b77121ad7d4f01a67137f7a1d2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_S_3.sfc",
+      "rows": 210,
+      "index_sha256": "09b2cf08c72017341acd4437d373f1426b70d2f50acae010e94f67d4036d024b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_0.sfc",
+      "rows": 328,
+      "index_sha256": "2162a1b5f885dd54ae8ae45543cff4440cf3c9937d02e397d51c7e17957fd81a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_1.sfc",
+      "rows": 317,
+      "index_sha256": "324273840bdd51b1906fd99f20d6cde24a1eb4b884c7c57d2f137e80bc25f1ee",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_2.sfc",
+      "rows": 241,
+      "index_sha256": "f81fac65613a93af97fceba32859a5bafb7070c2c31503cc1d4a486d2eb0f0e1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_3.sfc",
+      "rows": 151,
+      "index_sha256": "9a8c12a0c21eb38140cd8cec36d0e3de4c889688785bedc98b8bc24e2909610d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_4.sfc",
+      "rows": 206,
+      "index_sha256": "7f9915aa27306a194b3499f9b7da2c2d26d2b25dea75f19dcc875eeb8fdbaccf",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_5.sfc",
+      "rows": 164,
+      "index_sha256": "6d38c1835e2ec3533f0a6ce4e22656ac4638ed3e609c2bcda44fe76ff5d19a2a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_6.sfc",
+      "rows": 150,
+      "index_sha256": "ac95a2a4ef00c77dd8fad44c40ed4f04c1d82d8c66d162d5b132cd6155eb7d46",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_7.sfc",
+      "rows": 149,
+      "index_sha256": "514cd7c932bbdacc79766b86f847907b2dcb5ef2019fbf8c4c979a68e7a8e23e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_8.sfc",
+      "rows": 348,
+      "index_sha256": "838380a4077716aa339f0bf30f2346131f21588422195f4be790dfc1b22ee959",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_T2Y_9.sfc",
+      "rows": 364,
+      "index_sha256": "41f19cdfdcaf8b5fa96a47d5d366b672fcad9443d675086c3b614958b0ba9262",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_0.sfc",
+      "rows": 966,
+      "index_sha256": "6a1a6166f1a2c2a43d6fac6cf756adb966ae0ceedd915abc6f5414ded33ca108",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_1.sfc",
+      "rows": 622,
+      "index_sha256": "ec3b5013c18692521b0085961bb0cad054c20273eeb4ad08adcb1a2910544c50",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_2.sfc",
+      "rows": 117,
+      "index_sha256": "6acdcf03405dfdb2627603efa3bd382a3f70cc82a46a01aac15b7859a936c479",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_H.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_H_0.sfc",
+      "rows": 600,
+      "index_sha256": "68955a5af815255da556b91b197dfdc5818dca901fe2a15ca105560d9055e714",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_H_1.sfc",
+      "rows": 270,
+      "index_sha256": "650aacf48f1a649f29ff8998b4430c75e01a61bb9cbe138dd03b6d53859bfc6c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_H_2.sfc",
+      "rows": 134,
+      "index_sha256": "6fcd63ca51ba17b25d486d71b73f0cdef3aa619170b03eb68bdbe7a44acf8316",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_0.sfc",
+      "rows": 283,
+      "index_sha256": "c33a71894f1a8b498868eedef913dd4c2e2704ef17fc1a2a6041f9154079047c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_1.sfc",
+      "rows": 198,
+      "index_sha256": "1cb68808b461397a529a947e3666f7e8ebf44fdc31f11557ca5e857f1de7afbc",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_10.sfc",
+      "rows": 173,
+      "index_sha256": "e1ba0e08339abad1071d4fe29ffc75e815884a4d62dca1257a71811334f06ac4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_11.sfc",
+      "rows": 160,
+      "index_sha256": "45bb0a9d6ce0d2046868c4e75c6f3290be54313b88c23a8a2a01181762b03798",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_12.sfc",
+      "rows": 331,
+      "index_sha256": "0fd2d268e90143920ad0ba966f8c79b2a885a95a609fcad41dda7f52a9863993",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_13.sfc",
+      "rows": 345,
+      "index_sha256": "55901c55ae1d5ffcd8024e05469a336c10d5bfc64f4429a7568ffac95e6d2159",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_14.sfc",
+      "rows": 431,
+      "index_sha256": "52358f1defce2cf98c16962558639b322c780c7c2373045fed39cf16e9966506",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_15.sfc",
+      "rows": 243,
+      "index_sha256": "dcdd164d2ec7c406d252341e18e60d06184e6a7f5ffea2381db6325058c94e90",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_16.sfc",
+      "rows": 233,
+      "index_sha256": "2d041885738737f408916bed1298bf5f5a44dcc92e4627823af21a1411d54cf0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_17.sfc",
+      "rows": 208,
+      "index_sha256": "3b1c80c7045ebba95e4cd43338fa950587e9fd16bb54db07584fcc841a217fbf",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_18.sfc",
+      "rows": 178,
+      "index_sha256": "d427e002f2f79875ca1ebee842d03f87160430c560e44dabc2d786bb1367cd9a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_19.sfc",
+      "rows": 134,
+      "index_sha256": "2f7f3c7fbe217c243d55d689eada5dd6e2c5000185e34a1f45361311bd22fbc7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_2.sfc",
+      "rows": 179,
+      "index_sha256": "01c9cc8ce4292f2f82b3bc3a2b9ddf2f14e7e2cb774be8e36eb35e52c9c36316",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_20.sfc",
+      "rows": 132,
+      "index_sha256": "032c6914dac7edbc719f069bd10f5c44e31e5946aedcd4b41c99af1d3e3e6b1c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_21.sfc",
+      "rows": 137,
+      "index_sha256": "291aaafa496b06a641b3592f8d5b886b6a42de53af3046d6f56b993f31d64db8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_22.sfc",
+      "rows": 150,
+      "index_sha256": "98c01d3aab8989b4cb9f74eee17c0508faac4a9b56dfeda104d1e6f66966e869",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_23.sfc",
+      "rows": 141,
+      "index_sha256": "ec9c4bc3976abea5a7a3dbe747b8677871e856692203d3de996f8227dfbe6deb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_24.sfc",
+      "rows": 134,
+      "index_sha256": "e49e36259fa18598c46108ed4fad8ad2b333429759d0959158bbdc1a40bc28d1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_25.sfc",
+      "rows": 130,
+      "index_sha256": "c207141c9c3b8b9070b95b64b1977df1aeb2e37c5c57d7fc020dfb46be3bb14e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_26.sfc",
+      "rows": 141,
+      "index_sha256": "ebe11e3352b977600218812455f25e92b38572ab8fbb82a2048705045864675d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_27.sfc",
+      "rows": 123,
+      "index_sha256": "b8341fde1493f8c83b032708f781f278365a5c80e05306b60b48892ca8db85ed",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_28.sfc",
+      "rows": 138,
+      "index_sha256": "5435162bb972ba47b5674281883804c7ef7735d27ee8679c06ba89d37a44e0d2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_29.sfc",
+      "rows": 155,
+      "index_sha256": "3be0933bc09e60c9bf352ade3dd412a940ed3d6a761b797fa2aaf5e2fffdbab8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_3.sfc",
+      "rows": 176,
+      "index_sha256": "97b345d741868c416aa06efcee40bb94bf28e94c45199c70cf6893131335b66a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_30.sfc",
+      "rows": 142,
+      "index_sha256": "e56ca48b80cd35ce172e9b724fb6ce7f77d28d4396637513036c0b5c3b6317b4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_31.sfc",
+      "rows": 181,
+      "index_sha256": "69b0a701dd20f8fcbe11defaa32336b8ff98db73594c4f5eea2b0c4cb14ada48",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_32.sfc",
+      "rows": 167,
+      "index_sha256": "a5df6cb220a7ba86f9af2e28aebf8f71ccb0ce5ded2415f57a07c584c8088122",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_33.sfc",
+      "rows": 70,
+      "index_sha256": "2807df2391fe87ab86a6d1d75b7f2041ed87f7b7a51436bac02c51ed0978e3c4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_4.sfc",
+      "rows": 168,
+      "index_sha256": "ec6032500bcc670730bc5a5942d2f0a6ba3c1ecc26f3fbb32f72530da155840b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_5.sfc",
+      "rows": 201,
+      "index_sha256": "40194cf350f98f8bf06454271ffb22a74c17eac2447ee4eda39cb4adc6ff35ee",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_6.sfc",
+      "rows": 161,
+      "index_sha256": "687fdbca4d577a3c1b5e396afad415328be51bc3f6f6f981268eccff4906f053",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_7.sfc",
+      "rows": 176,
+      "index_sha256": "d74899314cdf3e9293121e29609714ab90828d7f8fa9e3566203c79191a72ca0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_8.sfc",
+      "rows": 176,
+      "index_sha256": "3ced9347de54d88639ccc4e2ad628147b5949547327cc3c476afb2b40bdaae81",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_others_9.sfc",
+      "rows": 169,
+      "index_sha256": "9be25dc69ab6774b9252a79f9939613f139f624975e7f6c223d842ff294d871b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3a.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3a_0.sfc",
+      "rows": 193,
+      "index_sha256": "71877d1fd117d136683d7a82acc5ebd12f249032a6a301187e4a9217342e34c3",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3a_1.sfc",
+      "rows": 120,
+      "index_sha256": "e23575fdb1020fb916b0fd2697153ee8905936dd7e9f71a6b9d1010788af52df",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3a_2.sfc",
+      "rows": 151,
+      "index_sha256": "6106c06433d571a2cb7fafe109fe6441787e7f082891654178783b2c78c343e6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3a_3.sfc",
+      "rows": 149,
+      "index_sha256": "dce39143926da73cc4f1abfd23bbf0f376f819f9542bc6ced2a5d0dc6daeea3c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3a_4.sfc",
+      "rows": 145,
+      "index_sha256": "508a82db55a8c6a7abcd1e46f08bb541133083abb4d6b1bb1eb554c2adb0b0fd",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3a_5.sfc",
+      "rows": 143,
+      "index_sha256": "e9080ab382da76f067b7d5e5d36abb774da53d9f51a46043a571c5593ea54b79",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3a_6.sfc",
+      "rows": 144,
+      "index_sha256": "30c551d04d26388792307305a61a044cbb8d2a123def0073a791c5769611ca5b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3a_7.sfc",
+      "rows": 123,
+      "index_sha256": "8d9907b52227a8020819dbded8488e1ecd999fc6155f307fe6ad89dbb3a8d4a0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3b.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3b_0.sfc",
+      "rows": 188,
+      "index_sha256": "dcee1e0f967d1e5e5cba37069e71ba90c60f2cc3aac4dd840ed4db1be5fa6908",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3b_1.sfc",
+      "rows": 133,
+      "index_sha256": "485f6682b9409f87dcc0492afe7e89bf2e7e73914b53356a522e482e47c6591d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3b_2.sfc",
+      "rows": 146,
+      "index_sha256": "e96d63205bff685b94628301cb148ae05d149548b7f5d688bc8ce60bf582ef6c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3b_3.sfc",
+      "rows": 129,
+      "index_sha256": "b99d63f221f1603cde3e166ecb1c0ad1de7dff71b8320708003320a4c9747137",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3b_4.sfc",
+      "rows": 13,
+      "index_sha256": "29ae5f69592e7f4b2db2650b5e7a367ff5dc58eed51f35bc057a014651da3077",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3c.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3c_0.sfc",
+      "rows": 178,
+      "index_sha256": "a49f807362ee8cf925fa9dd94eac493034aab78bd6301c7a383d2fb83f2bb24d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3c_1.sfc",
+      "rows": 136,
+      "index_sha256": "2bc7b79f2f45b399c70fa36cdef0a637598f452f2e9876fa4076254e11465a25",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3c_2.sfc",
+      "rows": 133,
+      "index_sha256": "08e4ee4ecd4449d31b5874dda804093baf44e02102c508b6ba292deb21682fef",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3c_3.sfc",
+      "rows": 137,
+      "index_sha256": "21a26a99bc0af67d32890d9aaa0ec17bb5f0e5e055d5abfb2988740fa487a5f1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T3c_4.sfc",
+      "rows": 44,
+      "index_sha256": "ca0ad6b47dee612403c21f03ae45c82ec3fee1bc996fa9c5580d50c99ba81b1b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T6.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T6_0.sfc",
+      "rows": 143,
+      "index_sha256": "419bd3fc13d9af19ba6848f1de71cd1089aa4f2761597209a7c79470c05387ca",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T6_1.sfc",
+      "rows": 137,
+      "index_sha256": "dd9433d6c3097f42f14a24e796861b04487b2140d3873a8fc21c6853aba86734",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T6_2.sfc",
+      "rows": 119,
+      "index_sha256": "353bbd07d809d87184793d68be53b1634b7677290627c6a0fda96df7c9bcb06f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_M_TY_T6_3.sfc",
+      "rows": 29,
+      "index_sha256": "29984a2c4979e595174a0fe97761c1e2061e5b526359511db5544c179ffc7419",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_F_CL.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_F_CL_0.sfc",
+      "rows": 283,
+      "index_sha256": "371c76abf76ca1853ab9b171ae44bc416084c36a423acec838ce76fe6d056b5c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_F_CL_1.sfc",
+      "rows": 150,
+      "index_sha256": "3568f716af7fdd1cee2f8eee130ff14d0e9822fa6e06e08c593efd24a8fc0fd4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_F_CL_2.sfc",
+      "rows": 17,
+      "index_sha256": "c7e615e33797d3d35aebad1c950cfb0f3de5f4fe9cdb46a2d15fe6299bbf82ca",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_M_CL.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_M_CL_0.sfc",
+      "rows": 218,
+      "index_sha256": "cec0c9ba787bf5e91ee3cf0988f44d7c7b15216409f8b5becac43abd42371b3b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_M_CL_1.sfc",
+      "rows": 149,
+      "index_sha256": "5c5d5bddb8b3cc9e75a7dd7b601f653b920a82ccedbc1124d72282e572e5d152",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_M_CL_2.sfc",
+      "rows": 134,
+      "index_sha256": "8189c906cc4ee3690eb03643c87cc2a4e914a9477e678803ae992807271c4d29",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_0.sfc",
+      "rows": 258,
+      "index_sha256": "91e4973cfca937eb434e2f7c629c5e93b187dfee971119e02f195a78939e1e70",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_1.sfc",
+      "rows": 291,
+      "index_sha256": "100bf93e681f8313dca9d53439050777e958e5e3e13ddf3dc45bd1197d63e7fd",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_10.sfc",
+      "rows": 197,
+      "index_sha256": "7b888d8f74e8b8ed6b8550596068e2d75ac0ebd9fa182e39a2efea1638d14725",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_11.sfc",
+      "rows": 192,
+      "index_sha256": "f02573dfc429932ed0adcc51f1558439bf5e39be0e1dd24999f1bda6a2eb8c28",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_12.sfc",
+      "rows": 198,
+      "index_sha256": "5037eb2818d07e2912b554cecd5d36c023f1caac25054de083338b621d4ef872",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_13.sfc",
+      "rows": 199,
+      "index_sha256": "ce5509a1aeaff6fbd0dcec1640231be74b9182e59613b7b0eea369aa39eb1b59",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_14.sfc",
+      "rows": 49,
+      "index_sha256": "a0464b39b7ffb561437fd89cd7f518c5fb8fca7513491e94f99744ff1bf8af91",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_2.sfc",
+      "rows": 177,
+      "index_sha256": "858ee6cbc048b5be943fef90447d3f79024d1db1bc38ab83a67be08ae8e8b389",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_3.sfc",
+      "rows": 150,
+      "index_sha256": "eb6efd82624e69f1b9b9f5929afcc2e987c37d509001669d709217caff58047d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_4.sfc",
+      "rows": 159,
+      "index_sha256": "ed37047056dde313b0c3897a0bd180596cd810e91224468622676474149b88c3",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_5.sfc",
+      "rows": 115,
+      "index_sha256": "c4fa2fc9b803e5842661acb6132a186861606a64d2531a10d0f83d87a9a15b2a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_6.sfc",
+      "rows": 147,
+      "index_sha256": "3bde5f677d55c80da654d6c9e38f8ab94d90ba006c783d32f56805421cdaa8e1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_7.sfc",
+      "rows": 157,
+      "index_sha256": "c66e8bb055c5e3ffc234eec353101387ff0f97cde2ae845a1230e46f5c2c2e49",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_8.sfc",
+      "rows": 150,
+      "index_sha256": "a0be9b689a01dde927870d2210e61f3861c8a466a471c6df0eaac84075891aca",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_MAT_X_TY_9.sfc",
+      "rows": 245,
+      "index_sha256": "e6657e711dac74b5dbe73568adcaa0235e294d10df2ba488141d05ac6f88edff",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_R.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_R_0.sfc",
+      "rows": 423,
+      "index_sha256": "7950ff9cf4948580cef002a5ad7ce735724a6a2da868d2a6b499275604045013",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_R_1.sfc",
+      "rows": 662,
+      "index_sha256": "71a32c31a3079109d88df27f4debe1d1d899eebc7a53ea01c9552135d8ccc8e8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_S.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_S_0.sfc",
+      "rows": 174,
+      "index_sha256": "4e2349792a0da2050db60bb6ca3f9f08147a223a302f168d36d61a2250a5574d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_S_1.sfc",
+      "rows": 275,
+      "index_sha256": "482a8b87258ef67742ac94d69a021feed1b7f6b0ee208c3ae0080139e92f921c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_S_2.sfc",
+      "rows": 305,
+      "index_sha256": "9ea3cee4fcb250aa086d71a7446d84d0fcae76ef824d21092ffa5c54414f72c7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_S_3.sfc",
+      "rows": 181,
+      "index_sha256": "e117489985e1d3a22f807989c6bc8f85bf3a296953a51b86089d36c36e9de982",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_S_4.sfc",
+      "rows": 172,
+      "index_sha256": "6423265a3d77d697bf80605ae0733b8e3c953c79f06a1dcfc4d50f44919948d8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_T2Y.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_T2Y_0.sfc",
+      "rows": 246,
+      "index_sha256": "c3d791d6e311e9c7f9ab7bd16640dbb13b6c3b2c8c9fc46a4a42bd6ea6c1ca93",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_T2Y_1.sfc",
+      "rows": 163,
+      "index_sha256": "97594a8158fce5c053eef1aeb4aab2e5e8bdce54f4411d3a5b4594e7252b4403",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_T2Y_2.sfc",
+      "rows": 97,
+      "index_sha256": "0ce92ea1af0a331ff168a2e3777828cf5b7da523be84230231af2935266549eb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_T2Y_3.sfc",
+      "rows": 216,
+      "index_sha256": "e415fe4262a6865d7d9f54b68297b34f27e4733f51c39443b5c722dd988dd1a2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_T2Y_4.sfc",
+      "rows": 373,
+      "index_sha256": "4b5d1931715c352de675a4817fa37d802a4b0be6e55620e6eb0afb132ef9a736",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_X_TY.sfc",
+      "rows": 802,
+      "index_sha256": "4b6553c886545b7517d4e1c71c35caf7e348ee208554bccda7ec5fdf528a21db",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_AT.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_AT_0.sfc",
+      "rows": 422,
+      "index_sha256": "2724ea148a26ea339e759fcb719642d45e50b8ebded909414d3ab567decc6c64",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_AT_1.sfc",
+      "rows": 1028,
+      "index_sha256": "9dc59c899ddbd4049917d1ae3a969be89a6c4e5750de680da5e4637274a591db",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_others.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_others_0.sfc",
+      "rows": 353,
+      "index_sha256": "ae8961cfbe691e923d7e6257286eaa1f14b56d5b8fee00784c6388da9add6ad9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_others_1.sfc",
+      "rows": 142,
+      "index_sha256": "e28e9aa6caa1255eb3dd5cfe43ee825f22abccce2e085c799f4e3c57ade75f99",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_others_2.sfc",
+      "rows": 125,
+      "index_sha256": "98d2ac7c31eb21ea6110e177832f5e49edc2899522d8ee149d7e5777f4b80972",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_others_3.sfc",
+      "rows": 124,
+      "index_sha256": "985e9739052db0bbdbbe158d7eb66ebf580ed9f217ab13f9e9aa6c9912f69d2b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_others_4.sfc",
+      "rows": 332,
+      "index_sha256": "85201388405e857809e425b5f8171260982390311d426385bd8b897397d0a336",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_others_5.sfc",
+      "rows": 656,
+      "index_sha256": "ba32bf3b9898790e3bfa4cea5fe116a7a7eb163529e4fcf5ca22977daa0543c0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_0.sfc",
+      "rows": 1209,
+      "index_sha256": "c104c4457ba76707cfb2a46edec4c16db410e0f94a29fd12ec979cc7e2b395a6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_1.sfc",
+      "rows": 755,
+      "index_sha256": "61ec41e10237f60229f2530f90c4d6a75fcabcb073dc17466c7a05beb6bc002c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_2.sfc",
+      "rows": 265,
+      "index_sha256": "56a2d6e65fe9b8a8c3bfe79c30b2ae7879510ee4e1f5eed5ae7cd2d26da5b0cf",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_H.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_H_0.sfc",
+      "rows": 665,
+      "index_sha256": "88eb7dd6e7bdf5b3ca5f913ddb0d439c18487c9b42677fb2c83923db1ba023f8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_H_1.sfc",
+      "rows": 152,
+      "index_sha256": "fea06dd093f5bdd18ef77072c9aa88a172494181e602f2c439221372cf2e3bfd",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_0.sfc",
+      "rows": 318,
+      "index_sha256": "3452ff905ba2cb385ff44dc96705621b9fc1f5d0478fda7d1c8c67546aa7df30",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_1.sfc",
+      "rows": 429,
+      "index_sha256": "628185fda117b5e8b5da6eac1314bc58125be4776a0bc82167a4c44dc61e4763",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_10.sfc",
+      "rows": 151,
+      "index_sha256": "4e427f341565065fe7bf13a5145155c7ed5f9dd6641ee2524bd37e7e0db71e6a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_11.sfc",
+      "rows": 62,
+      "index_sha256": "7c2b9ddfe44a3d894970fa23468e3990f9fe3ca784624c81a9baf66963551674",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_2.sfc",
+      "rows": 515,
+      "index_sha256": "d3d21f150e1b0e4a9b8b36209d29b96f2dd1f3116b1742b38891eab5b10f9860",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_3.sfc",
+      "rows": 214,
+      "index_sha256": "ba8a4c61ad537914c4dd940dd4d5d942e44c74e4e70004b1a50bd539e2ced8c8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_4.sfc",
+      "rows": 116,
+      "index_sha256": "d74b4534298fc0b6aba758c4e016f1711edd0425d26fe408ae8ab206a3513e1f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_5.sfc",
+      "rows": 149,
+      "index_sha256": "7e9d6c01e233357376778c443a79bb4a4ca9e162c89a004ecba49ece391b8614",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_6.sfc",
+      "rows": 149,
+      "index_sha256": "6a4458f11dbce62580d1c2f426ac61e723a38eba6936268492626c216bacb652",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_7.sfc",
+      "rows": 145,
+      "index_sha256": "591323053a2993923402da21f43fac10817cf8c73556b3d35f8e33e527edfed6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_8.sfc",
+      "rows": 119,
+      "index_sha256": "b7df779814764db414916875053dad17229b4b06109cf70a66e1fc34cc08b49b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_others_9.sfc",
+      "rows": 139,
+      "index_sha256": "4ec14d74e9bcc9fb26f60158317689f0de9318372c8edc4adce10bfa6c56d7ab",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3a.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3a_0.sfc",
+      "rows": 224,
+      "index_sha256": "a1f8717f0191ab87316da85d0c54e31e0e74bf5f98d95169b0ec5edb7dad4f37",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3a_1.sfc",
+      "rows": 151,
+      "index_sha256": "c6384c40856c2dc70886fbfc236688677233a46e57424d491eeec7cba004c39a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3a_2.sfc",
+      "rows": 149,
+      "index_sha256": "a4b5623e0f6358e2a68c294658e8987c46c72f965759f87d85c8e5cf0c70843e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3a_3.sfc",
+      "rows": 149,
+      "index_sha256": "5f2a276d0215d7afba2755a0cbbb9727e6d26d8e8872edbaec90149714980ba4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3a_4.sfc",
+      "rows": 26,
+      "index_sha256": "a672057ec2b31a176300fc622ee4d0bf82c47480aea68d37618ea125248c72d9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3b.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3b_0.sfc",
+      "rows": 176,
+      "index_sha256": "3868f0d9a242fb3432fd676a984aad5301f1dd331ea7e89377af461611764b94",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3b_1.sfc",
+      "rows": 140,
+      "index_sha256": "7f445117c9eac515369e4e83931dd116b9106e496c29c3f689e8e79d535e1e1c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3b_2.sfc",
+      "rows": 49,
+      "index_sha256": "3777069ab51242daea171aab56e5a50bfdbb4a3e85f75a3889a14538f05e59a9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3c.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3c_0.sfc",
+      "rows": 169,
+      "index_sha256": "c9adf19650d186c52b330754c427e6f5ebdfdb0c081125b8e8ce1ebff058b0bf",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3c_1.sfc",
+      "rows": 153,
+      "index_sha256": "b032a41f01be37557579a9611bad886e5391383193f6065e08ae4914615b131a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T3c_2.sfc",
+      "rows": 35,
+      "index_sha256": "887cd97488d83fb6747fb8def844f8d39fd1265843bc70a35a54a0e35df77bba",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T6.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T6_0.sfc",
+      "rows": 138,
+      "index_sha256": "9c6a4cae976501c178657a320141a360e673f89e1ad74cb75d5043c421fef8bf",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T6_1.sfc",
+      "rows": 122,
+      "index_sha256": "d81bf4835bd18a2e9d4a70a7899f3d4b807fa9e6065532d125cba6a61416b54e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin02_Z_TY_T6_2.sfc",
+      "rows": 67,
+      "index_sha256": "6fd20a921960c71d1b8932c9d719a40a05952b6c34587215ca0b9df80da8a5d9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_ACE.sfc",
+      "rows": 1364,
+      "index_sha256": "cf0796e6d4912da51ab9bb89688db19f635f02dddf3f35fb20f84d0ca8add532",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_B__AC.sfc",
+      "rows": 2319,
+      "index_sha256": "9056ab33e6b75aad03d3b11093a596764c4b678a5cfd32211075cdcad15d5529",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_B__DS.sfc",
+      "rows": 999,
+      "index_sha256": "a1016569c4173cbcff00075bc78160d5d81775c6757674549ee5e71326fdd68e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_B_AZ.sfc",
+      "rows": 1111,
+      "index_sha256": "050ee8c54ca9ede2e4061ac40192b7a5edef4e7d601179a3be1c56850a1f9ced",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_D.sfc",
+      "rows": 2336,
+      "index_sha256": "4a1bf11119d1fb412ff24c2e7f38379a31a84da486a9907f91ea8c64a11eeaf0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_F__AS.sfc",
+      "rows": 1681,
+      "index_sha256": "083009e081cfff01bbbdf43edca41cd8e5ab628cf0a5c439d04ab9ee4156d688",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_F__T.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_F__T_0.sfc",
+      "rows": 2333,
+      "index_sha256": "123fcce56eab13548931343f67d9f2671a5d2632a4f595ad51a9d8e25fdd91bb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_F__T_1.sfc",
+      "rows": 226,
+      "index_sha256": "7fdfd54064c35e8d7af3fae707c1178326e7646a63c34f72b62846b4529d8c6a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_F_AZ.sfc",
+      "rows": 600,
+      "index_sha256": "112a50d01b3e16e285360beca0fc3a9f72959bf5d5af8b039cbe6f72de906448",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_G.sfc",
+      "rows": 811,
+      "index_sha256": "a5a07930d9a107a38fce6dd5072a3b09f4e719b3e9b191157f420693fa91b274",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_H.sfc",
+      "rows": 1428,
+      "index_sha256": "3832c6c625bfefbefdec2af53d16bc950afe5461d771be2b4e1e4deb3d9717d5",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_IL.sfc",
+      "rows": 1832,
+      "index_sha256": "452903fa9395f8b3fe770cbd362a40ea2ee159d9332e352a136e1d9fe943a532",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_M__AS.sfc",
+      "rows": 1924,
+      "index_sha256": "ba28bb17a24026e04b60acce874b456f923b1505e44ed6c46da180c99a047269",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_M__T.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_M__T_0.sfc",
+      "rows": 1830,
+      "index_sha256": "48b955c89239861d1ec17c32a7ba15ffdb191053fda82743997bb498f305a343",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_M__T_1.sfc",
+      "rows": 220,
+      "index_sha256": "06ff5d84fb088a6f12440b8249771e88cd268f46201ef6c4b015c88cc3084ede",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_M_AZ.sfc",
+      "rows": 877,
+      "index_sha256": "502b36ae5ebe7b02e6f0887438af8aa8e1cae23c3fa4eaefa6d0f905337824d8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_NR.sfc",
+      "rows": 2398,
+      "index_sha256": "13b46365d171ce044bf7926a4c13a559e40c3df9bc21e32ea5cdf46f1081a139",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_SW.sfc",
+      "rows": 1005,
+      "index_sha256": "8a48980e81e40e2a058f027914ab28e54a410eb431a700aeaea64f2fb4b191bb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Skin_XZ.sfc",
+      "rows": 883,
+      "index_sha256": "ebd63f13b55369a57467533fc51c620b653c1e7898bfdece319a95752b8267e4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_AI.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_AI_0.sfc",
+      "rows": 1516,
+      "index_sha256": "5a7e8e4fbcc2f09f31fc9ca206b9b5570a4d6362537de7cf5ec57ecb423595ee",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_AI_1.sfc",
+      "rows": 757,
+      "index_sha256": "98de3405748224eef8c18b076a191168f450857d4f4dd24f42953fcfeaf5a71e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_AI_2.sfc",
+      "rows": 190,
+      "index_sha256": "2e62d7239a00cb1f8869d5187d968539a6e2053c0db6781eb7d1e754b28ec2ba",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_AI_3.sfc",
+      "rows": 570,
+      "index_sha256": "d8f2ee781b4eed067bfe9d30c004a20155608414581c4d72d5adb7d716393f99",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_AI_4.sfc",
+      "rows": 262,
+      "index_sha256": "0add0c6ac2528f231133d9bb966facdabb556ab7c460b443441b2c054bf5320b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_JS_Z.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_JS_Z_0.sfc",
+      "rows": 827,
+      "index_sha256": "1f9486bb1cb434fcd830f4b2c62e498e7715658f57bb1f123c557f040fd4a89a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_JS_Z_1.sfc",
+      "rows": 520,
+      "index_sha256": "04314ef6cb10e99a8aec2a3eb2b1ecdc97814784e6af0146fc17a630ba5bbdf9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_JS_Z_2.sfc",
+      "rows": 258,
+      "index_sha256": "7c3c5e08ed4bf253a6baea6df7aab5155c7d1f82ee6f6b26822d0c92d004a4be",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_JS_Z_3.sfc",
+      "rows": 404,
+      "index_sha256": "62a7b6a6ee8cda09bce5dc5066e6d4af49a5b504a113e07edb6ca11384c29a13",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_JS_Z_4.sfc",
+      "rows": 285,
+      "index_sha256": "0c7c5575d6cfd3842e1fb56c1c5b9f863da9ebb6e433b417c74219d88da429d1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_JS_Z_5.sfc",
+      "rows": 1030,
+      "index_sha256": "6cfbbb3fe79dadad0f39b53a42c681854452e6ea1e8f8a10b6e688764545db86",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_JS_Z_6.sfc",
+      "rows": 397,
+      "index_sha256": "cfbf20dcfa27574f6b0c733d64bcfd9ac8865dc064ba9c96588ac712b82b202f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_0.sfc",
+      "rows": 372,
+      "index_sha256": "e19ff59bb3e543a39bca284866381382ae8959b739b37fb35200e864e67c4c4a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_1.sfc",
+      "rows": 392,
+      "index_sha256": "c903cbfffe2c5f760f35a5cd94a48091f4c59b42466b5fe96da5d497777868c2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_10.sfc",
+      "rows": 755,
+      "index_sha256": "580b839ee9a31485530c7b497668e3fcf40de01f3eacf2eaa63d80f587839e2a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_11.sfc",
+      "rows": 792,
+      "index_sha256": "0be09cefd62deed8d3e16f1155fd27c72d53a5b2b76acaabf9af1455e91172b9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_2.sfc",
+      "rows": 383,
+      "index_sha256": "ebf2cc89a9feaf7db18df3b3855a6f51481b12b9d76a0a86858b987576d355fe",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_3.sfc",
+      "rows": 259,
+      "index_sha256": "12011d945df4ca75c274c33d74b45aa1c0bffb4e8f53d713e0c201aa0b1c7370",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_4.sfc",
+      "rows": 81,
+      "index_sha256": "67c9ed018971669a36aa261796e6f7da264a7867e5bad36927dff536334d6889",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_5.sfc",
+      "rows": 99,
+      "index_sha256": "333f1531aaee06976e79e4c5cf65b2bbaa960d2f838c1408322caaeb00c94b84",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_6.sfc",
+      "rows": 169,
+      "index_sha256": "cd788d58bf04539f7b609edfd17f47a7825b619c9fe04edd1fb7c7d9537b84dc",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_7.sfc",
+      "rows": 278,
+      "index_sha256": "a4778ed9b4e0ddf487523158373c5b953de041ef94b42c6a0bf2a3519dcc199c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_8.sfc",
+      "rows": 189,
+      "index_sha256": "bdaf0b33225e9fecf6e8d86c9b2ac861012bba8ad01515633133c1675432d86d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Avatars_Weapon_TY_9.sfc",
+      "rows": 138,
+      "index_sha256": "6b20fe8ed09ed444557f1ec5a19728388d0b179f686167ca8d468bb49838c10a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Common.sfc",
+      "rows": 19189,
+      "index_sha256": "05c8787c3bc4b816b7be57a3a45026fd5d564ca090052656bdddeb0e88c6850f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Imagesets_TGA.sfc",
+      "rows": 71104,
+      "index_sha256": "aed2f91b40b8133e858f814dd271e38f61828b46ca5e65da4b44f15267b9d8a1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Animation_AH.sfc",
+      "rows": 596,
+      "index_sha256": "d694697a58165f9d38b67d64d6e6a8163ed046eb95cf59a1f852fe8c0f655d54",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Animation_IZ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Animation_IZ_0.sfc",
+      "rows": 866,
+      "index_sha256": "7bde0e9d779d98cca8ed58269a710fa4aabdea06a1671c9c7bd198b43f5229e0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Animation_IZ_1.sfc",
+      "rows": 596,
+      "index_sha256": "a6e241f5aafd0ade8fa289f57c0e6727a0c4bbb419842812beb5271af3ed205f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Animation_IZ_2.sfc",
+      "rows": 776,
+      "index_sha256": "14be8ff2acc5398290260557dd9da73d5ff11f71a8cbbd7a40b1d2e1711c366f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_AB.sfc",
+      "rows": 908,
+      "index_sha256": "0eeac357a3e14d81b9f1e5a67291c8aa36a2921ba577d52b6d0b1e89ee96f125",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_C_CL.sfc",
+      "rows": 592,
+      "index_sha256": "a71031ac681e71bda58aa2c4caab9a849ed7e8a78686aff25f853c41981b3078",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_C_CLFB.sfc",
+      "rows": 182,
+      "index_sha256": "242f78f7934cd81231555454d2991d3b8b91828609d1f8d21700e2d5d6954eba",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_C_CTG.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_C_CTG_0.sfc",
+      "rows": 873,
+      "index_sha256": "10ba18930f396690799d3d8cba15aa3c175f69c0d4a2ab338c5826821d32511d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_C_CTG_1.sfc",
+      "rows": 152,
+      "index_sha256": "de33413abca7fd4d2b8fff15d99942cca912b6bc94f9c93656750334f090077c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_C_CTG_2.sfc",
+      "rows": 124,
+      "index_sha256": "e6e96410a565af76534e077e8e72d4c57e346575bbb98760210368643bc05f94",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_DF.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_DF_0.sfc",
+      "rows": 1284,
+      "index_sha256": "3436d4a21718cd21d034e5ad41ab66f095e82675c8d731c74cd9c0cc6b9d33f9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_DF_1.sfc",
+      "rows": 391,
+      "index_sha256": "0347604b6296126e03a36944682443d431415ddff89f09630207cc3b7df888f7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_DF_2.sfc",
+      "rows": 3,
+      "index_sha256": "35c637d3f5e93a6b8354dc9c0bdc7d481b13735b329d48f0dae99be94f1dbe01",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_G.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_G_0.sfc",
+      "rows": 1246,
+      "index_sha256": "dec1a1caaeeed3ab94ac21f0eb8914ce35f722a5fcaa2b977ea9c566c316bfdf",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_G_1.sfc",
+      "rows": 220,
+      "index_sha256": "0fc1ccfda415e5e33eb6eb508d5babc6f87accd3795560c8ecd120597fe1fc2b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H__AZ.sfc",
+      "rows": 1254,
+      "index_sha256": "5088d6e6da75c9438336a8e1dffcb6b44c0d1ffb9644d396f6e46bd5bca88438",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H__B_AH.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H__B_AH_0.sfc",
+      "rows": 604,
+      "index_sha256": "e763211ab4bc86afd255f65af2f3e0135b40238c1d68bdea1b7f8c3b6e65d06e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H__B_AH_1.sfc",
+      "rows": 9,
+      "index_sha256": "c54a63481df5464fbc934ab20d2593edb3566ca672adbec49b5f5889ef1d997d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H__B_IZ.sfc",
+      "rows": 506,
+      "index_sha256": "9d1311c68d9fba1242fcb0bb430aa05899eb509f3b13551c8fa0f565f99795f9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H_AO.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H_AO_0.sfc",
+      "rows": 1498,
+      "index_sha256": "a10c3b3415b0f3fdda2b6cfd9107a8483e33ddc7f86a583898a6a3cf3b826782",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H_AO_1.sfc",
+      "rows": 357,
+      "index_sha256": "d8de5c66c364f57ff54e3d9d83be5154fc128e5ce92d63147a2a49b43643c650",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H_PZ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H_PZ_0.sfc",
+      "rows": 1861,
+      "index_sha256": "37017190ca1818725931a8a12dc3d371c9fe9ba996d3185861a3af4a5e6a29ae",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H_PZ_1.sfc",
+      "rows": 88,
+      "index_sha256": "d43885d6c70f3467b762dd82ed2168d4ac8f7a313be777f368f44291988fd058",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H_Z_M.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H_Z_M_0.sfc",
+      "rows": 1408,
+      "index_sha256": "f5f32c751137505ac304632c73567075e9738ecc517a79195fd20aba8950af1b",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_H_Z_M_1.sfc",
+      "rows": 15,
+      "index_sha256": "7d712f2efadd160607c0ef57d24f4de9082f00c6d96e3465a0c94ba772e84cfd",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_IR.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_IR_0.sfc",
+      "rows": 1767,
+      "index_sha256": "e8bf8541fbf637fde10522e95f7471a17b359325e1b4e67639220b83b37fa0a7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_IR_1.sfc",
+      "rows": 99,
+      "index_sha256": "4b5690d9bc18b07dc7ebbed779d54d52372bfcd48b3152aba38b57b4082305f6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_J_AZ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_J_AZ_0.sfc",
+      "rows": 1778,
+      "index_sha256": "9ab1533cd0a734605773d4b3ef274c81e5e9e4d2b63f025b1c5c886f6486d378",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_J_AZ_1.sfc",
+      "rows": 206,
+      "index_sha256": "89955d5b5ecd4e1afd13cf65797b3e2b486e832bf552529e902d1dd7ad9730c2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_J_H.sfc",
+      "rows": 1125,
+      "index_sha256": "b27ad39ab523c0e036b66229477e70eec5ae95cea2031d0340ea17f8f5cdd581",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_S_AH.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_S_AH_0.sfc",
+      "rows": 217,
+      "index_sha256": "2a9c1f796a5d540f94b3730c83905c08c44ab109242f6bf3337d3f5aa1b2c67a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_S_AH_1.sfc",
+      "rows": 128,
+      "index_sha256": "3123bbf4aca9758f06c7d15690fe19e1499058313bc7af34a601ad0229f40057",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_S_IZ.sfc",
+      "rows": 664,
+      "index_sha256": "9f3093acaadd1e684cf2c55645464c423cf823d39102481333bae62c08e2d4b8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_T.sfc",
+      "rows": 441,
+      "index_sha256": "e0ad8f2e75c54e393fd9765fe2863709b201a38c8f5e1c8328d780eff4969803",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_UW.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_UW_0.sfc",
+      "rows": 747,
+      "index_sha256": "0e7aa14fea1e7ec0b06f35ddac15ba81662d8b458f84880894f2689040e8d30d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_UW_1.sfc",
+      "rows": 911,
+      "index_sha256": "fe079b7fb42d703d3781a08ee122512340e018ac84588202d59ef87f17e9bbaf",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_UW_2.sfc",
+      "rows": 110,
+      "index_sha256": "06f19c19410cfb41fe73783d4a5540a003938f99ae921f5077dd764493822f14",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_X_AH.sfc",
+      "rows": 819,
+      "index_sha256": "5888d09b084a440d11e58f599a4ed388ac06f37a8b7a612b0e05719cc674a969",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_X_H_B_SD.sfc",
+      "rows": 824,
+      "index_sha256": "4959c84438594c3a1a67f4b92a2d65258f15952ff740dac9f8af2e4e6e71dfb6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_X_IZ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_X_IZ_0.sfc",
+      "rows": 591,
+      "index_sha256": "fa9371c04c01829c82d4643a5abe514014299f3737ee2d721beb91d7e4def149",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_X_IZ_1.sfc",
+      "rows": 618,
+      "index_sha256": "a614de3ee97d52467eeb0b51a24dffd6ab2857001ef6b26192993bb111cbad93",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_X_IZ_2.sfc",
+      "rows": 598,
+      "index_sha256": "6c58ac263f08bb962c0b8e28c10dcf390f5601ee064f6382c36c4bf8b6856d1d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_X_IZ_3.sfc",
+      "rows": 544,
+      "index_sha256": "a499a613b9d96cd12a9b494bb70bd52c9cd631acbab3c3b3df4e235dd87f936d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_X_IZ_4.sfc",
+      "rows": 169,
+      "index_sha256": "3feff87b3c63536255252746f8057c3ebc3f11e69e622a07535dca1a42e10a10",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_Y_AH.sfc",
+      "rows": 1221,
+      "index_sha256": "cc8bd2463941e65ebfbbbe78f8c784f6bb29eed8a35fcc1b5798b56a6a5bbc76",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_Y_IZ.sfc",
+      "rows": 1014,
+      "index_sha256": "08e359d363f9c6f2271019ab59033ba447bce3a5c5b9bf0920d7921c30e8d27d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Building_Z.sfc",
+      "rows": 972,
+      "index_sha256": "d2432c14b34d5f7228e8fb6fbef120a9cd14aba954aec3f6066ad88e3ec147a3",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_AG.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_AG_0.sfc",
+      "rows": 1039,
+      "index_sha256": "c7333a1ee7a5841480af71d041b95830adc0d0dcc0d6a39d42fa0a332615af63",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_AG_1.sfc",
+      "rows": 297,
+      "index_sha256": "ebb912a76cadcfe06010a00572f8fbfed7bb5a22e73fff8de3a7cc90bc4b9ecd",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_H__AO.sfc",
+      "rows": 1644,
+      "index_sha256": "5d7672b567141a97708e43fbb33704b78ac492964a0dc7a422d38cc2565994a0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_H__PZ.sfc",
+      "rows": 1019,
+      "index_sha256": "fec60e0a1ed32578d137c977c8386e86b09f2ef3c7a140f08adffac8e3af1932",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_H_AZ.sfc",
+      "rows": 1185,
+      "index_sha256": "6dce9644898a6b611ef57ea77118a2e388e952cb22007d8883c088f723afecf0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_IR.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_IR_0.sfc",
+      "rows": 1519,
+      "index_sha256": "d96d3a750ff1a2871b4f55124b45c81107b0c6bedf337ede6a7a54006741fca1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_IR_1.sfc",
+      "rows": 277,
+      "index_sha256": "9bbbe2ae57d9c229b3c3e7835ad0b6f658a991d3742a5de8a518ee463bc63ae3",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_S.sfc",
+      "rows": 498,
+      "index_sha256": "a051b919a6010a1d8d7895d9ce7ce589481b3bee0eae7ec22d6ef2c83b7c9ca5",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_T.sfc",
+      "rows": 2328,
+      "index_sha256": "72aa8d4163327fed15a463a8bd81dd6c7c822866b8b1585baddde843e5dab592",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_UZ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_UZ_0.sfc",
+      "rows": 636,
+      "index_sha256": "7972db8fb850c166c36f06a7153d17d5c69bc96651e8dd9a39f118ddb37b49f3",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Decoration_UZ_1.sfc",
+      "rows": 1687,
+      "index_sha256": "b942b225d52cd3d8974b5c3e011f4e276ece59f17925df693b5151314d64dac7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_AZ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_AZ_0.sfc",
+      "rows": 6170,
+      "index_sha256": "68ba0664f679158e83e4efbad46855dad1321e01ae9fb8659bdf4d99aef73b7d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_AZ_1.sfc",
+      "rows": 2766,
+      "index_sha256": "8189bb89b033b1d8b861f1ec893ef0cc24769195a148c51374587ddaa08a7ddb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_dx12.sfc",
+      "rows": 2012,
+      "index_sha256": "da5d85a89cdaeb58fcb7692aa41ddfe94bd17ef5e4d4c7e04c0949b405773168",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_tree_a.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_tree_a_0.sfc",
+      "rows": 5031,
+      "index_sha256": "8dd29b42efed98e3bc44ad5250a0c3cedd2457048186b3e7a8495d067d36f206",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_tree_a_1.sfc",
+      "rows": 1776,
+      "index_sha256": "48d51bc56f5319e4cad26cd1a1cbf4d86ebf123c555db0416cda748f5261cdb1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_tree_b.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_tree_b_0.sfc",
+      "rows": 5135,
+      "index_sha256": "1268a22d9973bc20b4272e47a164f31eac04b0102e3b82337d13a115c8628bea",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_tree_b_1.sfc",
+      "rows": 580,
+      "index_sha256": "c5040814cfc044d615df907f5f9b089fe5e0831d9cb1775bce3751675f5ac6a0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_tree_c.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_tree_c_0.sfc",
+      "rows": 4313,
+      "index_sha256": "0ef525c4243020e8a5f2509d7ac57b0246a47bfdff64afcf37aa074012029860",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_SpeedTree_tree_c_1.sfc",
+      "rows": 511,
+      "index_sha256": "87545007359b3a2d5e291e2825d96bf3b35f5934c3eef76268942b910b2ca411",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_AF.sfc",
+      "rows": 654,
+      "index_sha256": "4f41b7e017329f603c9e3f5f840794005616708808e42b1b76ff852513e9398d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_G.sfc",
+      "rows": 266,
+      "index_sha256": "a47879d41b8f6497424e1c9d8ef0160e645afab1ed34987ab1e73084e8a49ce4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_H.sfc",
+      "rows": 473,
+      "index_sha256": "a0d4dc99c2987ed2a072a5a463fae8821e8684d53863087cf041d814a3c46ca7",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_IT.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_IT_0.sfc",
+      "rows": 871,
+      "index_sha256": "51eb27afba19221348af726db43bee758341d480694210f55541a7d7f817a9f9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_IT_1.sfc",
+      "rows": 31,
+      "index_sha256": "43305c9d9f9d9c5734bf023c4d5566ee33d1404fe75165252313a9c4c45d9f2e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_UZ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_UZ_0.sfc",
+      "rows": 346,
+      "index_sha256": "3336d44c057d0f4709dffb065163eef6f640524e6d7bab4ff244b5388270aa3f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_UZ_1.sfc",
+      "rows": 442,
+      "index_sha256": "ba1ed432b0d1c197c02e897da958d402bdfcc072fe5213788a4a5042f712be45",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_General_Stone_UZ_2.sfc",
+      "rows": 1230,
+      "index_sha256": "4e65fd832d04508b5db21731747d8494649947f5f4f3b2d16e258cf4a4c39cdf",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Texture_Terrian_AG.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Texture_Terrian_AG_0.sfc",
+      "rows": 549,
+      "index_sha256": "c74dbfdb8dc50844f9d96fbee90eaffb42371c1cd30ef208e18fa07965faec39",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Texture_Terrian_AG_1.sfc",
+      "rows": 236,
+      "index_sha256": "f62ede72e52d7dad6a5db552bcacdbcf292de6ce51ada5a07f9d2d52fb929f36",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Texture_Terrian_HZ.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Texture_Terrian_HZ_0.sfc",
+      "rows": 536,
+      "index_sha256": "809dd1736c86886559b08ca503ddefdc377e5dbffb6093ff59ddefcc8b05ad86",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Scene_Texture_Terrian_HZ_1.sfc",
+      "rows": 115,
+      "index_sha256": "fd276b666c49b01e53891b7f6517c430984394159de097e1d86b970304377ab4",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Sfx_Media.sfc",
+      "rows": 0,
+      "index_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Sfx_Media_0.sfc",
+      "rows": 2145,
+      "index_sha256": "a5fa6d9e5a0738ee43d83a0c9039408036b4246bea5b4d5bbb4dd0197fb730c5",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Sfx_Media_1.sfc",
+      "rows": 1351,
+      "index_sha256": "64674c771912f5905d971b66c68aa3f8ea799b4eff9879322f0b735b6a4847c1",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Sfx_Media_2.sfc",
+      "rows": 1121,
+      "index_sha256": "3d7a989731c144dab71381e3acdc484126cbd4222ca7d2776c4563e7cc5dc97c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Sfx_Media_3.sfc",
+      "rows": 897,
+      "index_sha256": "62008ae3be8e97ea1fbbb99534e630e6e6719256c77b65e26db12362af06b043",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Sfx_Media_4.sfc",
+      "rows": 2064,
+      "index_sha256": "263ee64a31a7859a56593cba54870dfd6808553e2ace78041f1c292f0b5f8ea9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\Sfx_Media_5.sfc",
+      "rows": 2052,
+      "index_sha256": "23e77a8c0d883d4476aab2c7f2d9fca6911e871035376294e559d07d287e6f94",
+      "hits": []
+    },
+    {
+      "path": "SFC\\TableBin.sfc",
+      "rows": 11011,
+      "index_sha256": "73ca232accb38b7e6e9f6315e62572e3480043d60d13cbb48a3ac40c1b646c21",
+      "hits": [
+        {
+          "name": "Cache\\Data\\Table\\WenxinTable\\WenxinXilianItemTable.bin",
+          "ordinal": 190,
+          "offset": 4349561
+        },
+        {
+          "name": "Data\\Table\\WenxinTable\\WenxinXilianItemTable.xml",
+          "ordinal": 809,
+          "offset": 17270299
+        },
+        {
+          "name": "Cache\\Data\\Table\\WenxinTable\\WenxinXinjingTable.bin",
+          "ordinal": 5298,
+          "offset": 174902479
+        },
+        {
+          "name": "Cache\\Data\\Table\\WenxinTable\\WenxinXilianTejiTable.bin",
+          "ordinal": 6905,
+          "offset": 273375371
+        },
+        {
+          "name": "Data\\Table\\WenxinTable\\WenxinXilianTable.xml",
+          "ordinal": 7650,
+          "offset": 308725123
+        },
+        {
+          "name": "Data\\Table\\WenxinTable\\WenxinXilianTejiTable.xml",
+          "ordinal": 8074,
+          "offset": 315143233
+        },
+        {
+          "name": "Cache\\Data\\Table\\WenxinTable\\WenxinXilianTable.bin",
+          "ordinal": 8867,
+          "offset": 335819261
+        },
+        {
+          "name": "Data\\Table\\WenxinTable\\WenxinXinjingTable.xml",
+          "ordinal": 9077,
+          "offset": 383986613
+        }
+      ]
+    },
+    {
+      "path": "SFC\\UI.sfc",
+      "rows": 6669,
+      "index_sha256": "653d8072093554ee059a19912a3844e64e90f16fb7259bd87bdbc3f30af26d27",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_ACTORCREATIONSCREEN_RemainingFiles.sfc",
+      "rows": 4143,
+      "index_sha256": "4a08ef91882bc1e9151599d7e0aeba1a57cf4a5c855f85694a13a0b67e5762a8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_001JH_RemainingFiles.sfc",
+      "rows": 8518,
+      "index_sha256": "80b6ecb95d3c30b55be72e61e2507a92c22ff5c093fac750eaab287c92c2eb89",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_002DY_RemainingFiles.sfc",
+      "rows": 12664,
+      "index_sha256": "394ea82362682062c9c57aee2cfcca10b57c67826f88a93604fbd25669b58413",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_003HX_RemainingFiles.sfc",
+      "rows": 8436,
+      "index_sha256": "cd639a50c46de5ed00d1b3d4208ea0c0e92985d6421660eccfed2006f9d040f2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_004YY_RemainingFiles.sfc",
+      "rows": 8524,
+      "index_sha256": "92965e0a78bb0e79e3e4a3bd567ff10a94017e37c359b331f05cfff00025052f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_005BS_RemainingFiles.sfc",
+      "rows": 8493,
+      "index_sha256": "f1089c4d41e22358be820ee12a901841434986be04863ac937787a1f7d5a76d8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_006JJ_RemainingFiles.sfc",
+      "rows": 8385,
+      "index_sha256": "689350602561db49bc5abd7b70a08e06b667b66d560adde00c39df9803e1dd56",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_007ZW_RemainingFiles.sfc",
+      "rows": 8427,
+      "index_sha256": "8a2c7cc093b876b8f3b520bd957ef12fa378eb75bd964fe9d1645a74fcca4b4c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_009GZ_RemainingFiles.sfc",
+      "rows": 8502,
+      "index_sha256": "f7be93e05a1c838dd81f8d181691eef66363e75542b2e235fb0a54b977463a97",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_010HZ_RemainingFiles.sfc",
+      "rows": 8934,
+      "index_sha256": "900128666c757f5e428e62da3a482275c0faccdf87ac902075e06820708990f5",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_011JN_RemainingFiles.sfc",
+      "rows": 8520,
+      "index_sha256": "0a79edb7989a9bf90eac736399fd48678cd4427bc41a379d4ae7fef98d40e668",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_012KF_RemainingFiles.sfc",
+      "rows": 12806,
+      "index_sha256": "a1b698668cc0ee23cdaa0d77c12141ece0fbdc04ad4371450c229b94d1b87969",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_013XH_RemainingFiles.sfc",
+      "rows": 8505,
+      "index_sha256": "eb7c05074a7e0877352c4a0d88f3cb61c622dca02447ed43a6f8d8f564892b6d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_015YH_RemainingFiles.sfc",
+      "rows": 8371,
+      "index_sha256": "88ba01490cf67becf3285e0f8b57ead00f1d0e584fadbd8088a943c0f1d6731a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_016BG_RemainingFiles.sfc",
+      "rows": 8281,
+      "index_sha256": "fc39c50bae378ddfa3058b6700483093a7b10bd20d10d2316189c90e9e80d05f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_018SL_RemainingFiles.sfc",
+      "rows": 8431,
+      "index_sha256": "19dd4495f2749c792b3e8bac5dced47c09060b0e7d13e55791f21406a05b3aff",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_019CL_RemainingFiles.sfc",
+      "rows": 8360,
+      "index_sha256": "fcbca41d3333a6211f735a3ea1527a3e4bad1dffe0415810ff82ae13b4a8880e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_020YD_RemainingFiles.sfc",
+      "rows": 8287,
+      "index_sha256": "376fab1b2aea9149bbe53f6201584fde33b282a30e6024e37aca339cd88e9539",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_021JY_RemainingFiles.sfc",
+      "rows": 12398,
+      "index_sha256": "1f625282ac2049971bbe7a446546302290ceb6d6f15b08e05742f75616ebb483",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_022RD_RemainingFiles.sfc",
+      "rows": 12499,
+      "index_sha256": "a5e3c080bc06653286ad5dd36b1d50ac2a86267b31075ddbde3ce9afe4809eb9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_023SM_RemainingFiles.sfc",
+      "rows": 12453,
+      "index_sha256": "ac1420736de5213cc2e81d4ca794dd02dc35139057efad71ba64b68b7dbd39a8",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_024CS_RemainingFiles.sfc",
+      "rows": 12461,
+      "index_sha256": "51f160828d493942569383be3a98aa15ed08cad40e5bf45dd02eb96ae50fcae9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_025YL_RemainingFiles.sfc",
+      "rows": 12446,
+      "index_sha256": "f81df3cc787a4fce703dc506f70a0ccd7160619e39d5a5941486fc7f29033704",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_026WX_RemainingFiles.sfc",
+      "rows": 12485,
+      "index_sha256": "ba1393be812c159592893784691546055d16e9e314749e5f5a72f45bc605df7c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_101IS_RemainingFiles.sfc",
+      "rows": 5156,
+      "index_sha256": "69e50e0c68e3401b0d960f9f3c7dc24b1ddd194d0a801b602b2f8583d61a9fb2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_102IS_RemainingFiles.sfc",
+      "rows": 2092,
+      "index_sha256": "5e21f2ef1089f785457e220e9b84f62c0c42886218e9582fef036ce0f3648f74",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_103IS_RemainingFiles.sfc",
+      "rows": 2091,
+      "index_sha256": "8e32d434f2f3dac07b4ca6c3ca8f2fca14b76d7defd863f4980f50e38e40388c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_104IS_RemainingFiles.sfc",
+      "rows": 2090,
+      "index_sha256": "36aada216cf5239658285ae5436a23fd96ff2d69bf0bf57b4fbc8fa4719b6780",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_105IS_RemainingFiles.sfc",
+      "rows": 2085,
+      "index_sha256": "6e7dc0d9d84d1f1e8ea28101ebac3d578411f6ecd47d32ec3d251c6c026717e9",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_106IS_RemainingFiles.sfc",
+      "rows": 2085,
+      "index_sha256": "1312491065ccd0aa0d1cf6adee3acf7bd36b3d74e70bcee4aff0a23faf606304",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_108IS_RemainingFiles.sfc",
+      "rows": 3112,
+      "index_sha256": "ecd35d9244c0d8e9c00386da6d15effb90ae5a71b72d019eff0d7556f41aba10",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_109IS_RemainingFiles.sfc",
+      "rows": 2091,
+      "index_sha256": "0195833c108a7c8e1f243edd3eff1e6e3123ff4156df60f1ac7bb28b934b702d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_111IS_RemainingFiles.sfc",
+      "rows": 2091,
+      "index_sha256": "ae79a9d6e867d012b7a97a4c2980222d2e40148be7069d5cbdebddc1a74cfcc2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_112IS_RemainingFiles.sfc",
+      "rows": 2093,
+      "index_sha256": "6952579c7930049a1fb085e48147f967e14cfae0d4a6735b57a92cff65b9a490",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_113IS_RemainingFiles.sfc",
+      "rows": 2110,
+      "index_sha256": "1a4c17d4beb86317e8c1b7e2db4220573801c5a6c0804d49fd3ac86053b1b6bb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_114IS_RemainingFiles.sfc",
+      "rows": 2086,
+      "index_sha256": "8fe75f6c6df8d9c8e539feddefeb9bc834221fb006ae6a1ad5c232f4f9641e5a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_115IS_RemainingFiles.sfc",
+      "rows": 2090,
+      "index_sha256": "cc805975fb4cb2ce7dd6edce4e76b2b34ef6f79e0c55dbbe009479750e45f49c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_116IS_RemainingFiles.sfc",
+      "rows": 2079,
+      "index_sha256": "32ef36bbcd065977c59db264f1c0e44f38ce52735958f0db002c0865d4fa408d",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_117IS_RemainingFiles.sfc",
+      "rows": 2111,
+      "index_sha256": "164639edc7d891386db6e2bb2d724616295a9aea45ab55f4fedf30899190e917",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_118IS_RemainingFiles.sfc",
+      "rows": 2105,
+      "index_sha256": "6e3684f227ecd1b62157016b30a3d5af2adccafdcd3cf8a48d80c28cf3bd0ada",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_120IS_RemainingFiles.sfc",
+      "rows": 2098,
+      "index_sha256": "a83816cc70dcf2123828e45a3440906aff8136fc2dbd6bd34908d38131acb165",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_121IS_RemainingFiles.sfc",
+      "rows": 2151,
+      "index_sha256": "2503ac3bd6082f0e66361c345c78961da75b809178215d9b1755f8fcf5244f22",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_122IS_RemainingFiles.sfc",
+      "rows": 3126,
+      "index_sha256": "7ad950c8698f8d037f407994556e5a8f53f6c7f69a9bff0bd11f566604ff6a2c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_123IS_RemainingFiles.sfc",
+      "rows": 2100,
+      "index_sha256": "4fdd44b56af1613a164db4556c006c297585310e4a727b0b6d5d8354cb49b68f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_124IS_RemainingFiles.sfc",
+      "rows": 2113,
+      "index_sha256": "ef908f9c1cdd0b5b10559a89a925ddd38a1d00243d951a58b39f86cf51375c54",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_202FC_RemainingFiles.sfc",
+      "rows": 56,
+      "index_sha256": "ea05347abb12b2e49d416775c4becac8ae93637deb6c27211b46732cd276be23",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_204FC_RemainingFiles.sfc",
+      "rows": 57,
+      "index_sha256": "7a0c708ca2dd4b7658bde49ff3499b14920a57cc0d75ba7554c53f4ee68a5e88",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_20DJD_RemainingFiles.sfc",
+      "rows": 2097,
+      "index_sha256": "2a17f00e4ea75f47151f09d0a461fada958a959bd4657d83e61305c9ad12dc84",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_21HHZ_RemainingFiles.sfc",
+      "rows": 2122,
+      "index_sha256": "1c71234258f1dbe19b68a6ea774d0acca1fcc704c56bf91c3050f8d48179ee35",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_22ZSP_RemainingFiles.sfc",
+      "rows": 2092,
+      "index_sha256": "72738c727c6d08a786bd24c72763f2e729e4129b53c68eccfabcb555229e629f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_23CZG_RemainingFiles.sfc",
+      "rows": 2091,
+      "index_sha256": "edefd8d024c305786e1608107b026a7fac2505076321f7f73c9246467746f327",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_24YSA_RemainingFiles.sfc",
+      "rows": 8288,
+      "index_sha256": "0dd505e130b9952b36a8e41e73f88ff47b77f4cabec1677fd2a301346f77bbcb",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_25XJB_RemainingFiles.sfc",
+      "rows": 8286,
+      "index_sha256": "6673a60bb67299ba479435c1aca9a41254868ca201cb393ea3bda5ff0b5a0709",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_30CTG_RemainingFiles.sfc",
+      "rows": 2106,
+      "index_sha256": "9f4088d030f9238a50db03e8e81fd4175657117f68a1109357e8a0bc72097604",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_31DHZ_RemainingFiles.sfc",
+      "rows": 8281,
+      "index_sha256": "881c661e914eb5e29c7e8f89a4290d965b70a91b1ecae99e0313e0f642e3bf3c",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_32PTL_RemainingFiles.sfc",
+      "rows": 2104,
+      "index_sha256": "52b5706677b5a426fcc85c1caffa749d21ff7322a0d8fe4e597d32c247f25a67",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_34TXD_RemainingFiles.sfc",
+      "rows": 845,
+      "index_sha256": "c2177264493cb61ba1664d3352319f5d2e2a2157b08ea5a3a0b0b3b0ad72291e",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_35SCJ_RemainingFiles.sfc",
+      "rows": 3119,
+      "index_sha256": "a5b6a711ede8d70ff088bd3eff88547e908e26a06224ba142cd345495d765c09",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_36LWH_RemainingFiles.sfc",
+      "rows": 808,
+      "index_sha256": "64cfa043419a70ce032a35f8fef24201fdcd958d2b943958f421281fa60b17d6",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_38LZZ_RemainingFiles.sfc",
+      "rows": 807,
+      "index_sha256": "a36f9e3e97435d9da14483dbdcb9b14f9c642af1bfce07a5a1032a798b76c0ea",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_39FST_RemainingFiles.sfc",
+      "rows": 822,
+      "index_sha256": "617dfc60bb96154280299064aa76e09f543c1642bc291a2be7b7f049437f3049",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_403YL_RemainingFiles.sfc",
+      "rows": 3128,
+      "index_sha256": "93706918c205c5c70de26cffeef6102e171c0020de62456a493866dd86aa56f2",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_40ERG_RemainingFiles.sfc",
+      "rows": 3224,
+      "index_sha256": "f3d2301c76b958a439e939c05335cba7a96822c750f479a7cfeb4a91cee55086",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_41NHT_RemainingFiles.sfc",
+      "rows": 8279,
+      "index_sha256": "55506b98de74ec92dfc256d3f1700ad4b37a85e7c05e9ad195ad61906958ec73",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_42DHT_RemainingFiles.sfc",
+      "rows": 8279,
+      "index_sha256": "de3dcd5bbd4378ddd562e6403a8c1cdcb8b3949545b77162a0a28675a61a21c0",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_43YHG_RemainingFiles.sfc",
+      "rows": 3242,
+      "index_sha256": "5bc7750df7b855abe817baa7d6985ec88e01c3ce493485d26f64c3fce3085947",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_44KHL_RemainingFiles.sfc",
+      "rows": 3174,
+      "index_sha256": "6642ddbc144aaf7b15298d1159f65691b53f3607448ad09e529641806a1c505f",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_50DHH_RemainingFiles.sfc",
+      "rows": 5156,
+      "index_sha256": "4a8a50f8248316073b17426c2d06039071486e38324414ed907bf239c4343b0a",
+      "hits": []
+    },
+    {
+      "path": "SFC\\World_LEVEL_51DXY_RemainingFiles.sfc",
+      "rows": 66153,
+      "index_sha256": "d3c18978017c02d19ff3179ff43df66803a065e366713d96144c5a741bf3a439",
+      "hits": []
+    }
+  ],
+  "unsupported": [
+    {
+      "path": "SFC\\level_001jh_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000006bd269ca",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_002dy_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000004f120c9",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_003hx_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000022949963",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_004yy_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000b108c41b",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_005bs_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000213f6254",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_006jj_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000002be65ab1",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_007zw_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000008a714e51",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_009gz_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000006b1ab80b",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_010hz_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000204ab1db",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_011jn_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000005d0a5213",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_012kf_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000001f50af4e",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_013xh_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000bb868e18",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_015yh_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000009e0e6c92",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_016bg_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000eb5a525b",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_018sl_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000134654a5",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_019cl_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000e1e9564d",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_020yd_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000018df6c56",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_021jy_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000cb2df24e",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_023sm_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000066577e04",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_024cs_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000117f00a5",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_025yl_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000477c2c88",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_026wx_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000d6de3d19",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_101is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000095da7b30",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_102is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000009ef6d032",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_103is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000a7122635",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_104is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000087448fd7",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_105is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000007dffa15c",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_106is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000003df11b10",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_108is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000ea9ab98d",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_109is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000004ef4eee4",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_111is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000047db24e9",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_112is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000f94c17cf",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_113is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000002696cd1",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_114is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000000b85c1d3",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_115is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000014a116d6",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_116is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000008937cdb9",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_117is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000cc42b1f4",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_118is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000002fb98a3c",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_120is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000bd1e4733",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_121is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000a3eabf8e",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_122is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000006a8306c2",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_123is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000496c7d11",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_124is_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000066db0770",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_202fc_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000016fdd37b",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_204fc_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000028357e80",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_20djd_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000451bcce4",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_21hhz_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000737d2361",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_22zsp_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000005ec94f16",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_23czg_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000000002e43e",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_24ysa_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000c67fd131",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_25xjb_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000bece2438",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_30ctg_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000001400a38f",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_31dhz_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000ba656a3d",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_32ptl_DeCompressedSfc.sfc",
+      "header_hex": "5346431a0200000044df5ce9",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_34txd_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000bc43e3a6",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_36lwh_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000006b06782b",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_38lzz_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000eb457596",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_39fst_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000ec324b7d",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_403yl_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000c3fe97e4",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_40erg_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000d81469d5",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_41nht_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000cc6fb9ce",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_42dht_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000acea3ac1",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_43yhg_DeCompressedSfc.sfc",
+      "header_hex": "5346431a02000000a06c7e67",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_44khl_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000002a87f7f0",
+      "version": 2
+    },
+    {
+      "path": "SFC\\level_50dhh_DeCompressedSfc.sfc",
+      "header_hex": "5346431a020000000c1e49b4",
+      "version": 2
+    }
+  ],
+  "binaries": [
+    {
+      "path": "XVersion\\WuXia_Client_dx12.exe",
+      "bytes": 106055296,
+      "sha256": "e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063",
+      "occurrences": [
+        {
+          "offset": 82580288,
+          "text": "WenxinXilianProbTable"
+        },
+        {
+          "offset": 82580400,
+          "text": "WenxinXilianProbTable"
+        },
+        {
+          "offset": 82581312,
+          "text": "../../../../qsshome/res/Data/Table/WenxinTable/WenxinXilianProbTable.xml"
+        },
+        {
+          "offset": 84900768,
+          "text": "Data.Table.WenxinTable.WenxinXilianProbTable"
+        },
+        {
+          "offset": 84953952,
+          "text": "m_pWenxinXilianProbTable"
+        },
+        {
+          "offset": 84953984,
+          "text": "WenxinXilianProbTable"
+        },
+        {
+          "offset": 101280954,
+          "text": "AVWenxinXilianProbTable"
+        },
+        {
+          "offset": 101281002,
+          "text": "AVWenxinXilianProbTableMetaInfo"
+        }
+      ]
+    },
+    {
+      "path": "analysis\\protect\\out\\client_text_nr2.bin",
+      "bytes": 78626816,
+      "sha256": "f7659d1b76cd17a0d6c860668d17c8db182eecbb15921ae413545bc16895e061",
+      "occurrences": []
+    }
+  ],
+  "packages": [
+    {
+      "path": "tianya_re_assets_core.zip",
+      "entries": 2182,
+      "wenxin_names": []
+    },
+    {
+      "path": "tianya_re_assets_dumps.zip",
+      "entries": 84,
+      "wenxin_names": []
+    }
+  ],
+  "vfs_manifests": [
+    {
+      "path": "analysis\\vfs\\current_inventory_20261122\\manifest.jsonl",
+      "rows": 14623,
+      "hits": [],
+      "sha256": "08f47d5e7dbebc61a2c5c3ba434c016e37d785f08238c04ac20ff16bdae15536",
+      "historical_partial_inventory": true
+    },
+    {
+      "path": "analysis\\vfs\\out\\manifest.jsonl",
+      "rows": 14359,
+      "hits": [],
+      "sha256": "90e6c7182913ea216dac894ce3e4516a857e587e2d9f33406a9739d9db617602",
+      "historical_partial_inventory": true
+    }
+  ],
+  "table_dump": {
+    "path": "analysis\\server_build\\out\\tablebin_decomp.bin",
+    "bytes": 2505141371,
+    "probes": [
+      {
+        "text": "WenxinXilianProbTable",
+        "encoding": "ascii",
+        "first_offset": -1
+      },
+      {
+        "text": "WenxinXilianProbTable",
+        "encoding": "utf-16le",
+        "first_offset": -1
+      },
+      {
+        "text": "attr_ratio",
+        "encoding": "ascii",
+        "first_offset": -1
+      },
+      {
+        "text": "attr_ratio",
+        "encoding": "utf-16le",
+        "first_offset": -1
+      },
+      {
+        "text": "rand_weight",
+        "encoding": "ascii",
+        "first_offset": -1
+      },
+      {
+        "text": "rand_weight",
+        "encoding": "utf-16le",
+        "first_offset": -1
+      }
+    ]
+  },
+  "raw_vfs_name_probes": [
+    {
+      "path": "data_bas_0.vfs",
+      "bytes": 353127165,
+      "hits": []
+    },
+    {
+      "path": "data_bas_1.vfs",
+      "bytes": 139937648,
+      "hits": []
+    },
+    {
+      "path": "data_bas_10.vfs",
+      "bytes": 521927728,
+      "hits": []
+    },
+    {
+      "path": "data_bas_11.vfs",
+      "bytes": 627289652,
+      "hits": []
+    },
+    {
+      "path": "data_bas_12.vfs",
+      "bytes": 1227940904,
+      "hits": []
+    },
+    {
+      "path": "data_bas_13.vfs",
+      "bytes": 1271056140,
+      "hits": []
+    },
+    {
+      "path": "data_bas_14.vfs",
+      "bytes": 416058394,
+      "hits": []
+    },
+    {
+      "path": "data_bas_15.vfs",
+      "bytes": 1702165426,
+      "hits": []
+    },
+    {
+      "path": "data_bas_16.vfs",
+      "bytes": 1457678060,
+      "hits": []
+    },
+    {
+      "path": "data_bas_17.vfs",
+      "bytes": 913085116,
+      "hits": []
+    },
+    {
+      "path": "data_bas_18.vfs",
+      "bytes": 884941525,
+      "hits": []
+    },
+    {
+      "path": "data_bas_19.vfs",
+      "bytes": 1103208596,
+      "hits": []
+    },
+    {
+      "path": "data_bas_2.vfs",
+      "bytes": 511273136,
+      "hits": []
+    },
+    {
+      "path": "data_bas_20.vfs",
+      "bytes": 1589453699,
+      "hits": []
+    },
+    {
+      "path": "data_bas_21.vfs",
+      "bytes": 1224389446,
+      "hits": []
+    },
+    {
+      "path": "data_bas_22.vfs",
+      "bytes": 1541017648,
+      "hits": []
+    },
+    {
+      "path": "data_bas_23.vfs",
+      "bytes": 2410557354,
+      "hits": []
+    },
+    {
+      "path": "data_bas_24.vfs",
+      "bytes": 1369167360,
+      "hits": []
+    },
+    {
+      "path": "data_bas_25.vfs",
+      "bytes": 1287241331,
+      "hits": []
+    },
+    {
+      "path": "data_bas_26.vfs",
+      "bytes": 1232705714,
+      "hits": []
+    },
+    {
+      "path": "data_bas_27.vfs",
+      "bytes": 1261008918,
+      "hits": []
+    },
+    {
+      "path": "data_bas_28.vfs",
+      "bytes": 582723592,
+      "hits": []
+    },
+    {
+      "path": "data_bas_29.vfs",
+      "bytes": 1035209959,
+      "hits": []
+    },
+    {
+      "path": "data_bas_3.vfs",
+      "bytes": 368471880,
+      "hits": []
+    },
+    {
+      "path": "data_bas_30.vfs",
+      "bytes": 232119724,
+      "hits": []
+    },
+    {
+      "path": "data_bas_31.vfs",
+      "bytes": 1145303372,
+      "hits": []
+    },
+    {
+      "path": "data_bas_4.vfs",
+      "bytes": 511253664,
+      "hits": []
+    },
+    {
+      "path": "data_bas_5.vfs",
+      "bytes": 1380265716,
+      "hits": []
+    },
+    {
+      "path": "data_bas_6.vfs",
+      "bytes": 1239084616,
+      "hits": []
+    },
+    {
+      "path": "data_bas_7.vfs",
+      "bytes": 398544844,
+      "hits": []
+    },
+    {
+      "path": "data_bas_8.vfs",
+      "bytes": 1066792814,
+      "hits": []
+    },
+    {
+      "path": "data_bas_9.vfs",
+      "bytes": 64156632,
+      "hits": []
+    }
+  ],
+  "runtime": {
+    "session": "analysis\\codex_takeover\\offline_sessions\\6314273e837a44c4a0cd6e001f2e3f33.server.jsonl",
+    "attempts": [
+      {
+        "time": 1796443813.9421453,
+        "sequence": 10049,
+        "rows": [
+          [
+            108,
+            4,
+            1
+          ]
+        ],
+        "result": [
+          -7822714,
+          0
+        ]
+      },
+      {
+        "time": 1796443817.7102835,
+        "sequence": 10234,
+        "rows": [
+          [
+            108,
+            4,
+            1
+          ]
+        ],
+        "result": [
+          -7822714,
+          0
+        ]
+      },
+      {
+        "time": 1796443864.2734127,
+        "sequence": 12563,
+        "rows": [
+          [
+            108,
+            4,
+            1
+          ]
+        ],
+        "result": [
+          -7822714,
+          0
+        ]
+      },
+      {
+        "time": 1796443873.1081157,
+        "sequence": 12999,
+        "rows": [
+          [
+            108,
+            4,
+            1
+          ]
+        ],
+        "result": [
+          -7822714,
+          0
+        ]
+      },
+      {
+        "time": 1796443883.549953,
+        "sequence": 13526,
+        "rows": [
+          [
+            108,
+            4,
+            1
+          ]
+        ],
+        "result": [
+          -7822714,
+          0
+        ]
+      }
+    ],
+    "selected_slot_in_saved_inventory": [
+      {
+        "kind": "normal",
+        "template_id": 33350403,
+        "guid": 8070450532248977580,
+        "count": 1,
+        "position": 108,
+        "container": 2,
+        "flags": 0,
+        "subtype": 0
+      }
+    ]
+  },
+  "scope": "当前根目录及 SFC 目录的全部 SFC v4 路径哈希索引；两个已知客户端载体的 ASCII 表名；完整表转储；两份历史 VFS 名称清单；根目录全部 VFS 的 ASCII/UTF-16LE 大小写表名；两份 REA ZIP 的文件名。SFC v2 场景文件未解析；名称探测不排除改名、压缩或其他编码；历史 VFS 清单不完整；ZIP 文件名未命中不排除成员内部内容。",
+  "production_modified": false,
+  "player_saves_modified": false
+}

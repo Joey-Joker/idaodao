@@ -1,0 +1,113 @@
+--- before/housing_villa_placement.py
++++ after/housing_villa_placement.py
+@@ -509,7 +509,7 @@
+             row, = command.entities
+             placed[row.rid] = row
+             statuses[row.rid] = single_command.speed, single_command.direction
+-            update = status_wire.sync(((row.rid, row.color, single_command.speed, single_command.direction),))
++            entity_updates = [status_wire.sync(((row.rid, row.color, single_command.speed, single_command.direction),))]
+         elif mid == VILLA_CREATE:
+             if seen & existing_ids:
+                 return reject(ENTITY_NOT_FOUND)
+@@ -583,8 +583,8 @@
+                 return reject(INVALID_PARENT)
+             for tid, count in quantities.items():
+                 draft.furniture[tid] -= count
+-            update = entity_update(ENTITY_ADD, wire_entities(land, _parent_first(placed, changed)),
+-                                   merged=merge_updates)
++            entity_updates = [entity_update(ENTITY_ADD, wire_entities(land, _parent_first(placed, changed)),
++                                            merged=merge_updates)]
+         elif mid == VILLA_MOVE:
+             if not seen <= placed.keys():
+                 return reject(ENTITY_NOT_FOUND)
+@@ -595,6 +595,7 @@
+                 return reject(INVALID_PARENT)
+             # 原7213递归变换旧子树；按实际回包顺序更新存档，避免父子重复移动。
+             ordered = _parent_first(targets, command.entities)
++            moved_ids = set(seen)
+             children = {}
+             for row in placed.values():
+                 children.setdefault(row.parent, []).append(row.rid)
+@@ -606,6 +607,7 @@
+                         (*(-value for value in previous.rotation[:3]), previous.rotation[3]))
+                     for rid in descendants:
+                         descendants.extend(children.get(rid, ()))
++                        moved_ids.add(rid)
+                         child = placed[rid]
+                         offset = _rotate(delta, tuple(value-origin for value, origin
+                                                      in zip(child.position, previous.position)))
+@@ -625,7 +627,11 @@
+                     children.setdefault(row.parent, []).append(row.rid)
+             if any(not in_land(row, land) for row in placed.values()):
+                 return reject(INVALID_POSITION)
+-            update = entity_update(ENTITY_MOVE, wire_entities(land, ordered), merged=command.merged)
++            # 补齐子孙的最终绝对姿态，使客户端单精度重算后与保存结果一致。
++            changed = wire_entities(land, _parent_first(placed, (row for row in placed.values() if row.rid in moved_ids)))
++            entity_updates = [entity_update(ENTITY_MOVE, changed[index:index+1000],
++                merged=command.merged if index+1000 >= len(changed) else ())
++                for index in range(0, max(1, len(changed)), 1000)]
+         else:
+             if not seen <= placed.keys():
+                 return reject(ENTITY_NOT_FOUND)
+@@ -652,8 +658,8 @@
+                 sources.pop(str(rid), None)
+                 materials.pop(str(rid), None)
+                 contributors.pop(str(rid), None)
+-            update = entity_update(ENTITY_REMOVE, tuple(row.rid for row in reversed(removal)),
+-                                   merged=command.merged)
++            entity_updates = [entity_update(ENTITY_REMOVE, tuple(row.rid for row in reversed(removal)),
++                                            merged=command.merged)]
+         reply = (single_wire.reply(single_command, version+1) if single_entity else
+                  edit_reply(mid, operation=command.operation, mappings=mappings,
+                             lands=tuple((target, value+1) for target, value in versions.items())))
+@@ -694,7 +700,7 @@
+             for target, (source, current) in layouts.items():
+                 if target == land:
+                     target_layout = candidate
+-                    updates = [update, version_sync(target, versions[target]+1)]
++                    updates = [*entity_updates, version_sync(target, versions[target]+1)]
+                 else:
+                     target_layout = deepcopy(current)
+                     target_layout['version'] = versions[target]+1
+--- before/static/mall/test_housing_villa_placement.py
++++ after/static/mall/test_housing_villa_placement.py
+@@ -240,7 +240,7 @@
+         self.assertEqual(self.store.path.read_bytes(), before)
+         self.assertEqual(place.entities(self.store.state.villa_furniture)[ids[child.rid]].position, child.position)
+         packets = self.submit(VILLA_MOVE, request)
+-        self.assertEqual(struct.unpack_from('>i', packets[1], 12), (1,))
++        self.assertEqual(struct.unpack_from('>i', packets[1], 12), (3,))
+         placed = place.entities(self.reopen().state.villa_furniture)
+         self.assertEqual(placed[ids[parent.rid]].position, moved.position)
+         self.assertEqual(placed[ids[child.rid]].position, (87500., 317300., 23050.))
+@@ -271,7 +271,7 @@
+         moved_child = replace(child, rid=ids[child.rid], parent=ids[parent.rid],
+                               position=(87600., 317300., 23000.))
+         packets = self.submit(VILLA_MOVE, self.frame(VILLA_MOVE, rows=(moved_child, moved_parent), version=1))
+-        self.assertEqual(struct.unpack_from('>i', packets[1], 12), (2,))
++        self.assertEqual(struct.unpack_from('>i', packets[1], 12), (3,))
+         self.assertEqual(struct.unpack_from('>Q', packets[1], 16), (ids[parent.rid],))
+         placed = place.entities(self.reopen().state.villa_furniture)
+         self.assertEqual(placed[ids[child.rid]].position, moved_child.position)
+--- before/static/mall/test_housing_villa_parent_color_20261204.py
++++ after/static/mall/test_housing_villa_parent_color_20261204.py
+@@ -98,7 +98,7 @@
+         updates = observer.poll(travel)
+         self.assertEqual([int.from_bytes(p[4:8], 'big') for p in updates], [0x7213, 0x7303, 0x72C0])
+         self.assertEqual(updates[0], replies[1])
+-        self.assertEqual(struct.unpack_from('>i', updates[0], 12)[0], 1)
++        self.assertEqual(struct.unpack_from('>i', updates[0], 12)[0], 3)
+         self.assertEqual(MOVE_ROW.unpack_from(updates[0], 16)[-1], parent.color)
+         fresh = saves.PurchaseStore(base.owner.path, base.owner.actor, base.owner.policies)
+         placed = place.entities(fresh.state.villa_furniture)
+--- before/static/mall/test_housing_villa_scene.py
++++ after/static/mall/test_housing_villa_scene.py
+@@ -347,7 +347,7 @@
+         inventories = deepcopy(self.store.state.furniture), deepcopy(self.owner_store.state.furniture)
+         packets = self.edit()
+         self.assert_edit_success(packets, 8)
+-        self.assertEqual(struct.unpack_from('>i', packets[1], 12), (1,))
++        self.assertEqual(struct.unpack_from('>i', packets[1], 12), (2,))
+         fresh = PurchaseStore(self.owner_store.path, self.owner, {}, wall_clock=lambda: self.now)
+         self.assertEqual(placement.entities(fresh.state.villa_furniture)[child.rid].position,
+                          (86900., 298000., 50117.375))

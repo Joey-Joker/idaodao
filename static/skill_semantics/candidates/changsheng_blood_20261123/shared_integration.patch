@@ -1,0 +1,25 @@
+*** Begin Patch
+*** Update File: native_player_combat_phase.py
+@@
+-    if root==CHANGSHENG_BLOOD and phase is not None:
++    if root==CHANGSHENG_BLOOD:
+         from native_player_combat_changsheng_blood import source_facts as blood_facts
+         facts=blood_facts(e,phase,facts)
+@@
+-        if(root==CHANGSHENG_BLOOD and facts is not None and facts['phase']==11151403
++        if(root==CHANGSHENG_BLOOD and facts is not None and (facts['phase']==11151403 or preview)
+            and facts.get('effect_owners',{}).get('changsheng_blood_disorder')=='receiver'
+*** Update File: native_player_combat_damage.py
+@@
+ from native_player_combat_skills import TANGMEN_XINGYU,TAIBAI_YULUO,YIHUA_WUYUN
++from native_player_combat_skills import CHANGSHENG_BLOOD
+@@
+-    elif root==CHANGSHENG_RIGHT:
++    elif root==CHANGSHENG_BLOOD:
++        from native_player_combat_changsheng_blood import request_facts,expected_node
++        request=relation.service._reservation(relation).request
++        facts=request_facts(relation,request.payload['source']['facts'])
++        expected=expected_node(relation.source_snapshot.profile,caster.actor_id,
++            relation.service.registry.clock,facts)
++    elif root==CHANGSHENG_RIGHT:
+*** End Patch

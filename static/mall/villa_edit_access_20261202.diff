@@ -1,0 +1,302 @@
+--- before/housing_furniture.py
++++ housing_furniture.py
+@@ -114,14 +114,14 @@
+         )
+ 
+     def room_loaded(self, map_id):
+-        self.villa.loaded(map_id)
++        packets = self.villa.loaded(map_id)
+         if map_id == SUMERU_ROOM_MAP and self._owned_room_is_loaded():
+             from housing_sumeru_placement import scene_snapshot, warehouse_snapshot
+ 
+-            return [owner_sync(self.mall.actor, SUMERU_DIRECTION),
++            return [*packets, owner_sync(self.mall.actor, SUMERU_DIRECTION),
+                     scene_snapshot(self.store.state.sumeru_furniture, self.mall.actor),
+                     warehouse_snapshot(self.store.state)]
+-        return []
++        return packets
+ 
+     def room_request(self, mid, inner, travel):
+         if mid == VILLA_ENTER:
+--- before/housing_villa_protocol.py
++++ housing_villa_protocol.py
+@@ -19,6 +19,7 @@
+ TRANSFER_CANCEL, TRANSFER_CANCEL_REPLY = 0x72A9, 0x72AA
+ BID_CANCEL, BID_CANCEL_REPLY = 0x72FA, 0x72FB
+ SCENE = 0x72F6
++EDIT_ACCESS = 0x7304
+ BUILDING_QUERY, BUILDING_SYNC, VERSION_SYNC = 0x71B5, 0x71B6, 0x7303
+ BUILDING_DIG_SYNC = 0x71BF
+ PAGE_SIZE = 13  # 391C8AC: astLand_arr 的原始上限。
+@@ -162,6 +163,13 @@
+                     + b''.join(struct.pack('>QiQf', *row) for row in rows))
+ 
+ 
++def edit_access(rows=()):
++    if len(rows) > 11:
++        raise ValueError('别业可编辑土地超过原协议11条容量')
++    return response(EDIT_ACCESS, struct.pack('>i', len(rows))
++                    + b''.join(struct.pack('>QQ6i', *row) for row in rows))
++
++
+ def building(land, owner, version, slot, surface_z, *, water=None):
+     from housing_villa_water import FULL_BORDER, snapshot
+ 
+--- before/housing_villa_scene.py
++++ housing_villa_scene.py
+@@ -138,6 +138,7 @@
+         self.surfaces = {}
+         self.owners = {}
+         self.access = {}
++        self.edit_access_sent = False
+         self.entities = {}
+         self.water = {}
+         self.grass = set()
+@@ -155,6 +156,9 @@
+                     versions[land] = version
+         for packet in packets:
+             mid = int.from_bytes(packet[4:8], 'big')
++            if mid == wire.EDIT_ACCESS:
++                self.edit_access_sent = bool(struct.unpack_from('>i', packet, 12)[0])
++                continue
+             if mid == ground_wire.SYNC:
+                 land, visible = ground_wire.visible(packet)
+                 if visible:
+@@ -204,7 +208,7 @@
+     def clear_visible(self):
+         from housing_sumeru_placement import _parent_first
+ 
+-        if not self.entities and not self.water and not self.grass and not self.ground:
++        if not self.entities and not self.water and not self.grass and not self.ground and not self.edit_access_sent:
+             return []
+         ordered = _parent_first(self.entities, self.entities.values())
+         removed = [row.rid for row in reversed(ordered)]
+@@ -215,7 +219,7 @@
+         packets.extend(entity_update(ENTITY_REMOVE, removed[index:index+1000])
+                        for index in range(0, len(removed), 1000))
+         grand, sub, _ = catalog.local_lands()[self.ready[0]]
+-        return [*packets, wire.scene(0, grand, sub, [])]
++        return [*packets, wire.scene(0, grand, sub, []), wire.edit_access()]
+ 
+     def enter(self, packet, travel):
+         store = self.housing.store
+@@ -252,11 +256,12 @@
+                 self.housing.emit('villa_entry_failed', actor=store.actor, land=land, reason=str(error))
+                 return [villa_land_error(VILLA_ENTER, store.actor, -1),
+                         build_system_chat(str(error), server_time=int(store.wall_clock()))]
+-            self.loaded(None)
+-            return packets
++            return [*self.loaded(None), *packets]
+ 
+     def loaded(self, map_id):
+         with purchase_save_guard:
++            packets = [wire.edit_access()] if self.edit_access_sent else []
++            self.edit_access_sent = False
+             self.pending = self.ready = None
+             self.surface_z = None
+             self.surfaces.clear()
+@@ -268,7 +273,7 @@
+             self.ground.clear()
+             self.edits.clear()
+             _views.discard(self)
+-        return []
++        return packets
+ 
+     def building_query(self, packet):
+         store = self.housing.store
+@@ -329,11 +334,12 @@
+         context = store.state.travel['instance']
+         if (context is None or (context['plane_id'], context['map_id']) != (catalog.PLANE, catalog.MAP)
+                 or context['phase'] != 'active' or store.state.travel['pending'] or not travel.scene):
+-            self.loaded(None)
+-            return []
++            return self.loaded(None)
+         scope = (context['id'], travel.scene)
+         if self.ready is not None and self.ready != scope:
+-            self.loaded(None)
++            packets = self.loaded(None)
++            if packets:
++                return packets
+         if self.ready == scope:
+             with transaction_lock(store), purchase_save_guard:
+                 owners = visitable(store)
+@@ -428,6 +434,12 @@
+                 packets.extend(scene_snapshot(land_layout, height, land=rid,
+                                               union_surface=shared_surface))
+             packets.append(warehouse_snapshot(store.state))
++            permissions = []
++            for rid, slot, land_owner, height in scene_rows:
++                attributes = lands[rid][0]
++                permissions.append((rid, land_owner, grand, sub, 0, int(attributes['iDistrictID']),
++                                    int(attributes['szLandName']), catalog.local_lands()[rid][2]))
++            packets.append(wire.edit_access(permissions))
+             packets.extend(notices)
+             current_layout = layouts[context['id']]
+             current_version = current_layout['version'] if current_layout else 0
+--- before/static\mall\test_housing_placement_protocol.py
++++ static\mall\test_housing_placement_protocol.py
+@@ -31,7 +31,7 @@
+     if mid in (ENTITY_ADD, ENTITY_MOVE, ENTITY_REMOVE, ENTITY_STATUS, ENTITY_INTERACT):
+         dispatcher = 0x3BBA900
+     elif mid in (INTERACT_CREATE, INTERACT_CREATE+1, VILLA_ENTER, VILLA_ENTER+1,
+-                 VILLA_ACTOR_LAND_QUERY, VILLA_ACTOR_LAND_QUERY+1, 0x72C0, 0x72C1, 0x72F6, 0x7303):
++                 VILLA_ACTOR_LAND_QUERY, VILLA_ACTOR_LAND_QUERY+1, 0x72C0, 0x72C1, 0x72F6, 0x7303, 0x7304):
+         dispatcher = 0x3BAC610
+     else:
+         dispatcher = 0x3BB73C0 if mid >= 0x7100 else 0x3B74C50
+--- before/static\mall\test_housing_villa_grass.py
++++ static\mall\test_housing_villa_grass.py
+@@ -273,7 +273,7 @@
+         world = auction.world_state(self.store); world['formal_unions'] = []
+         saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE, auction.encode_world(world))
+         packets = self.villa.poll(self.base.base.travel)
+-        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in packets], [0x71BE, 0x7212, 0x72F6])
++        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in packets], [0x71BE, 0x7212, 0x72F6, 0x7304])
+         self.assertEqual(grass.visible(packets[0]), (self.land, False))
+         self.assertEqual(self.villa.grass, set())
+         self.submit(packet, error=-1); self.assertEqual(self.base.snapshot(), before)
+--- before/static\mall\test_housing_villa_ground.py
++++ static\mall\test_housing_villa_ground.py
+@@ -256,7 +256,7 @@
+         world=auction.world_state(self.store);world['formal_unions']=[]
+         saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE,auction.encode_world(world))
+         packets=self.villa.poll(self.base.base.travel)
+-        self.assertEqual([int.from_bytes(p[4:8],'big') for p in packets],[0x71C2,0x7212,0x72F6])
++        self.assertEqual([int.from_bytes(p[4:8],'big') for p in packets],[0x71C2,0x7212,0x72F6,0x7304])
+         self.assertEqual(ground.visible(packets[0]),(self.land,False));self.assertEqual(self.villa.ground,set())
+         self.submit(packet,error=-1);self.assertEqual(self.base.snapshot(),before)
+ 
+--- before/static\mall\test_housing_villa_scene.py
++++ static\mall\test_housing_villa_scene.py
+@@ -106,7 +106,7 @@
+             self.assertEqual(native_decode(mid, packet[12:]), (0, len(packet)-12), hex(mid))
+ 
+     def assert_scene_cleared(self, packets, rids):
+-        self.assertEqual([int.from_bytes(packet[4:8], 'big') for packet in packets], [0x7212, 0x72F6])
++        self.assertEqual([int.from_bytes(packet[4:8], 'big') for packet in packets], [0x7212, 0x72F6, 0x7304])
+         self.assertEqual(native_decode(0x7212, packets[0][12:]), (0, len(packets[0])-12))
+         count, = struct.unpack_from('>i', packets[0], 12)
+         removed = struct.unpack_from(f'>{count}Q', packets[0], 16)
+@@ -139,7 +139,7 @@
+         self.assertEqual(self.villa.poll(self.travel), [])
+         packets = self.villa.poll(self.travel)
+         self.assertEqual([int.from_bytes(packet[4:8], 'big') for packet in packets],
+-                         [0x72F6, 0x71B6, 0x7211, 0x72C0])
++                         [0x72F6, 0x71B6, 0x7211, 0x72C0, 0x7304])
+         for packet in packets:
+             mid = int.from_bytes(packet[4:8], 'big')
+             if mid in (0x72F6, 0x72C0):
+@@ -193,7 +193,7 @@
+         self.assertEqual(self.villa.poll(self.travel), [])
+         snapshot = self.villa.poll(self.travel)
+         self.assertEqual([int.from_bytes(packet[4:8], 'big') for packet in snapshot],
+-                         [0x72F6, 0x71B6, 0x7211, 0x71B6, 0x7211, 0x72C0])
++                         [0x72F6, 0x71B6, 0x7211, 0x71B6, 0x7211, 0x72C0, 0x7304])
+         self.assertEqual(self.villa.ready[0], self.home)
+         packets = self.edit(owner_housing)
+         self.assert_edit_success(packets, 8)
+@@ -212,7 +212,7 @@
+         self.assertEqual(self.villa.poll(self.travel), [])
+         packets = self.villa.poll(self.travel)
+         self.assertEqual([int.from_bytes(packet[4:8], 'big') for packet in packets],
+-                         [0x72F6, 0x71B6, 0x7211, 0x72C0])
++                         [0x72F6, 0x71B6, 0x7211, 0x72C0, 0x7304])
+         self.assertEqual(scene.edit_observers(self.housing, self.land, {self.actor, self.owner}), [])
+         self.assertFalse(self.owner_store.path.exists())
+ 
+@@ -229,7 +229,7 @@
+         _replace_purchase_bytes(self.root / auction.WORLD_FILE, auction.encode_world(world))
+         packets = self.villa.poll(self.travel)
+         self.assertEqual([int.from_bytes(packet[4:8], 'big') for packet in packets],
+-                         [0x72F6, 0x71B6, 0x7211, 0x72C0])
++                         [0x72F6, 0x71B6, 0x7211, 0x72C0, 0x7304])
+         self.assertEqual(struct.unpack_from('>i', packets[0], 24)[0], 1)
+         self.assertEqual(set(self.villa.surfaces), {self.home})
+ 
+@@ -256,7 +256,7 @@
+         self.assertEqual(self.villa.poll(self.travel), [])
+         packets = self.villa.poll(self.travel)
+         self.assertEqual([int.from_bytes(packet[4:8], 'big') for packet in packets],
+-                         [0x72F6, 0x71B6, 0x7211, 0x72C0])
++                         [0x72F6, 0x71B6, 0x7211, 0x72C0, 0x7304])
+ 
+     def test_idle_partner_revocation_clears_subscription_and_rejoin_loads_latest_snapshot(self):
+         owner_housing, owner_villa, owner_travel = self.owner_view()
+@@ -502,6 +502,8 @@
+         owner_housing, owner_villa, owner_travel = self.owner_view()
+         self.edit()
+         owner_travel.scene = 'owner-reentered-villa'
++        cleared = owner_villa.poll(owner_travel)
++        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in cleared], [0x7304])
+         self.assertEqual(owner_villa.poll(owner_travel), [])
+         snapshot = owner_villa.poll(owner_travel)
+         self.assertEqual(struct.unpack_from('>QQi', snapshot[1], 12), (self.land, self.owner, 8))
+--- before/static\mall\test_housing_villa_scene_refresh.py
++++ static\mall\test_housing_villa_scene_refresh.py
+@@ -131,7 +131,8 @@
+             self.receive([packet])
+         before = set(self.visible)
+         packets = self.villa.clear_visible()
+-        self.assertEqual([struct.unpack_from('>i', packet, 12)[0] for packet in packets[:-1]], [1000, 2])
++        self.assertEqual([struct.unpack_from('>i', packet, 12)[0] for packet in packets
++                          if int.from_bytes(packet[4:8], 'big') == ENTITY_REMOVE], [1000, 2])
+         removed = self.receive(packets)
+         self.assertEqual(set(removed), before)
+         self.assertEqual(removed[-1], root)
+--- before/static\mall\test_housing_villa_water.py
++++ static\mall\test_housing_villa_water.py
+@@ -178,7 +178,7 @@
+         world = auction.world_state(self.store); world['formal_unions'] = []
+         saves._replace_purchase_bytes(self.store.path.parent/auction.WORLD_FILE, auction.encode_world(world))
+         packets = self.villa.poll(self.base.travel)
+-        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in packets], [0x71B6, 0x7212, 0x72F6])
++        self.assertEqual([int.from_bytes(p[4:8], 'big') for p in packets], [0x71B6, 0x7212, 0x72F6, 0x7304])
+         self.assertEqual(packets[0][48:325], bytes(277))
+         self.assertEqual(self.villa.water, {})
+         for packet in packets:
+--- before/static\test_mall_villa_template_application_20261126.py
++++ static\test_mall_villa_template_application_20261126.py
+@@ -474,7 +474,17 @@
+             self.assertEqual(partner_villa.poll(partner_travel), [])
+             partner_snapshot = partner_villa.poll(partner_travel)
+             self.assertEqual([roles.op(p) for p in partner_snapshot],
+-                             [0x72F6, 0x71B6, 0x7211, 0x71B6, 0x7211, 0x72C0])
++                             [0x72F6, 0x71B6, 0x7211, 0x71B6, 0x7211, 0x72C0, 0x7304])
++            from static.mall.inspect_villa_edit_access_20261202 import decode_rows, permission_probe
++            access_frame, = [p for p in partner_snapshot if roles.op(p) == 0x7304]
++            status, consumed, access_rows = decode_rows(access_frame[12:])
++            self.assertEqual((status, consumed), (0, len(access_frame)-12))
++            self.assertEqual({row[0]:row[1] for row in access_rows}, {new_land:actor, land:partner_actor})
++            self.assertTrue(permission_probe(new_land, actor, partner_actor,
++                                             tuple(row[0] for row in access_rows))['permitted'])
++            OBSERVED['edit_access'] = dict(message='0x7304', measured_lands=2,
++                real_owners_preserved=True, original_decoder_full_consumption=True,
++                original_native_partner_gate_permits=True)
+             partner_before = partner.path.read_bytes()
+             bags, wallets = deepcopy(reloaded_store.state.items), deepcopy(reloaded_store.state.wallets)
+             total = Counter(reloaded_store.state.furniture)+scheme_apply.source_counts(reloaded_store.state.villa_furniture)[0]
+@@ -962,7 +972,9 @@
+             _replace_purchase_bytes(reloaded_store.path.parent / auction.WORLD_FILE, auction.encode_world(world))
+             self.assertEqual(reloaded.handle_request(0x71B5, frame(0x71B5, bytes(4))), [])
+             cleared = villa.poll(target_travel)
+-            self.assertEqual([roles.op(p) for p in cleared], [0x71B6,0x71B6,0x71BE,0x71BE,0x71C2,0x71C2,0x7212,0x72F6])
++            self.assertEqual([roles.op(p) for p in cleared], [0x71B6,0x71B6,0x71BE,0x71BE,0x71C2,0x71C2,0x7212,0x72F6,0x7304])
++            self.assertEqual(decode_rows(cleared[-1][12:]), (0, 4, []))
++            self.assertFalse(permission_probe(land, partner_actor, actor, ())['permitted'])
+             self.assertTrue(all(not any(p[48:325]) for p in cleared[:2]))
+             self.assertTrue(all(not grass.visible(p)[1] for p in cleared[2:4]))
+             self.assertTrue(all(not ground.visible(p)[1] for p in cleared[4:6]))
+@@ -975,6 +987,13 @@
+             self.assertEqual(villa.poll(target_travel), [])
+             own_snapshot = villa.poll(target_travel)
+             self.assertTrue(own_snapshot)
++            own_access, = [p for p in own_snapshot if roles.op(p) == 0x7304]
++            status, consumed, own_rows = decode_rows(own_access[12:])
++            self.assertEqual((status, consumed), (0, len(own_access)-12))
++            self.assertEqual([(row[0],row[1]) for row in own_rows], [(new_land,actor)])
++            OBSERVED['edit_access'].update(revocation_clears_cache=True,
++                original_native_revoked_partner_gate_rejects=True, reload_grants_only_own_land=True,
++                role_saves_unchanged=True, scope='offline CareerSession/VillaScene and bounded native interpreter')
+             self.assertEqual([row for p in own_snapshot if roles.op(p) == 0x7211 for row in status_rows(p)], [])
+             OBSERVED['furniture_status']['revoked_neighbor_state_not_resent'] = True
+             OBSERVED['water_transactions']['revoked_water_cleared_before_home_only_reload'] = True

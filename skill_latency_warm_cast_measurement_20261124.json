@@ -1,0 +1,191 @@
+{
+  "date": "2026-11-24",
+  "fixture": "PlayerCombatSessionTests; actual dual socket-owner threads, EntrySkills, player-combat relation and Store",
+  "scope_note": "Local offline route and poll/settle only; no keyboard, game-client animation or external RTT measured.",
+  "careers": [
+    {
+      "career": "真武",
+      "skill": 18108001,
+      "cooldown_ms": 10000,
+      "warmup": {
+        "skill": 18108001,
+        "flow": 801,
+        "warmup_only": true,
+        "accepted": true,
+        "dispatch_ms": 343.912,
+        "route_ms": 343.214,
+        "dispatch_response_remainder_ms": 0.697,
+        "route_count": 1,
+        "immediate_responses": 3,
+        "simulated_action_delay_ms": 0.0,
+        "settle_elapsed_ms": 824.269,
+        "poll_source_ms": [
+          158.897
+        ],
+        "poll_target_ms": [
+          665.223
+        ],
+        "poll_source_total_ms": 158.897,
+        "poll_target_total_ms": 665.223,
+        "poll_calls": 2,
+        "target_hp_before": 49844,
+        "target_hp_after": 48680,
+        "transfer_status": "acknowledged",
+        "transfer_ack_accepted": true
+      },
+      "samples": [
+        {
+          "skill": 18108001,
+          "flow": 802,
+          "warmup_only": false,
+          "accepted": true,
+          "dispatch_ms": 54.294,
+          "route_ms": 53.806,
+          "dispatch_response_remainder_ms": 0.488,
+          "route_count": 1,
+          "immediate_responses": 3,
+          "simulated_action_delay_ms": 0.0,
+          "settle_elapsed_ms": 641.441,
+          "poll_source_ms": [
+            135.471
+          ],
+          "poll_target_ms": [
+            505.837
+          ],
+          "poll_source_total_ms": 135.471,
+          "poll_target_total_ms": 505.837,
+          "poll_calls": 2,
+          "target_hp_before": 48680,
+          "target_hp_after": 47953,
+          "transfer_status": "acknowledged",
+          "transfer_ack_accepted": true
+        },
+        {
+          "skill": 18108001,
+          "flow": 803,
+          "warmup_only": false,
+          "accepted": true,
+          "dispatch_ms": 56.309,
+          "route_ms": 55.763,
+          "dispatch_response_remainder_ms": 0.547,
+          "route_count": 1,
+          "immediate_responses": 3,
+          "simulated_action_delay_ms": 0.0,
+          "settle_elapsed_ms": 602.787,
+          "poll_source_ms": [
+            108.086
+          ],
+          "poll_target_ms": [
+            494.576
+          ],
+          "poll_source_total_ms": 108.086,
+          "poll_target_total_ms": 494.576,
+          "poll_calls": 2,
+          "target_hp_before": 47953,
+          "target_hp_after": 46498,
+          "transfer_status": "acknowledged",
+          "transfer_ack_accepted": true
+        }
+      ],
+      "source_manifest_files": 1095,
+      "source_manifest_sha256": "f9a307abbac6cc3a56617468d7f69579e92301cc5d0c090341a8e86f3537528c",
+      "source_fingerprint_unchanged": true,
+      "changed_or_new_source_files": []
+    },
+    {
+      "career": "唐门",
+      "skill": 14101001,
+      "cooldown_ms": 16000,
+      "warmup": {
+        "skill": 14101001,
+        "flow": 901,
+        "warmup_only": true,
+        "accepted": true,
+        "dispatch_ms": 69.446,
+        "route_ms": 68.999,
+        "dispatch_response_remainder_ms": 0.447,
+        "route_count": 1,
+        "immediate_responses": 2,
+        "simulated_action_delay_ms": 650.0,
+        "settle_elapsed_ms": 1000.15,
+        "poll_source_ms": [
+          108.744,
+          149.176
+        ],
+        "poll_target_ms": [
+          734.054,
+          7.72
+        ],
+        "poll_source_total_ms": 257.92,
+        "poll_target_total_ms": 741.773,
+        "poll_calls": 4,
+        "target_hp_before": 49844,
+        "target_hp_after": 48863,
+        "transfer_status": "settled",
+        "transfer_ack_accepted": true
+      },
+      "samples": [
+        {
+          "skill": 14101001,
+          "flow": 902,
+          "warmup_only": false,
+          "accepted": true,
+          "dispatch_ms": 62.099,
+          "route_ms": 61.672,
+          "dispatch_response_remainder_ms": 0.426,
+          "route_count": 1,
+          "immediate_responses": 2,
+          "simulated_action_delay_ms": 650.0,
+          "settle_elapsed_ms": 870.414,
+          "poll_source_ms": [
+            210.779,
+            118.425
+          ],
+          "poll_target_ms": [
+            533.769,
+            7.046
+          ],
+          "poll_source_total_ms": 329.204,
+          "poll_target_total_ms": 540.815,
+          "poll_calls": 4,
+          "target_hp_before": 48863,
+          "target_hp_after": 48250,
+          "transfer_status": "settled",
+          "transfer_ack_accepted": true
+        },
+        {
+          "skill": 14101001,
+          "flow": 903,
+          "warmup_only": false,
+          "accepted": true,
+          "dispatch_ms": 69.204,
+          "route_ms": 68.722,
+          "dispatch_response_remainder_ms": 0.482,
+          "route_count": 1,
+          "immediate_responses": 2,
+          "simulated_action_delay_ms": 650.0,
+          "settle_elapsed_ms": 852.933,
+          "poll_source_ms": [
+            122.831,
+            153.362
+          ],
+          "poll_target_ms": [
+            564.177,
+            12.173
+          ],
+          "poll_source_total_ms": 276.193,
+          "poll_target_total_ms": 576.35,
+          "poll_calls": 4,
+          "target_hp_before": 48250,
+          "target_hp_after": 47024,
+          "transfer_status": "settled",
+          "transfer_ack_accepted": true
+        }
+      ],
+      "source_manifest_files": 1099,
+      "source_manifest_sha256": "47917b237114469ceed37edbeb074fb9eedfb6b611b564338fe1616918e1b7f4",
+      "source_fingerprint_unchanged": true,
+      "changed_or_new_source_files": []
+    }
+  ]
+}

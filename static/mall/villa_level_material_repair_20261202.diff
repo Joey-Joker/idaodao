@@ -1,0 +1,35 @@
+--- before/housing_villa_catalog.py
++++ after/housing_villa_catalog.py
+@@ -69,6 +69,15 @@
+ 
+ 
+ @cache
++def level_materials():
++    return frozenset(tid for tid, row in furniture().items()
++                     if row.get('eUnlockType') == 'E_UNLOCK_VILLA_LEVEL'
++                     and row.get('bShow') != 'FALSE'
++                     and 'E_GET_MANUFACTURE' in row.get('eGroupGetType', '').split(';')
++                     and not int(row.get('iBindEntityId', 0)))
++
++
++@cache
+ def bag_furniture():
+     return {int(row['iItemRewardId']): tid for tid, row in furniture().items()
+             if int(row.get('iItemRewardId', 0))}
+--- before/native_purchase_store.py
++++ after/native_purchase_store.py
+@@ -544,12 +544,13 @@
+         from housing_furniture import BLUEPRINT_BY_FURNITURE,MAX_COUNT
+         from housing_template_books import (AUTO_TEMPLATE_ONE_FURNITURE, assets as villa_book_assets,
+                                              validate_templates)
+-        from housing_villa_catalog import furniture as villa_catalog_furniture, variant_materials
++        from housing_villa_catalog import furniture as villa_catalog_furniture, variant_materials, level_materials
+         villa_catalog = villa_catalog_furniture()
+         if type(s.furniture) is not dict or any(type(tid) is not int or
+                 (tid not in BLUEPRINT_BY_FURNITURE and tid not in villa_book_assets()[1]
+                  and tid not in AUTO_TEMPLATE_ONE_FURNITURE
+                  and tid not in variant_materials()
++                 and tid not in level_materials()
+                  and not (tid in villa_catalog and villa_catalog[tid].get('bVillaOnly') == 'TRUE'))
+                 for tid in s.furniture):
+             raise PurchaseError('Invalid housing furniture catalog')

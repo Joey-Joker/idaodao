@@ -1,0 +1,720 @@
+{
+  "source": "analysis\\codex_takeover\\runs\\20261029_002814_dx12_none.jsonl",
+  "client_send_calls": 46,
+  "server_send_calls": 3,
+  "server_recv_calls": 33,
+  "complete_client_frames": 46,
+  "observed_event_kinds": {
+    "early_files_ready": 1,
+    "ready": 1,
+    "replay_fallback_ready": 1,
+    "first_chance_exception": 30,
+    "replay_loose_fallback": 1,
+    "early_replay_file_open": 1,
+    "replay_file_open": 1,
+    "send": 49,
+    "recv": 36,
+    "login_response_handler": 1,
+    "create_role_response_handler": 1,
+    "enter_game_response_handler": 1
+  },
+  "replay_manager_samples": [
+    {
+      "elapsed": 30.693,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 35.744,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 40.808,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 45.855,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 50.907,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 55.965,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 61.023,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 65.077,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 70.14,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 75.19,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 80.244,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 85.3,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 90.357,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 95.415,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 100.473,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 105.527,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 110.584,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 115.641,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 120.693,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 125.756,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 130.811,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 135.871,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    },
+    {
+      "elapsed": 140.924,
+      "flags": {
+        "ok": true,
+        "count": 2,
+        "error": 0,
+        "hex": "0100"
+      },
+      "manager": {
+        "ok": true,
+        "count": 88,
+        "error": 0,
+        "hex": "00bf7cc900000000c0bf7cc900000000c0bf7cc900000000000000000000000000000000000000000000000000000000406f47ca00000000406f47ca00000000406f47ca0000000000000000000000000100000000000000"
+      }
+    }
+  ],
+  "request_ids": {
+    "0x2e4": 1,
+    "0xbee": 1,
+    "0x516d": 1,
+    "0x787b": 1,
+    "0x7875": 1,
+    "0x7880": 1,
+    "0x8a68": 1,
+    "0x260b": 1,
+    "0x15b3": 1,
+    "0x8a17": 1,
+    "0x2f8": 1,
+    "0x320": 1,
+    "0x341": 1,
+    "0x54c5": 1,
+    "0x8c43": 1,
+    "0x1f6a": 23,
+    "0x7f8b": 2,
+    "0x7f9b": 1,
+    "0x405": 1,
+    "0x406": 1,
+    "0x408": 1,
+    "0x407": 1,
+    "0x67b6": 1
+  },
+  "requests": [
+    {
+      "elapsed": 28.438,
+      "outer_size": 389,
+      "inner_size": 389,
+      "message_id": 740,
+      "message_id_hex": "0x2e4"
+    },
+    {
+      "elapsed": 28.627,
+      "outer_size": 44,
+      "inner_size": 44,
+      "message_id": 3054,
+      "message_id_hex": "0xbee"
+    },
+    {
+      "elapsed": 28.63,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 20845,
+      "message_id_hex": "0x516d"
+    },
+    {
+      "elapsed": 28.632,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 30843,
+      "message_id_hex": "0x787b"
+    },
+    {
+      "elapsed": 28.633,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 30837,
+      "message_id_hex": "0x7875"
+    },
+    {
+      "elapsed": 28.633,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 30848,
+      "message_id_hex": "0x7880"
+    },
+    {
+      "elapsed": 29.101,
+      "outer_size": 29,
+      "inner_size": 29,
+      "message_id": 35432,
+      "message_id_hex": "0x8a68"
+    },
+    {
+      "elapsed": 29.118,
+      "outer_size": 37,
+      "inner_size": 37,
+      "message_id": 9739,
+      "message_id_hex": "0x260b"
+    },
+    {
+      "elapsed": 29.118,
+      "outer_size": 29,
+      "inner_size": 29,
+      "message_id": 5555,
+      "message_id_hex": "0x15b3"
+    },
+    {
+      "elapsed": 29.16,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 35351,
+      "message_id_hex": "0x8a17"
+    },
+    {
+      "elapsed": 29.33,
+      "outer_size": 1363,
+      "inner_size": 1363,
+      "message_id": 760,
+      "message_id_hex": "0x2f8"
+    },
+    {
+      "elapsed": 29.407,
+      "outer_size": 53,
+      "inner_size": 53,
+      "message_id": 800,
+      "message_id_hex": "0x320"
+    },
+    {
+      "elapsed": 29.408,
+      "outer_size": 60,
+      "inner_size": 60,
+      "message_id": 833,
+      "message_id_hex": "0x341"
+    },
+    {
+      "elapsed": 30.102,
+      "outer_size": 36,
+      "inner_size": 36,
+      "message_id": 21701,
+      "message_id_hex": "0x54c5"
+    },
+    {
+      "elapsed": 31.103,
+      "outer_size": 29,
+      "inner_size": 29,
+      "message_id": 35907,
+      "message_id_hex": "0x8c43"
+    },
+    {
+      "elapsed": 34.391,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 39.394,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 39.713,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 32651,
+      "message_id_hex": "0x7f8b"
+    },
+    {
+      "elapsed": 39.714,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 32651,
+      "message_id_hex": "0x7f8b"
+    },
+    {
+      "elapsed": 39.714,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 32667,
+      "message_id_hex": "0x7f9b"
+    },
+    {
+      "elapsed": 44.391,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 49.392,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 54.397,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 59.403,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 64.403,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 69.403,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 74.403,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 79.404,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 84.403,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 87.304,
+      "outer_size": 48,
+      "inner_size": 48,
+      "message_id": 1029,
+      "message_id_hex": "0x405"
+    },
+    {
+      "elapsed": 87.304,
+      "outer_size": 73,
+      "inner_size": 73,
+      "message_id": 1030,
+      "message_id_hex": "0x406"
+    },
+    {
+      "elapsed": 87.305,
+      "outer_size": 34,
+      "inner_size": 34,
+      "message_id": 1032,
+      "message_id_hex": "0x408"
+    },
+    {
+      "elapsed": 88.315,
+      "outer_size": 46,
+      "inner_size": 46,
+      "message_id": 1031,
+      "message_id_hex": "0x407"
+    },
+    {
+      "elapsed": 89.093,
+      "outer_size": 32,
+      "inner_size": 32,
+      "message_id": 26550,
+      "message_id_hex": "0x67b6"
+    },
+    {
+      "elapsed": 89.404,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 94.404,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 99.404,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 104.404,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 109.404,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 114.404,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 119.405,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 124.405,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 129.405,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 134.405,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 139.405,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    },
+    {
+      "elapsed": 144.405,
+      "outer_size": 33,
+      "inner_size": 33,
+      "message_id": 8042,
+      "message_id_hex": "0x1f6a"
+    }
+  ],
+  "incomplete": [],
+  "interpretation": "Observed send/recv only; not proof of playability or a complete implementation. Message semantics require separate evidence.",
+  "exception_note": "The trace reports first-chance exceptions; process survived to observation deadline."
+}

@@ -1,0 +1,117 @@
+--- backups\villa_scheme_rotation_resume_20261202\housing_villa_scheme_apply.py
++++ housing_villa_scheme_apply.py
+@@ -1,4 +1,4 @@
+-"""原子应用别业方案；单地块结算差额，多地块复用各地块已摆家具。"""
++"""原子应用别业方案；按目标地块业主分别结算家具差额。"""
+ from collections import Counter
+ from copy import deepcopy
+ from dataclasses import replace
+@@ -228,8 +228,6 @@
+                    for land, owner in zip(saved_lands, record['owners']))):
+         raise PurchaseError('方案地块的所有者或正式共建关系已变化，请重新保存方案。')
+     mapped_lands = multi_land_mapping(saved_lands, lands, rotation)
+-    if any(owners[target] != owner for owner, target in zip(record['owners'], mapped_lands)):
+-        raise PurchaseError('方案旋转后会把家具或材料转移给其他共建成员。')
+     context = store.state.travel['instance']
+     if (context is None or context['phase'] != 'active' or store.state.travel['pending']
+             or (context['plane_id'], context['map_id']) != (catalog.PLANE, catalog.MAP)
+--- backups\villa_scheme_rotation_resume_20261202\test_housing_villa_multi_apply.py
++++ static/mall/test_housing_villa_multi_apply.py
+@@ -306,7 +306,7 @@
+             packets = self.submit(self.command(rotation=rotation), auction.SAVE_FAILED)
+             self.assertIn('形状'.encode(), packets[1])
+         packets = self.submit(self.command(rotation=2), auction.SAVE_FAILED)
+-        self.assertIn('其他共建成员'.encode(), packets[1])
++        self.assertIn('来源地块的实测地表高度'.encode(), packets[1])
+         self.submit(self.command(lands=(self.base.home,)), auction.SAVE_FAILED)
+         self.assertEqual((self.store.path.read_bytes(), self.owner.path.read_bytes()), before)
+         draft = deepcopy(self.owner.state)
+--- backups\villa_scheme_rotation_resume_20261202\test_housing_villa_multi_transform.py
++++ static/mall/test_housing_villa_multi_transform.py
+@@ -86,6 +86,53 @@
+         self.assertEqual((self.store.path.read_bytes(), self.owner.path.read_bytes()), before)
+         for source in (self.store, self.owner):
+             fresh = saves.PurchaseStore(source.path, source.actor, source.policies)
++            self.assertEqual(fresh.state.villa_furniture, source.state.villa_furniture)
++
++    def test_half_turn_settles_different_furniture_from_each_targets_own_stock(self):
++        for source, template, stock in ((self.store, 3021, {3021: 0, 3022: 1}),
++                                         (self.owner, 3022, {3021: 1, 3022: 0})):
++            draft = deepcopy(source.state)
++            row, = placement.entities(draft.villa_furniture).values()
++            draft.villa_furniture['entities'] = [pack_create_entity(replace(row, template=template)).hex()]
++            draft.furniture = stock
++            source._commit(draft)
++        self.saved()
++        possessions = [(deepcopy(source.state.items), deepcopy(source.state.wallets))
++                       for source in (self.store, self.owner)]
++        command = self.base.command(rotation=2)
++        packets = self.base.submit(command)
++        for source, template, stock in ((self.store, 3022, {3021: 1, 3022: 0}),
++                                         (self.owner, 3021, {3021: 0, 3022: 1})):
++            row, = placement.entities(source.state.villa_furniture).values()
++            self.assertEqual(row.template, template)
++            self.assertEqual(source.state.furniture, stock)
++            fresh = saves.PurchaseStore(source.path, source.actor, source.policies)
++            self.assertEqual(fresh.state.villa_furniture, source.state.villa_furniture)
++            self.assertEqual(fresh.state.furniture, stock)
++        self.assertEqual([(source.state.items, source.state.wallets)
++                          for source in (self.store, self.owner)], possessions)
++        before = self.store.path.read_bytes(), self.owner.path.read_bytes()
++        self.assertEqual(self.base.submit(command), [packets[0]])
++        self.assertEqual((self.store.path.read_bytes(), self.owner.path.read_bytes()), before)
++
++    def test_half_turn_shortage_does_not_borrow_from_another_member_or_partially_commit(self):
++        for source, template, stock in ((self.store, 3021, {3021: 9, 3022: 1}),
++                                         (self.owner, 3022, {3021: 0, 3022: 0})):
++            draft = deepcopy(source.state)
++            row, = placement.entities(draft.villa_furniture).values()
++            draft.villa_furniture['entities'] = [pack_create_entity(replace(row, template=template)).hex()]
++            draft.furniture = stock
++            source._commit(draft)
++        self.saved()
++        before = self.store.path.read_bytes(), self.owner.path.read_bytes()
++        with patch('native_purchase_store.commit_family_saves') as commit:
++            packets = self.base.submit(self.base.command(rotation=2), auction.SAVE_FAILED)
++            commit.assert_not_called()
++        self.assertIn('所需家具不足'.encode(), packets[1])
++        self.assertEqual((self.store.path.read_bytes(), self.owner.path.read_bytes()), before)
++        for source in (self.store, self.owner):
++            fresh = saves.PurchaseStore(source.path, source.actor, source.policies)
++            self.assertEqual(fresh.state.furniture, source.state.furniture)
+             self.assertEqual(fresh.state.villa_furniture, source.state.villa_furniture)
+ 
+     def check_cross_rotation(self, rotation):
+--- backups\villa_scene_resume_20261202\test_housing_villa_scene_refresh.py
++++ static/mall/test_housing_villa_scene_refresh.py
+@@ -109,13 +109,16 @@
+                                              50117.375, land=self.base.land))
+         child = replace(self.base.entity, rid=self.base.entity.rid+1, parent=self.base.entity.rid)
+         created = self.base.edit(housing, mid=VILLA_CREATE, entity=child)
++        self.base.assert_edit_success(created, 8)
+         self.receive(created)
+         rid = struct.unpack_from('>QQ', created[0], 24)[1]
+         self.assertEqual(set(villa.entities), set(self.visible))
+-        moved = replace(self.base.entity, parent=0, position=(86900., 317300., 50119.375),
+-                        rotation=(0., 0., 0.70710677, 0.70710677), mask=3, scale=7,
++        moved = replace(self.base.entity, parent=0, position=(86900., 298100., 50119.375),
++                        rotation=(0., 0., 1., 0.), mask=3, scale=7,
+                         attach_index=4, mirror=1, color=bytes((9, 8, 7, 6)))
+-        self.receive(self.base.edit(housing, version=8, entity=moved))
++        packets = self.base.edit(housing, version=8, entity=moved)
++        self.base.assert_edit_success(packets, 9)
++        self.receive(packets)
+         self.assertEqual(villa.entities[self.base.entity.rid].parent, 0)
+         self.assertEqual(villa.entities[self.base.entity.rid].position, moved.position)
+         self.assertEqual(villa.entities[self.base.entity.rid].rotation, moved.rotation)
+@@ -124,7 +127,9 @@
+         self.assertEqual(villa.entities[self.base.entity.rid].attach_index, moved.attach_index)
+         self.assertEqual(villa.entities[self.base.entity.rid].mirror, moved.mirror)
+         self.assertEqual(villa.entities[self.base.entity.rid].color, moved.color)
+-        self.receive(self.base.edit(housing, mid=VILLA_RECYCLE, version=9, entity=replace(child, rid=rid)))
++        packets = self.base.edit(housing, mid=VILLA_RECYCLE, version=9, entity=replace(child, rid=rid))
++        self.base.assert_edit_success(packets, 10)
++        self.receive(packets)
+         self.assertNotIn(rid, villa.entities)
+         self.assertEqual(set(villa.entities), set(self.visible))
+         self.receive(villa.clear_visible())

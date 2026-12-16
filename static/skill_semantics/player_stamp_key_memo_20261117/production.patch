@@ -1,0 +1,39 @@
+--- native_player_combat_transfer.py.before
++++ native_player_combat_transfer.py
+@@ -17,17 +17,25 @@
+ 
+ 
+ def _plain(value):
+-    if value is None or type(value)in(bool,int,str,bytes):return value
+-    if type(value)is float:
+-        if not math.isfinite(value):raise ValueError('玩家事务数据含非有限数值')
+-        return value
+-    if type(value)in(tuple,list):return(type(value).__name__,tuple(_plain(v)for v in value))
+-    if type(value)is dict:
+-        if any(type(k)not in(str,int)for k in value):raise ValueError('玩家事务数据键必须为文字或整数')
+-        # 唯一文字/整数键已决定旧三元组repr次序；保留逗号前缀，避免展开嵌套值。
+-        return tuple(sorted(((type(k).__name__,k,_plain(v))for k,v in value.items()),
+-                            key=lambda item:repr(item[:2])[:-1]+', '))
+-    raise ValueError('玩家事务只接受独立数据，不接受Entry/Store/回调/来源对象')
++    prefixes={}
++    def sort_key(item):
++        key=item[1];prefix=prefixes.get(key)
++        if prefix is None:
++            prefix=repr(item[:2])[:-1]+', '
++            prefixes[key]=prefix
++        return prefix
++    def visit(value):
++        if value is None or type(value)in(bool,int,str,bytes):return value
++        if type(value)is float:
++            if not math.isfinite(value):raise ValueError('玩家事务数据含非有限数值')
++            return value
++        if type(value)in(tuple,list):return(type(value).__name__,tuple(visit(v)for v in value))
++        if type(value)is dict:
++            if any(type(k)not in(str,int)for k in value):raise ValueError('玩家事务数据键必须为文字或整数')
++            # 只复用本次遍历内不可变键的排序前缀；所有子值仍按原顺序完整校验。
++            return tuple(sorted(((type(k).__name__,k,visit(v))for k,v in value.items()),key=sort_key))
++        raise ValueError('玩家事务只接受独立数据，不接受Entry/Store/回调/来源对象')
++    return visit(value)
+ 
+ 
+ def _stamp(value):return hashlib.sha256(repr(_plain(value)).encode('utf8')).hexdigest()

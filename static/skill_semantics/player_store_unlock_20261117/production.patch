@@ -1,0 +1,223 @@
+--- before/native_player_combat_transfer.py
++++ native_player_combat_transfer.py
+@@ -80,6 +80,7 @@
+     ack_signature:str|None=None
+     target_committed:bool=False
+     error:str|None=None
++    target_finished:threading.Event|None=None
+ 
+ 
+ class Packet(bytes):
+@@ -275,7 +276,7 @@
+         self.manager.faults[self.lease.token]=job.request.token
+         raise CommittedTransferError('玩家事务已提交阶段异常，禁止重放：'+job.error)from error
+ 
+-    def _receive(self,job):
++    def _prepare_receive(self,job):
+         manager=self.manager;manager._check(job)
+         try:
+             manager._live(job.request.source);manager._live(job.request.target)
+@@ -294,19 +295,35 @@
+                 raise TransferRejected('受方状态在提交前改变')
+         except (TransferRejected,TeamRejected)as error:
+             manager._reject(job,error);return
+-        try:self.store._commit(draft.store)
+-        except OSError as error:
+-            if self.store.state is not store:self._fault(job,'target',error)
+-            raise UncommittedStoreError(str(error))from error
+-        job.target_committed=True;job.status='target_committed'
++        job.target_finished=threading.Event();job.status='target_committing'
++        return draft,frames,ack_value,store,store_after
++
++    def _commit_receive(self,job,draft,frames,ack_value,store,store_after):
++        # 受方Store仅由所属socket线程写；预约保持到安装和ACK完成。
++        # 磁盘等待不占用所有在线角色共用的Registry锁。
++        manager=self.manager
+         try:
+-            if self.store.state is not draft.store:raise ValueError('受方Store没有安装该准确草稿')
+-            draft.install();self._own()
+-            if self.store.state is not draft.store or self.store.state!=store_after:
+-                raise ValueError('受方内存安装不能再次写入或修改Store')
+-        except Exception as error:self._fault(job,'target',error)
+-        self.outbox.extend(frames)
+-        manager._reply(job,Ack(True,ack_value))
++            try:self.store._commit(draft.store)
++            except Exception as error:
++                with manager.registry.lock:
++                    if self.store.state is not store:
++                        job.target_committed=True
++                        self._fault(job,'target',error)
++                    job.status='pending'
++                if isinstance(error,OSError):raise UncommittedStoreError(str(error))from error
++                raise
++            with manager.registry.lock:
++                job.target_committed=True;job.status='target_committed'
++                try:
++                    manager._check(job);self._own()
++                    if self.store.state is not draft.store:raise ValueError('受方Store没有安装该准确草稿')
++                    draft.install();self._own()
++                    if self.store.state is not draft.store or self.store.state!=store_after:
++                        raise ValueError('受方内存安装不能再次写入或修改Store')
++                except Exception as error:self._fault(job,'target',error)
++                self.outbox.extend(frames)
++                manager._reply(job,Ack(True,ack_value))
++        finally:job.target_finished.set()
+ 
+     def _settle(self,job):
+         manager=self.manager;manager._check(job)
+@@ -341,7 +358,9 @@
+             if self.fault is not None:
+                 raise CommittedTransferError('玩家事务已提交阶段异常，禁止重放：'+str(self.manager.jobs[self.fault].error))
+             self.executing=True
+-            try:
++        try:
++            received=None
++            with self.manager.registry.lock:
+                 if self.active is not None:self._settle(self.manager.jobs[self.active])
+                 if self.active is None and not self.outbox:
+                     inbox=self.manager.inbox.setdefault(self.lease.token,deque())
+@@ -350,10 +369,14 @@
+                         if job.status.endswith('_fault'):
+                             raise CommittedTransferError('受方已提交阶段异常，禁止重放：'+str(job.error))
+                         if job.status!='pending':inbox.popleft();continue
+-                        self._receive(job)
++                        prepared=self._prepare_receive(job)
++                        if prepared is not None:received=(job,*prepared)
+                         break
++            if received is not None:self._commit_receive(*received)
++            with self.manager.registry.lock:
+                 return tuple(self.outbox)
+-            finally:self.executing=False
++        finally:
++            with self.manager.registry.lock:self.executing=False
+ 
+     def send(self,connection,packet):
+         if type(packet)is not Packet:return False
+@@ -369,6 +392,18 @@
+             return True
+ 
+     def close(self,reason='玩家连接关闭'):
++        # 源退出等待本次已开始的受方写盘；等待期间不占Registry锁。
++        # 受方自己的退出和写盘在同一socket线程串行，无需跨线程代写。
++        while True:
++            with self.manager.registry.lock:
++                if self.closed:return
++                self._own(closing=True)
++                job=self.manager.jobs[self.active]if self.active is not None else None
++                waiting=job.target_finished if job is not None and job.status=='target_committing'else None
++                if waiting is None:return self._close(reason)
++            if not waiting.wait(30):raise RuntimeError('玩家受方写盘尚未结束，保留原事务等待后再退出')
++
++    def _close(self,reason):
+         with self.manager.registry.lock:
+             if self.closed:return
+             self._own(closing=True);manager=self.manager
+--- before/native_player_combat_service.py
++++ native_player_combat_service.py
+@@ -38,16 +38,16 @@
+ 
+     def bind_session(self,c):
+         current=c.player_combat;youyu=c.fashion_youyu
++        ready=(youyu is not None and not youyu.closed and c.world_mobs is youyu.host
++                   and c.scene_ready and c.instance_id==0 and c.world_mobs.active())
++        if not ready:
++            if current is not None:current.close('session_unavailable');c.player_combat=None
++            return None
++        if current is not None:
++            if(current.manager is self and current.entry is youyu.entry and current.host is youyu.host
++               and current.lease is youyu.tx.lease and not current.closed):return current
++            current.close('session_replaced');c.player_combat=None
+         with self.registry.lock:
+-            ready=(youyu is not None and not youyu.closed and c.world_mobs is youyu.host
+-                   and c.scene_ready and c.instance_id==0 and c.world_mobs.active())
+-            if not ready:
+-                if current is not None:current.close('session_unavailable');c.player_combat=None
+-                return None
+-            if current is not None:
+-                if(current.manager is self and current.entry is youyu.entry and current.host is youyu.host
+-                   and current.lease is youyu.tx.lease and not current.closed):return current
+-                current.close('session_replaced');c.player_combat=None
+             # 原有鱼owner负责同一连接姿态和已发送579的发布，尚无有效姿态时继续等待。
+             if not youyu.publish_current():return None
+             current=Owner(self,c,youyu);c.player_combat=current
+@@ -79,25 +79,21 @@
+         return self.manager.relations.request(self.lease,mid,raw)
+ 
+     def poll(self):
++        out=[]
++        if self.manager.registry.clock()>=self.retry_at:
++            try:
++                out.extend(self.tx.poll());self.retry_error=None
++            except UncommittedStoreError as error:
++                self.retry_at=self.manager.registry.clock()+.25
++                if self.retry_error!=str(error):
++                    self.host.emit('player_combat_store_retry',actor=self.entry.actor,error=str(error),delay=.25)
++                self.retry_error=str(error)
+         with self.manager.registry.lock:
+-            out=[];before_store=self.host.store.state;before_source=self.tx.active
+-            if self.manager.registry.clock()>=self.retry_at:
+-                try:
+-                    out.extend(self.tx.poll());self.retry_error=None
+-                except UncommittedStoreError as error:
+-                    self.retry_at=self.manager.registry.clock()+.25
+-                    if self.retry_error!=str(error):
+-                        self.host.emit('player_combat_store_retry',actor=self.entry.actor,error=str(error),delay=.25)
+-                    self.retry_error=str(error)
+-            if(self.host.store.state is not before_store or before_source is not None and self.tx.active is None):
+-                # 只在本次真实提交/ACK安装后发布新状态；空poll和普通NPC不增加快照。
+-                # 发布在释放保留态的同一临界区，切磋清理不能看见中间的旧视图。
+-                self.c.fashion_youyu.publish_current()
+-            elif self.tx.active is not None:
++            if self.tx.active is not None:
+                 job=self.manager.transfers.jobs[self.tx.active]
+                 published=self.manager.relations.peers.views.get(self.lease.token)
+                 now=self.manager.registry.clock()
+-                if(job.status=='pending'and now<job.request.deadline and published is not None
++                if(job.status in('pending','target_committing')and now<job.request.deadline and published is not None
+                    and now-published[1]>=PENDING_VISIBILITY_SECONDS):
+                     # 只更新本owner当前真实视图；Request内的DEFAULT来源快照不替换。
+                     # 缺少新鲜Terrain时沿原publish_current撤销视图，不刷新旧样本时间。
+@@ -198,7 +194,11 @@
+                 source_snapshot=relation.source_snapshot.signature,target_snapshot=current.signature,
+                 target_scope=tuple(current.context['scope']),target_entry=current.entry_id))
+             from dataclasses import replace
+-            return replace(draft,value=value)
++            def install():
++                draft.install()
++                # 与实际安装和ACK同一临界区发表新状态，锁外写盘不暴露半提交视图。
++                self.c.fashion_youyu.publish_current()
++            return replace(draft,value=value,install=install)
+         except (Unsupported,Rejected)as error:raise TransferRejected(str(error))from error
+ 
+     def _prepare_source(self,request,ack):
+@@ -234,6 +234,8 @@
+             self.sources.pop(request.key);self.raw.pop(request.key)
+             self.manager.relations.grants.pop(request.payload['relation'],None)
+             if ack.accepted and ack.value['defeat']:self.manager.relations.finish(self.lease,'LOCAL_duel_defeat')
++            # 源收益安装与释放保留态之间发表，其他连接不能清理中间旧视图。
++            self.c.fashion_youyu.publish_current()
+         return Prepared(None,validate,install,{},tuple(packets),changes)
+ 
+     def close(self,reason):
+--- before/native_player_combat_relation.py
++++ native_player_combat_relation.py
+@@ -90,8 +90,9 @@
+             if token is None:continue
+             job=manager.jobs[token];request=job.request
+             pending=job.status=='pending'and self.registry.clock()<request.deadline
++            committing=job.status=='target_committing'
+             committed=job.status in('target_committed','acknowledged')and job.target_committed
+-            if not(pending or committed)or request.target.lease_token!=target.token:continue
++            if not(pending or committing or committed)or request.target.lease_token!=target.token:continue
+             grant=self.grants.get(request.payload['relation'])
+             if grant is None or grant.duel!=duel.token:continue
+             manager._check(job);manager._live(request.source);manager._live(request.target)
+@@ -106,7 +107,7 @@
+            or job.request.payload['relation']!=grant.token
+            or job.request.source.entry_id!=grant.source_snapshot.entry_id
+            or job.request.target.entry_id!=grant.target_snapshot.entry_id
+-           or job.status not in('pending','target_committed')):
++           or job.status not in('pending','target_committing','target_committed')):
+             raise Rejected('当前玩家报价没有原已付款源保留事务')
+         manager._check(job)
+         return job

@@ -1,0 +1,67 @@
+--- before/run_villa_client_verify_20261128.py
++++ after/run_villa_client_verify_20261128.py
+@@ -68,7 +68,8 @@
+ 
+ def native_probe(offline, *, auto_enter, exercise, seconds, supervisor_pid, template=3021, mask=0, edit_count=1,
+                  merge_fixture=None, native_input=False, input_finish=None, static_scene=False, entity_spacing=100.,
+-                 support_attachment=False, native_sequence=False, native_sequence_control=None):
++                 support_attachment=False, native_sequence=False, native_sequence_control=None,
++                 native_water=False):
+     import os
+     import native_gameplay as gameplay
+     import housing_villa_catalog as catalog
+@@ -132,12 +133,26 @@
+         def request(mid, inner, **options):
+             nonlocal entered
+             live_create = native_input and entered and mid == VILLA_CREATE
++            live_water = native_water and entered and mid == 0x71b9
++            if live_water:
++                from dataclasses import asdict
++                from housing_villa_dig_protocol import decode, decode_reply
++                water_commands = decode(session.role['actor_id'], inner)
+             if live_create:
+                 from dataclasses import asdict
+                 from housing_placement_protocol import decode_edit
+                 decoded = decode_edit(mid, session.role['actor_id'], inner)
+                 before = session.active[2].store.state.furniture[template]
+             packets = handle(mid, inner, **options)
++            if live_water:
++                reply = next(p for p in packets if int.from_bytes(p[4:8], 'big') == 0x71ba)
++                water_error, water_results = decode_reply(reply[12:])
++                observed('villa_verify_native_water_request', injected=False,
++                    request_source='current_original_client_sender', request_hex=inner.hex(),
++                    reply_hex=reply.hex(), error=water_error,
++                    commands=[asdict(row) for row in water_commands],
++                    results=[asdict(row) for row in water_results],
++                    saved=deepcopy(session.active[2].store.state.villa_furniture))
+             if live_create:
+                 reply = next(p for p in packets if int.from_bytes(p[4:8], 'big') == mid+1)
+                 operation, error = struct.unpack_from('>ii', reply, 12)
+@@ -182,6 +197,19 @@
+             layout = store.state.villa_furniture
+             version = layout['version'] if layout else 0
+             land = next(iter(catalog.local_lands()))
++            if native_water and stage == 2:
++                owned = [record for path in offline.session_paths()
++                         if (record := offline.load_record(path))['owner']['pid'] == os.getpid()
++                         and record['state'] == 'running']
++                assert len(owned) == 1, '原水体QA会话身份不唯一'
++                hook = HERE/'offline_sessions'/(owned[0]['token']+'.hook.jsonl')
++                payloads = [row['payload'] for line in hook.read_text(encoding='utf-8').splitlines()
++                            if (row := json.loads(line)).get('type') == 'send']
++                failures = [row for row in payloads if row.get('kind') == 'villa_native_water_failure']
++                assert not failures, failures
++                if not any(row.get('kind') == 'villa_native_water_complete' for row in payloads):
++                    return
++                assert not layout.get('water') and not layout.get('voxels'), '原水体擦除后存档未清空'
+             if native_sequence and stage == 2:
+                 from static.mall.villa_native_sequence_protocol_20261203 import request_body
+                 owned = [record for path in offline.session_paths()
+@@ -501,6 +529,7 @@
+                       entity_spacing=entity_spacing,
+                       support_attachment=support_attachment,
+                       native_sequence=native_sequence,
++                      native_water=native_water,
+                       native_sequence_control=str(native_sequence_control) if native_sequence_control is not None else None,
+                       retained_merge_consumption=merge_fixture is not None,
+                       native_scene_synced=bool(synced_at),

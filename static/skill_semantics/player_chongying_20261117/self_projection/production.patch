@@ -1,0 +1,183 @@
+--- before/native_world_mob_runtime.py
++++ native_world_mob_runtime.py
+@@ -207,6 +207,10 @@
+         req=normalize_self_jump_request(req,inner,self.mall.actor,self.c.profile)
+         key=(req['spell_id'],req['request_flow'])
+         entry=getattr(self.c.active[0],'entry_skills',None)
++        from native_zhenwu_self_request import project as project_self_request
++        try:req=project_self_request(req,inner,self.mall.actor,entry)
++        except ValueError as error:
++            self.emit('career_self_request_rejected',spell=key[0],reason=str(error));return [build_cast_failure(*key)]
+         entry_owned=bool(entry and entry.handles(req['spell_id']))
+         from native_career_image_entry import preflight as image_preflight
+         try:image_alias,resolved_request=image_preflight(self,entry,inner,req)
+--- before/native_gameplay.py
++++ native_gameplay.py
+@@ -207,6 +207,11 @@
+         request=decode_cast_request(inner)
+         from native_jump_request import normalize_self_jump_request
+         request=normalize_self_jump_request(request,inner,self.actor,self.profile)
++        from native_zhenwu_self_request import project as project_self_request
++        try:request=project_self_request(request,inner,self.actor,self.entry_skills)
++        except ValueError as error:
++            self.emit('career_self_request_rejected',spell=request['spell_id'],reason=str(error))
++            return [build_cast_failure(request['spell_id'],request['request_flow'])]
+         self.emit('skill_cast_request',**request)
+         spell=request['spell_id']
+         if spell==1108002:
+--- before/native_dungeon_runtime.py
++++ native_dungeon_runtime.py
+@@ -352,6 +352,12 @@
+         if mid!=0x172 or not self.active():return None
+         req=decode_cast_request(inner)
+         if int.from_bytes(inner[16:24],'big')!=self.mall.actor:return []
++        from native_zhenwu_self_request import project as project_self_request
++        entry=getattr(self.c.active[0],'entry_skills',None)
++        try:req=project_self_request(req,inner,self.mall.actor,entry)
++        except ValueError as error:
++            self.emit('career_self_request_rejected',spell=req['spell_id'],reason=str(error))
++            return [build_cast_failure(req['spell_id'],req['request_flow'])]
+         if self.shared_npc is not None:
+             from native_dungeon_units import request_target
+             from native_raid_team import TeamRejected
+--- before/native_entry_runtime.py
++++ native_entry_runtime.py
+@@ -53,7 +53,14 @@
+     from native_longshou_party_combat import service as shared_service,node as shared_node
+     shared=shared_service(r)if private else None
+     shared_actor=shared.member.encounter.npc['actor']if shared is not None and shared.member.encounter.npc is not None else 0
+-    b=(shared_node(r,requested_target or shared_actor)if shared_actor else None)if shared is not None else unit_target(r,requested_target)if private else None
++    from native_zhenwu_self_request import owns as self_request_owned
++    self_owned=self_request_owned(e,image_cast,request.get('spell'))
++    if self_owned:
++        requested_target=0;b=None
++        encounter=shared.member.encounter.npc if shared is not None else r.boss
++        encounter_battle=bool(encounter and encounter.get('aggro'))
++    else:
++        b=(shared_node(r,requested_target or shared_actor)if shared_actor else None)if shared is not None else unit_target(r,requested_target)if private else None
+     from native_zhenpai_recast import input_owned as town_root
+     if b is not None and b['hp'][0]<=0 and town_root(e,request.get('spell')):requested_target=0;b=None
+     target=b['actor']if b and b['hp'][0]>0 else None
+@@ -68,7 +75,7 @@
+         if type(mechanic)in(Jiaowang,Conglongyu,Sisters,Heloumingyue):
+             projected=r._npc(b)
+             if not projected.visible or not projected.enemy:target=None
+-    if private and b is not r.boss and r.boss and r.boss['hp'][0]<=0:raise ValueError('boss_encounter_complete')
++    if private and not self_owned and b is not r.boss and r.boss and r.boss['hp'][0]<=0:raise ValueError('boss_encounter_complete')
+     from native_career_entity_runtime import friend_target
+     friend=friend_target(r,e,request.get('spell'),0 if liufeng_stopping(e,request.get('spell'))else request.get('target',0),flow=request.get('flow'))
+     if r.intros and r.boss and r.intros.blocked(r.boss['row']['boss_id']):raise ValueError('boss_introduction')
+@@ -78,7 +85,7 @@
+     physical=tuple(native['physical_position'])+(native['position'][3],)
+     context=dict(scope=(r.mall.actor,mid,scene,ctx['id']if ctx else 0),powers=powers,target=target,target_is_player=False,target_is_boss=bool(b and b.get('target_is_boss',True)),
+         distance=math.dist(physical[:3],friend['position'][:3]if friend else b['physical'][:3])if target else 0,position=physical,
+-        wire_position=tuple(native['position']),battle=cosmetic_battle if cosmetic is not None else bool(b and b.get('aggro')),private=private)
++        wire_position=tuple(native['position']),battle=cosmetic_battle if cosmetic is not None else encounter_battle if self_owned else bool(b and b.get('aggro')),private=private)
+     if target:context['target_powers']={0:tuple(friend['hp']if friend else b['hp'])}
+     if friend is not None:context.update(original_owned_sister_target=True,target_position=friend['position'],target_is_enemy=False,target_is_boss=False)
+     context=image_context(image_cast,context,root=request.get('spell'),flow=request.get('flow'))
+--- before/freeze_skill_release.py
++++ freeze_skill_release.py
+@@ -10,7 +10,7 @@
+ MODULES=('offline_prototype','career_session','native_gameplay','native_dungeon_runtime',
+ 'native_world_mob_runtime','native_growth_profile','native_entry_skills','native_entry_runtime',
+ 'native_entry_effects','native_entry_world','native_entry_motion','native_entry_landing','native_mana_restore','native_skill_facts',
+-'native_career_enhancements','native_common_skills','native_jump_cleanup','native_first_jump','native_jump_request','native_mount_status','native_wudu_xp_area','native_roll_completion',
++'native_career_enhancements','native_common_skills','native_jump_cleanup','native_first_jump','native_jump_request','native_zhenwu_self_request','native_mount_status','native_wudu_xp_area','native_roll_completion',
+ 'native_basic_attacks','native_basic_attack_precast','native_basic_attack_motion','native_entry_owned_authority','native_offline_learning','native_fusion','fusion_protocol',
+ 'native_basic_attack_damage','native_basic_attack_hit_effects',
+ 'gm_core','gm_online_level','gm_level_protocol','gm_levels','gm_features',
+--- before/static/skill_semantics/test_career_driver_parent.py
++++ static/skill_semantics/test_career_driver_parent.py
+@@ -10,6 +10,18 @@
+ from skill_protocol import decode_cast_request
+ from native_knack_effects import expand_groups
+ from native_zhenwu_shadow import CareerPuppet,shadow_actor_id
++
++
++def chongying_request(flow,target,actor):
++    body=struct.pack('>IIHB',0,18109001,flow,0)+b'\x34'+struct.pack('>ffQB',0.,0.,target,0)
++    return struct.pack('>IIQQI',28+len(body),0x172,0,actor,0x172)+body
++
++
++def arm_chongying(f,flow):
++    raw=chongying_request(flow,f.r.boss['actor'],f.skills.actor)
++    pre=f.r.preflight(0x172,raw)
++    return pre if pre is not None else f.r.accepted(f.skills.handle_request(0x172,raw)or[])
++
+ 
+ class DriverParentTests(unittest.TestCase):
+     @classmethod
+@@ -161,7 +173,7 @@
+                 self.assertEqual(len([p for k,p in f.events if k=='career_driver_parent_phase_committed']),5-count)
+                 self.doCleanups()
+     def test_empowered_weiming_survives_separate_inputs_and_driver_uses_same_bonus(self):
+-        f,r,e=self.ready();f.effect.powers[10]=(3,f.effect.powers[10][1]);f.route(18109001,970)
++        f,r,e=self.ready();f.effect.powers[10]=(3,f.effect.powers[10][1]);arm_chongying(f,970)
+         while e.pending:
+             f.clock.advance(max(.001,e.pending['next_at']-f.clock()+.00001));r.accepted(f.skills.poll_replies())
+         for index in range(2):
+--- before/static/skill_semantics/test_zhenwu_attack_contract.py
++++ static/skill_semantics/test_zhenwu_attack_contract.py
+@@ -26,7 +26,7 @@
+ 
+     def arm(self,f,r,e):
+         f.effect.powers[10]=(3,3)
+-        f.route(18109001,100)
++        driver_fixture.arm_chongying(f,100)
+         self.assertTrue(e.last_result['accepted'],e.last_result)
+         self.settle(f,r,e)
+ 
+--- before/native_career_image_entry.py
++++ native_career_image_entry.py
+@@ -5,6 +5,12 @@
+ 
+ def preflight(owner,e,raw,request):
+     if e is None or e.profile.get('_description_semantics_enabled')is not True:return None,request
++    from native_zhenwu_self_request import CHONGYING,project as project_self
++    if request['spell_id']==CHONGYING:
++        from skill_protocol import decode_cast_request
++        if project_self(decode_cast_request(raw),raw,owner.mall.actor,e)!=request:
++            raise ValueError('冲盈自身投影与原始请求不符')
++        return None,request
+     from native_career_image_remote import request as remote_request
+     remote=remote_request(owner,e,raw,request)
+     if remote is not None:return remote,request
+--- before/native_zhenwu_self_request.py
++++ native_zhenwu_self_request.py
+@@ -0,0 +1,35 @@
++"""冲盈原生自身请求；界面选中RID只作观察记录，不授予目标攻击权限。"""
++import math
++
++CHONGYING=18109001
++POLICY='original-chongying-self-selector-union34-v1'
++SELECTION=dict(cooperatorType=0,refPoint=0,method=5,connectivity=1,modelType=0,
++    range=0,identity=4,distanceMin=0,distanceMax=0)
++
++
++def _qualified(entry,actor):
++    if entry is None or entry.actor!=actor or entry.profile['id']!=0 or not entry.handles(CHONGYING):
++        raise ValueError('冲盈原已学自身入口缺失')
++    row=entry.row(CHONGYING)
++    if (row['selection']!=SELECTION or row['behaviorID']!=181020 or row['subSkills']['values']
++        or row['logicFunction']!='0x0' or row['preCastFunction']!='0x0'):
++        raise ValueError('冲盈原自身选择来源变化')
++
++
++def project(request,inner,actor,entry):
++    if request['spell_id']!=CHONGYING:return request
++    _qualified(entry,actor)
++    if (int.from_bytes(inner[16:24],'big')!=actor or request['sequence_id']!=0
++        or request['target_type']!=0 or request['target_raw']!='34' or request['interact_positions']
++        or not math.isfinite(request['caster_direction']) or not math.isfinite(request['caster_level_direction'])):
++        raise ValueError('冲盈原生自身请求形状不符')
++    return dict(request,selected_target_id=0,observed_selected_target_id=request['selected_target_id'],
++        effective_target_actor=actor,effective_target_policy=POLICY)
++
++
++def owns(entry,cast,spell):
++    if spell!=CHONGYING or cast is None:return False
++    request=cast['request']
++    if request.get('effective_target_policy')!=POLICY:return False
++    _qualified(entry,request['effective_target_actor'])
++    return request['spell_id']==CHONGYING and request['selected_target_id']==0

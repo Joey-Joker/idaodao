@@ -1,0 +1,29 @@
+--- a/native_career_sequence.py
++++ b/native_career_sequence.py
+@@ -303,8 +303,9 @@
+     cooldown_delta_ms:int=0
+     def __deepcopy__(self,memo):return self
+ 
+-def _stage(e,root,sid,*,hold=None,delay=None):
+-    if sid not in _closure(e,root):raise ValueError('Career selected stage outside original declared root closure')
++def _stage(e,root,sid,*,hold=None,delay=None,source_closure=None):
++    closure=_closure(e,root)if source_closure is None else source_closure
++    if sid not in closure:raise ValueError('Career selected stage outside original declared root closure')
+     if sid not in e.rows:raise ValueError('Original selected phase row unavailable')
+     row=_source_stage(e,root,sid);h,d=duration(row)
+     effective=d if delay is None else delay
+--- a/native_career_driver_parent.py
++++ b/native_career_driver_parent.py
+@@ -96,8 +96,10 @@
+         mark=paid.plan.get('original_manual_chain')
+         if mark:
+             from native_career_manual_groups import SPECS
+-            from native_career_sequence import _stage
+-            stages=[_stage(e,paid.root,sid)for group in SPECS[(0,paid.root)]['groups'][mark['index']:]for sid in group]
++            from native_career_sequence import _stage,_closure
++            # 同一同步重建只遍历一次当前源；付款/命中各自重新读取。
++            closure=_closure(e,paid.root)
++            stages=[_stage(e,paid.root,sid,source_closure=closure)for group in SPECS[(0,paid.root)]['groups'][mark['index']:]for sid in group]
+         for stage in stages[ordinal:]:
+             row=copy.deepcopy(stage['row'])
+             # 原180201接管分支：CooperatorType=Puppet，RangeMax=6000。

@@ -1,0 +1,30 @@
+--- a/native_career_motion_bridge.py
++++ b/native_career_motion_bridge.py
+@@ -63,9 +63,11 @@
+   p=self.service.poll_prepare(job)
+   if p is None:return pending
+   result=Prepared(_SEAL,self,key,packet,phase,p);self.rows[key]['prepared']=result;return result
+- def validate(self,p):
++ def _check(self,p):
+   if type(p)is not Prepared or p.seal is not _SEAL or p.bridge is not self or self.rows.get(p.key,{}).get('prepared')is not p:raise motion.MotionRejected('Actual registered prepared motion bridge required')
+   if p.proposal.job.authority.packet!=p.raw or p.proposal.job.authority.phase is not p.phase:raise motion.MotionRejected('Original motion authority bytes/phase changed')
++ def validate(self,p):
++  self._check(p)
+   return self.service.validate(p.proposal)
+  def poll(self):
+   out=[]
+@@ -172,9 +174,12 @@
+ def validate(p):
+  if type(p)is not Prepared or p.seal is not _SEAL:raise motion.MotionRejected('Sealed prepared motion bridge required')
+  return p.bridge.validate(p)
++def _check(p):
++ if type(p)is not Prepared or p.seal is not _SEAL:raise motion.MotionRejected('Sealed prepared motion bridge required')
++ p.bridge._check(p)
+ def merge_state(p,current):validate(p);return p.bridge.service.merge_state(p.proposal,current)
+-def merge_store_draft(p,store):validate(p);return p.bridge.service.merge_store_draft(p.proposal,store)
+-def validate_store_draft(p,store):validate(p);return p.bridge.service.validate_store_draft(p.proposal,store)
++def merge_store_draft(p,store):_check(p);return p.bridge.service.merge_store_draft(p.proposal,store)
++def validate_store_draft(p,store):_check(p);return p.bridge.service.validate_store_draft(p.proposal,store)
+ def install(p,*,committed_store):
+  if type(p)is not Prepared or p.seal is not _SEAL or p.bridge.rows.get(p.key,{}).get('prepared')is not p:raise motion.MotionRejected('Registered prepared motion bridge required')
+  result=p.bridge.service.install_after_store(p.proposal,committed_store=committed_store)

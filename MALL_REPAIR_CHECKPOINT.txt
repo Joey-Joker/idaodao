@@ -1,0 +1,167 @@
+商城修复进行中（2026-10-29）
+
+用户当前任务：修复游戏内商城，能够正常购买商城物品。
+目前不能宣称已修复：用户两次确认点击商城无反应；尚无成功购买实测。
+
+已核实：
+- 3A67账户查询/3A68回复；3A69限购查询/3A6A回复。
+- mall_protocol.py已有严格账户/空限购/购买cart请求与结果codec。
+- 手动在fa43会话补发3A68余额1000000（仅测试UI）、3A6A空限购后，用户仍报告打不开。
+  账户consumer仅刷新点券余额，不等于商城打开许可；需继续原生UI入口条件调查。
+- BUY3A6B支持购物车<=50行，含commodity_id/count/price/price_type及entry/coupon。
+  没有可见订单ID；只有请求header tick。不能声称断线exactly-once。
+- native_purchase_store.py独立v2购买快照：库存+钱包+receipt原子提交，支持Normal/Equipment。
+  purchase_cart统一校验整车、扣款与发货。14项临时目录测试通过。
+  尚未接入Items；接入时所有使用/移动persist也必须commit_inventory，不能legacy.save覆盖。
+
+新目录线索（正在读取，未形成价格目录）：
+EXE原生表名Data.Table.Store.CommodityTable @5508018，CommodityStepPrice @5507f98，
+CommodityFirstBuy @5507fc0，CommodityItemAppearanceTable @5507fe8。
+仅扫描TableBin XML没找到不等于资源不存在，可能二进制表。
+QuickOpenMall注册字符串55f0828，OpenShoppingMall5623980，尚查对应函数/打开条件。
+
+目录侧现有NPC ShopTable/海岛贸易CommerceCommodityTable不是商城，不能冒用其价格。
+ShopItemConfirm的nCost是确认阈值，也不是售价。货币枚举域必须分别核对。
+static/mall/read_item_catalog.js可只读普通world230和装备world298的类型/堆叠/耐久。
+
+当前另一个可见聊天也在修五毒、可能重启共享游戏并修改native_gameplay.py。
+商城工作目前使用独立新模块，未改共享核心/真实存档，避免覆盖其他职业修复。
+2f17旧会话已正常结束；当前最新fa43bc31f4cd487d81fc05a8ccabc037（启动后可变化）。
+后续工具操作必须重新确认当前运行记录，勿向关闭会话队列发包。
+
+之前跨职业任务：太白方向与连续前冲已由用户确认通过；其它验收记录保留。
+
+2026-10-30 07:38 更新（以下取代上文早期状态）：
+- 实际原生目录已恢复：static/mall/catalog.json，共7486商品；item_catalog.json共39654 typed item。
+  discount为绝对优惠价（含0），currency0点券/1绑定点券/2积分，保留原目录，不采用NPC商店价格。
+- native_mall.py已集成career_session.py，普通可核实商品2032项；复杂条件/时效/促销暂明确拒绝。
+  每角色新.m​all.json（实际后缀.mall.json）原子存储bag+wallet+receipts，旧consumables JSON保留作迁移备份。
+  原始钱包各1000000离线测试额度；普通移动/使用已指向同一原子存档，购买失败不先扣钱。
+  10项商城codec/handler测试、14项purchase store、2项14职业session及6项Items持久化检查通过。
+- 当前活动会话20223e55f0db4347ba2fadbf986abbbc，game43228，端口49878，太白yuan。
+- trace runtime_20261030_072707证明旧OpenShoppingMall/QuickOpenMall entry阴性。
+  原AS3按钮经QSUIGameFunBtnPanel消息router2489AB0，SHANGCHENG→24E8950→3678A80(type4)。
+  新trace runtime_20261030_073438已通过人工点击证实全部到达（type4 return0）。
+- 3678A80是在等待actor详情，2257460发0BE6(type3,count1,selfRID,tail1)。
+  server日志确有大量重复0BE6而无0BE7回复。
+  BE7消费者1D25D10，完成后3678E90→36790C0→367916A才ensure/show QSUIShopPanel。
+  mall_catalog worker正在恢复可变wire codec；不可发送595KB原始内存结构。
+- 6CD ACTOR_MONEY_SYNC可同步绑定点券，mall_protocol worker正在恢复38项u64和尾部字段。
+  3A68仅非绑点券；3A6C consume会覆盖StoreData+8，须累计值。
+- 商城仍未打开，尚无实际购买验收，不能宣称修复完成。
+
+2026-10-30 07:54 更新：
+- actor_detail_protocol.py及static/mall/empty_actor_codec/{basic.bin,extended.bin}已接入career_session。
+  严格只处理0BE6 type3/self RID/marker1，输出当前角色name/level/career/完整外观的0BE7。
+- 真客户端纯codec核验成功：runtime_20261030_074932，result0、cursor2645==length2645、
+  selfRID281475032260659、type3/count1/marker1。仅新分配内存中调用decoder3ACDEE0，无UI函数调用。
+- 当前13项商城codec/handler测试、14项PurchaseStore、3项money、2项actor_detail、
+  2项14职业session、6项Items persistence均已通过（测试数量对应各次最新运行）。
+- native_mall已添加6CD绑定点券/天赏积分余额，3A68点券，3A6A个人已购绝对快照。
+  成功顺序snapshot→6CD→3A68→3A6C→3A6A。重复原生请求不会重复扣款/发货，
+  尾部3A6A修正客户端重复success增加的个人限购计数。
+- 商品accumulate_limit从原始row+184恢复：7468零/18非零，非零秘闻商品暂不套用普通限购。
+  普通永久个人限购253种已支持；周/日/时效/脚本条件等仍明确拒绝，未声称全目录功能完整。
+- 已重启一次载入完整修复，22a102会话随后又被另一聊天停止并重启，
+  最新293f6e023ce84c6ea28c5b3e56c32c60 pid44216。双方共享主程序，现检查商城接入仍完好。
+- 已向用户提问验证打开商城及1000000离线余额，等待结果。仍无实际购买验收。
+
+2026-10-30 08:10 实际验收与新增问题：
+- 用户确认：商城能打开、能购买；但买后时装右键无反应。
+- 293f6e日志证实：0BE7返回后0x402 QSUIShopPanel请求窗口布局；
+  3A6B购买11567“圣绣·萤雪”成功，点券1000000→977200，new_commit=true。
+  role_inventory_281475032260659.mall.json实有8109958..8109962五件EquipmentItem，bag2..6。
+- 时装不是普通consumable；当前Items只支持bag2→bag2拖动，尚不支持装备穿脱。
+  但当前右键尚未产生3E80穿戴请求，需先确认原UI分流/限制。
+  用户再问提示时回复“无反应”。37DE/type9是NPC商店组查询，2626是帮派战，不是穿戴。
+- 已补正常3A72→3A73 consume统计、3A74→3A75空赠礼查询handler，未来启动自动生效。
+- 时装资源：8109958→slot[16]，8109959→[18]，8109960→[19]，8109961→[22]，
+  8109962→[17,36]；level1/max0，career[-1]，durability0。
+  来自runtime_20261030_080516/items.jsonl，全部raw_words保留。
+  新只读fashion reader已再补sex/job/outsideAvatar，最新observer运行中/已结束需读结果。
+- mall_catalog在调查资源槽/渲染/右键前置；mall_protocol调查背包右键到普通装备或衣柜分流；
+  mall_store负责PurchaseStore新增equipped持久化schema3并迁移旧v2，独立模块/tests，root负责集成。
+- 3E82 container1正确可见槽可驱动ManChangeEquipment(1D427CE→2576F50)，
+  不需要伪造额外DA3。3E83只是物品提示，不能替代3E82。
+- 共享游戏又被五毒聊天重启，当前observer最近读到pid36220。每次先核对最新owned记录。
+
+2026-10-30 08:40 衣柜实现已接入，等待游戏验收：
+- 用户右键实际请求48A/action1（此前主线程只筛3E80而漏看专用请求，已修正）。
+  body01/container2/slot u16/client_data i32，例如0102000200040000。
+- FashionTable原生映射已恢复7063项，100%join EquipmentTable部位。
+  圣绣萤雪8109958..9962→FashionID8047..8051；数组slot0/2/3/6/[1,20]。
+- fashion_protocol.py支持收录1、保存搭配2（index1..30,35IDs）、激活3(index0..30)，以及完整48C。
+  纠正了name容量32误当固定wire32：实际u32 length+NUL字符串，空set433B。
+  第一次原生48C校验失败-4已定位修复，第二次runtime_20261030_083452：
+  native3AFA990返回0,cursor174296==length174296。真实测试包已移至validated_wardrobe_info.bin，不会分发。
+- native_fashion.py已接career_session（active index3，Mall index2，Items index1）。
+  收录消耗材料与owned同一原子提交，再发bag快照+48B；相同原始请求本连接缓存防重复消耗。
+  保存搭配校验所有正FashionID owned/default-free及真实部位，激活保存后才回复，原生自行换装。
+  初次创建第1套空默认搭配，active1；重进完整48C恢复owned/sets/active。
+- PurchaseStore schema5增加equipped、fashion_owned、fashion_sets(hex原生wire)、fashion_active；
+  读旧v1/v2/v3/v4保留bag/wallet/receipt及已有衣柜；v2带starter装备迁移。
+  普通使用/移动/购物会保留衣柜状态，不覆盖旧原始consumables备份。
+- 35项Store、7商城handler、6fashion codec、4真实catalog buy→collect→save→equip→restart隔离测试通过；
+  主career_session全14职业包一致性2项重新通过。
+- 当前真正买过萤雪至少两个角色：五毒fa033与真武fa034（最新离线角色表新增），各自points977200。
+  不可只假定五毒拥有；按当前角色自己的.mall.json处理。
+- 已停止1867ce会话（cleanup/restored+firewall complete）并从普通入口重启完整衣柜修复。
+  尚未有人类确认右键收录或角色实际换装，因此不可宣称衣柜修复已完成。
+
+2026-10-30 09:22 核心原因已证与扩容启动实证：
+- 用户右键后闪退e63edd：8047收录原子保存成功，材料已消耗；其它4件保留。
+  自动48A3/1后接48A2/0垃圾数据；root Fashion handler已改非法请求记录丢弃、不关闭连接。
+- 纠正初始化时机的初步推断：实际48C根本未进入consumer（3hook无entry），
+  puredecoder返回0/selected1并不代表网络分发成功。
+- 真正阻塞是客户端RawSocket class128KiB内联双缓冲。174KB衣柜包在3D366E0
+  比较payload>capacity20000后返回-1，在38E7EC0被reset，不触发callback。
+  RawSocket连接路径3D35150→38E7CE0，接收3D353B0→38E7F40→38E7DA0。
+- raw_socket_capacity.py启动时在3D35150入口、连接分配前验证全部117条指令，
+  原字节全匹配才按review清单扩双缓冲+全部尾字段+alloc/free/EH/send路径到1MiB。
+  发现旧layout连接或任一guard/readback失败则结束本次受管游戏，父进程/看门狗清理。
+  仅进程内代码修改，原EXE不写；manifest SHA固定6bb59eb7df901b678b68ce78cfce3e499a9144bccb87751ce23e3bd3bf197c83。
+- 独立上层审计：真实接收线程分配400028（可用4MiB），后续队列按长度动态malloc，
+  下层可选cap32MiB，1MiB接收不会溢出上层。Native_local_server MAX_FRAME改为1MiB-4预留prefix。
+- 117条静态指令/字段/原字节独立测试2项通过，原transport5项通过。
+- 旧887e会话停止后第一次立即重启因清理尚在进行而未成功，已确认全部session complete后再启动。
+- 成功新会话5972becf50614f2d84baa6562883b28a，pid52956，端口53351。
+  hook日志真实有 raw_capacity_repair_armed→raw_capacity_repair_ready(117/cap1048576)
+  →loopbackredirect→raw_capacity_connection_constructed，record.raw_capacity=1048576。
+- 已请用户进入买衣服的角色、保持前台、暂不点击，等待其答“已进入”。
+  下一步纯读render state确认active/previous都1，再让用户收录剩余衣服；尚不可宣称穿戴已成功。
+- Snapshot已从320早期移到D47场景完成后，确保FighterCamp模式flag0时复制搭配。
+  global21D8属QSFighterCamp，不是ListenServer；不得盲改全局开关。
+
+2026-10-30 09:38 验收成功：
+- 用户确认“已完成穿戴及改变”，本轮无闪退。
+- 当前5972becf会话真武actor281475032260660，Raw容量1048576，持续运行，无connection_error。
+- 日志依次收录8049/8051/8050/8048，加上此前8047，五件owned全部存在；各次48A2已保存第1套。
+- 最终role_inventory_281475032260660.mall.json：points977200，bound_points/score各1000000；
+  owned8047..8051全部expire0；active1；普通背包只剩原两种药物；starter武器6501001/6502001保留。
+- 第1套已保存IDs：[8047,8051,8048,8049,0,0,8050,...]，另默认可免收录7063/8399由客户端自动加入，
+  原资源not_need_collect=1且槽位合法，非额外授予收费外观。
+- runtime_20261030_093755原生只读：active1/shadow1，真实映射回8109958..8109962；与用户所见换装一致。
+- 根本地离线说明及README已更新商城使用/统一存档/剩余限制。
+- 尚未声称“真实退出后再启动”服装保留人工验收；保存/重载隔离测试已通过，普通启动现自动同步完整衣柜。
+- 原始未支持范围仍有：限时/VIP脚本条件/周期与复杂促销、NPC商店、通用其他物品效果。
+  普通商城购物与本套时装收录/穿戴已完成人工验收，不等于整个官方服务端全部功能恢复。
+
+2026-10-30 商城礼盒购买补修：
+- 用户报告礼盒未入包；2153会话2595行证实10498购买被periodic_limit_rules_not_recovered拒绝，error=-68520、new_commit=false，点券977200未变，无需补发未扣款订单。
+- 原商品10498【边】见合/引征补给礼：3980非绑点券、周限15、绑定45110104×1；物品原生最低130级保留，开盒脚本另属尚不支持条件，不因可购买而声称可开盒。
+- mall_period_policy.py补Month/Week/Day的离线日历，UTC+08午夜、周一周起点。这是本地策略；原始枚举有证据，原服务端重置时刻没有。
+- 限购窗口写入Offer.product_id，沿用schema6原子购买；旧永久限购ID不变，旧存档/钱包/衣柜/GM记录不改。
+- 完整请求hash的已提交重送跨窗仍只回复不扣款；首条bundle计数量，整车先校验再一次提交。
+- 原生343BF90的3A6A是patch而非clear，因此过期窗口的已购商品显式同步0；地图现有800项wire容量在提交前检查，超出拒绝不先扣款。
+- static/test_native_mall.py 11项通过，含实际10498入包/周限15/重启/跨周/重送/捆绑/重复购物车。存档35、礼包11、衣柜6、商城协议7、职业会话2项回归通过。
+- 修复前3份商城存档备份mall_period_backup_20261030，未补发或代购用户道具。
+- ba23709545ca4e2c85f102590df1f01b已正常停止，回放restored、防火墙complete、cleanup_errors空；普通入口已发起修复版启动。仍待实际重新购买后人工确认到账。
+- 修复版普通入口56739a1bb8cb4fe489d1cdc3b4ddd656已启动，Raw容量1048576、客户端本机连接及登录应答正常；新购买尚待人工验收。
+
+2026-10-30 购买后画面核对：
+- 用户反馈仍未到账，复查56739a会话：mall_purchase error0/new_commit true，10498×1，点券977200→973220。
+- 后续4424e2a1602a4ea2a38596016b8a3949（另一会话）再买两次，各3980点券，最终965260。
+- 当前五毒yuan1统一存档item45110104×3、container2/position7、bound1，GUID8070450532248977422。
+- CUA实际切到游戏后可见背包“全部”页第一排第8格棕色盒，右下数量3，与保存位置/数量完全一致；自动点击未能取得悬浮提示（管理员窗口输入受限），不声称已取得原生tooltip。
+- 已向用户说明具体位置并请悬停核对名称，未再次代购或额外补发，也未改已有数量。
+- 56739a在后续市集查询因KeyError(eShopRefreshType)终止，与该次已提交且可跨重启恢复的商城交易是独立问题；4424新会话当前存档和画面均恢复3盒。

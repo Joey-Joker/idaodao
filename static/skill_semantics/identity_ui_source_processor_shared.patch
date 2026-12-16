@@ -1,0 +1,51 @@
+--- a/identity_ui_compat_hooks.js
++++ b/identity_ui_compat_hooks.js
+@@ -10,7 +10,7 @@
+  }catch(_){return false;}}
+  function allowAtlasLeaf(frame,condition,definition,returnVA,current){return !!(frame&&frame.active&&returnVA===0x1e167da&&current&&current.scene===frame.owner.scene&&current.actor===frame.owner.actor&&current.map_id===frame.owner.map_id&&definition&&definition.id===condition.id&&frame.pairs.some(p=>p[0]===condition.id&&p[1]===condition.param)&&[14,54,56].includes(definition.condition_type)&&(definition.condition_type===14||definition.parameters[0]===current.map_id));}
+  if(typeof module!=='undefined'&&module.exports){module.exports={samePairs,medicineMatch,allowAtlasLeaf,validPetPredicate};return;}
+- const config=__OFFLINE_UI_COMPAT_CONFIG__,base=Process.getModuleByName('WuXia_Client_dx12.exe').base,at=v=>base.add(v-0x400000),frames=new Map(),logs=new Map();let handles=null,petPredicate=null,petReceiver=false;
++ const config=__OFFLINE_UI_COMPAT_CONFIG__,base=Process.getModuleByName('WuXia_Client_dx12.exe').base,at=v=>base.add(v-0x400000),frames=new Map(),logs=new Map();let handles=null,petPredicate=null,petReceiver=false,compilerSources=null;
+  const bytes=(p,n)=>Array.from(new Uint8Array(p.readByteArray(n)),v=>v.toString(16).padStart(2,'0')).join('');
+  const va=p=>p.sub(base).toInt32()+0x400000;
+  function log(kind,key,extra){const now=Date.now();if(now-(logs.get(key)||0)<60000)return;logs.set(key,now);while(logs.size>256)logs.delete(logs.keys().next().value);send({kind,...extra});}
+@@ -19,14 +19,19 @@
+  globalThis.__offlineInstallIdentityUiCompatibility=options=>{
+   if(!options||Object.keys(options).some(k=>!['medicine_observe','atlas_leaves','medicine_arity','pet_capacity'].includes(k))||typeof options.medicine_observe!=='boolean'||typeof options.atlas_leaves!=='boolean'||['medicine_arity','pet_capacity'].some(k=>options[k]!==undefined&&typeof options[k]!=='boolean'))return {ok:false,reason:'explicit_ui_switches_required'};
+   if(handles)return {ok:true,already_installed:true};
+-  if(!options.medicine_observe&&!options.atlas_leaves&&!options.medicine_arity&&!options.pet_capacity)return {ok:true,installed:false};
++  if(!options.medicine_observe&&!options.atlas_leaves&&!options.medicine_arity&&!options.pet_capacity&&!(globalThis.__offlineLuaSourceProcessors?.count()))return {ok:true,installed:false};
+   // Never bypass another detour or install a partial unguarded set.
+   for(const g of config.guards){if(bytes(at(Number(g.va)),g.bytes)!==g.expected){send({kind:'identity_ui_compat_unavailable',reason:'original_byte_guard',site:g.name});return {ok:false,reason:'original_byte_guard',site:g.name};}}
+   const added=[];
+   try{
++   compilerSources=globalThis.__offlineLuaSourceProcessors?.bind('identity-ui-compat-v1')||null;
++   if(compilerSources&&!compilerSources.ok)send({kind:'career_lua_source_processor_unavailable',reason:compilerSources.reason});
+    if(options.pet_capacity&&!petReceiver){petReceiver=true;const arm=()=>recv('identity_ui_predicates',message=>{try{petPredicate=validPetPredicate(message.payload,owner(),Date.now())?message.payload:null;}catch(_){petPredicate=null;}arm();});arm();}
+-   if(options.medicine_observe||options.medicine_arity||options.pet_capacity)added.push(Interceptor.attach(at(0x37919a0),{onEnter(args){this.identityReplacement=null;try{
+-    const ret=va(this.returnAddress),n=args[2].toUInt32();if(ret!==0x21080cd||n<1||n>128)return;
++   if(options.medicine_observe||options.medicine_arity||options.pet_capacity||compilerSources?.enabled_count)added.push(Interceptor.attach(at(0x37919a0),{onEnter(args){this.identityReplacement=null;this.identitySourceReplacement=null;try{
++    const ret=va(this.returnAddress);
++    const replacement=compilerSources?.ok?compilerSources.rewrite(ret,args[1],args[2]):null;
++    if(replacement){this.identitySourceReplacement=replacement.buffer;args[1]=replacement.buffer;args[2]=ptr(replacement.byte_length);}
++    const n=args[2].toUInt32();if(ret!==0x21080cd||n<1||n>128)return;
+     const raw=new Uint8Array(args[1].readByteArray(n));if(Array.from(raw).some(v=>v<32||v>126))return;
+     const source=String.fromCharCode(...raw),ids=medicineMatch(config,ret,source);
+     const pet=options.pet_capacity&&source==='return ActorCanAddPet()'&&validPetPredicate(petPredicate,owner(),Date.now())&&petPredicate.can_add_pet&&petPredicate.cage_guids.length>0;
+@@ -40,13 +45,13 @@
+      this.identityReplacement=buffer;args[1]=buffer;args[2]=length;modified=true;
+     }
+     log(pet?'identity_pet_capacity_repaired':modified?'identity_medicine_arity_repaired':'identity_medicine_compile_observed',source,{candidate_item_ids:ids,source,source_bytes:n,compiler_return:ret,modified,reason:pet?'fresh_owned_server_pet_capacity':modified?'original_zero_argument_capacity_predicate':'observe_only'});
+-   }catch(_){}},onLeave(){this.identityReplacement=null;}}));
++   }catch(_){}},onLeave(){this.identityReplacement=null;this.identitySourceReplacement=null;}}));
+    if(options.atlas_leaves){
+     added.push(Interceptor.attach(at(0x1e16050),{onEnter(args){const thread=this.threadId;let stack=frames.get(thread);if(!stack){stack=[];frames.set(thread,stack);}const frame={active:false,started:Date.now()};this.identityFrame=frame;this.identityThread=thread;stack.push(frame);if(stack.length>16){frames.delete(thread);return;}try{if(va(this.returnAddress)!==0x2f08488)return;const current=owner();if(!current)return;const r=args[1],id=r.readS32(),original=config.atlas[String(id)];if(!original||original.map_id!==current.map_id||r.add(0x18).readS32()!==current.map_id)return;const pairs=[0x68,0x90,0xb8,0xe0].map(o=>[r.add(o).readS32(),r.add(o+4).readS32()]);if(!samePairs(pairs,original.pairs))return;Object.assign(frame,{active:true,atlas_id:id,pairs,owner:{scene:current.scene,actor:current.actor,map_id:current.map_id}});}catch(_){frame.active=false;}},onLeave(){const stack=frames.get(this.identityThread);if(!stack||stack.at(-1)!==this.identityFrame){frames.delete(this.identityThread);return;}stack.pop();if(!stack.length)frames.delete(this.identityThread);}}));
+     added.push(Interceptor.attach(at(0x1f0bd50),{onEnter(args){this.override=null;try{const stack=frames.get(this.threadId),frame=stack?.at(-1);if(!frame||!frame.active||Date.now()<frame.started||Date.now()-frame.started>1000)return;const current=owner();if(!current)return;const condition={id:args[1].toInt32(),param:args[2].toInt32()},original=definition(current.world,condition.id);if(allowAtlasLeaf(frame,condition,original,va(this.returnAddress),current))this.override={frame,condition,original};}catch(_){}},onLeave(result){const data=this.override;if(!data)return;try{const now=Date.now(),current=owner(),stack=frames.get(this.threadId);if(stack?.at(-1)!==data.frame||now<data.frame.started||now-data.frame.started>1000||!allowAtlasLeaf(data.frame,data.condition,data.original,0x1e167da,current))return;if((result.toUInt32()&255)===0){result.replace(1);log('identity_atlas_leaf_compat_applied',data.frame.atlas_id+':'+data.condition.id,{atlas_id:data.frame.atlas_id,condition_id:data.condition.id,condition_type:data.original.condition_type,map_id:current.map_id,scope:'offline_weather_travel_only'});}}catch(_){}}}));
+    }
+    handles=added;send({kind:'identity_ui_compat_ready',medicine_observe:options.medicine_observe,medicine_patch:options.medicine_arity===true,atlas_leaves:options.atlas_leaves});return {ok:true,installed:true};
+-  }catch(e){for(const h of added){try{h.detach();}catch(_){}}frames.clear();return {ok:false,reason:String(e)};}
++  }catch(e){for(const h of added){try{h.detach();}catch(_){}}compilerSources?.release?.();compilerSources=null;frames.clear();return {ok:false,reason:String(e)};}
+  };
+- globalThis.__offlineRemoveIdentityUiCompatibility=()=>{for(const h of handles||[]){try{h.detach();}catch(_){}}handles=null;petPredicate=null;frames.clear();logs.clear();};
++ globalThis.__offlineRemoveIdentityUiCompatibility=()=>{for(const h of handles||[]){try{h.detach();}catch(_){}}handles=null;compilerSources?.release?.();compilerSources=null;petPredicate=null;frames.clear();logs.clear();};
+ })();

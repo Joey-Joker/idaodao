@@ -1,0 +1,506 @@
+--- before/housing_villa_water.py
++++ housing_villa_water.py
+@@ -1,5 +1,5 @@
+-"""别业原47格水体及客户端生成的包边；池号采用本地连通区域编号。"""
+-from math import isfinite
++"""别业原47格水体及四邻格包边；池号采用本地连通区域编号。"""
++from math import cos, isfinite, radians, sin
+ import struct
+ 
+ import housing_villa_catalog as catalog
+@@ -11,6 +11,11 @@
+ WATER_TEMPLATES = {1: 1054, 2: 1063}
+ EDGE_TEMPLATES = {1: (1055, 1056, 1062, 1057, 1058),
+                   2: (1064, 1065, 1070, 1066, 1067)}
++# 原MergeConfig.edgeTypeConfig：缺少同样式邻格的掩码 -> 模板组/角度。
++EDGE_SHAPES = {1: (1, 180), 16: (1, 0), 4: (1, 270), 64: (1, 90),
++    5: (2, 180), 20: (2, 270), 80: (2, 0), 65: (2, 90),
++    17: (3, 0), 68: (3, 90), 69: (4, 90), 84: (4, 270),
++    21: (4, 180), 81: (4, 0), 85: (5, 0)}
+ FULL_BORDER = struct.Struct('>Qi7f')
+ 
+ 
+@@ -87,7 +92,29 @@
+         identities.add(row[1])
+ 
+ 
+-def edited(previous, command, height, allocate):
++def boundary_shapes(cells, land, height):
++    attributes = catalog.lands()[catalog.local_lands()[land][2]]
++    left, bottom = int(attributes['iPosX']), int(attributes['iPosY'])
++    shapes = {}
++    for (x, y), style in cells.items():
++        # 本地只保存私地水格；住宅间公摊尚无水格，不能跨过公摊直连私地。
++        mask = sum(bit for dx, dy, bit in ((1, 0, 1), (0, 1, 4), (-1, 0, 16), (0, -1, 64))
++                   if cells.get((x+dx, y+dy)) != style)
++        if mask:
++            group, degree = EDGE_SHAPES[mask]
++            angle = radians(degree)/2
++            shapes[y*SIDE+x] = (EDGE_TEMPLATES[style][group-1],
++                left+x*STEP+CENTER, bottom+y*STEP+CENTER, height, 0., 0., sin(angle), cos(angle))
++    return shapes
++
++
++def same_shape(row, shape):
++    return (row[2] == shape[0] and all(abs(a-b) <= .02 for a, b in zip(row[3:6], shape[1:4]))
++        and min(sum((a-sign*b)**2 for a, b in zip(row[6:], shape[4:]))
++                for sign in (1, -1)) <= 4e-10)
++
++
++def edited(previous, command, height, allocate, land):
+     if command.fix_dirty or command.pools or command.cube_type not in (0, 1):
+         raise ValueError('该别业体素或修复业务尚未接通')
+     if not command.cubes and not command.borders:
+@@ -105,7 +132,8 @@
+             cells[x, y] = style
+         else:
+             cells.pop((x, y), None)
+-    mappings = []
++    shapes = boundary_shapes(cells, land, height)
++    previews = {}
+     for index, rid, template, *tail in command.borders:
+         *transform, operation = tail
+         if operation == 2:
+@@ -113,14 +141,25 @@
+                 raise ValueError('别业水体待删除包边不存在')
+             del borders[index]
+         elif operation == 1:
+-            if index in borders:
++            if index in borders or index in previews:
+                 raise ValueError('别业水体包边替换缺少删除记录')
+-            real = allocate()
+-            borders[index] = [index, real, template, *transform]
+-            mappings.append((index, real))
++            candidate = [index, rid, template, *transform]
++            if index not in shapes or not same_shape(candidate, shapes[index]):
++                raise ValueError('别业水体包边与四邻格生成结果不一致')
++            previews[index] = candidate
+         else:
+             raise ValueError('别业水体包边操作无效')
++    generated = {}
++    for index in sorted(shapes):
++        shape = shapes[index]
++        current = borders.get(index)
++        if index not in previews and current is not None and same_shape(current, shape):
++            generated[index] = current
++        else:
++            generated[index] = [index, *FULL_BORDER.unpack(FULL_BORDER.pack(allocate(), *shape))]
++    # 只有客户端新建过预览的索引需要映射；其余真实RID随完整71B6交付。
++    mappings = tuple((index, generated[index][1]) for index in previews)
+     water = dict(height=struct.unpack('>f', struct.pack('>f', height))[0],
+         cells=[[x, y, cells[x, y]] for x, y in sorted(cells, key=lambda xy: xy[1]*SIDE+xy[0])],
+-        borders=[borders[index] for index in sorted(borders)])
+-    return water, tuple(mappings)
++        borders=list(generated.values()))
++    return water, mappings
+--- before/housing_villa_dig.py
++++ housing_villa_dig.py
+@@ -1,4 +1,4 @@
+-"""别业水体编辑：原包边差量、土地版本及跨所有者原子保存。"""
++"""别业水体编辑：池边生成、原预览差量及跨所有者原子保存。"""
+ from collections import Counter
+ from copy import deepcopy
+ from hashlib import sha256
+@@ -88,7 +88,7 @@
+                     return rid
+                 try:
+                     desired, mappings = water.edited(previous.get('water', {}), command,
+-                        view.surfaces[land], allocate)
++                        view.surfaces[land], allocate, land)
+                     water.validate(desired, land, entities(draft.villa_furniture))
+                 except ValueError:
+                     return reject()
+--- before/static/test_mall_villa_template_application_20261126.py
++++ static/test_mall_villa_template_application_20261126.py
+@@ -825,7 +825,7 @@
+             water_counters = [source.state.next_guid for source in (reloaded_store, partner)]
+             water_body = struct.pack('>i', 2)+b''.join(land_payload(target, operation=75,
+                 version=source.state.villa_furniture['version'], cubes=((3, 4, 0, 1),),
+-                borders=(boundary(target, height=villa.surfaces[target]),))
++                borders=(boundary(target, height=villa.surfaces[target]),) if target == land else ())
+                 for target, source in ((land, partner), (new_land, reloaded_store)))
+             self.assertEqual(native_decode(0x71B9, water_body), (0, len(water_body)))
+             water_command = frame(0x71B9, water_body)
+@@ -836,6 +836,7 @@
+             self.assertEqual(error, 0)
+             self.assertEqual({row.land: row.version for row in water_results},
+                              {target: version+1 for target, version in water_versions.items()})
++            self.assertEqual({row.land: len(row.mappings) for row in water_results}, {land: 1, new_land: 0})
+             for packet in water_replies:
+                 self.assertEqual(native_decode(roles.op(packet), packet[12:]), (0, len(packet)-12))
+             for source in (reloaded_store, partner):
+@@ -864,7 +865,8 @@
+                 original_decoder_full_consumption=True, inventories_and_wallets_unchanged=True,
+                 one_boundary_identity_allocated_per_owner=True, observer_notified_once=True,
+                 replay_ack_only=True, reload_restores_both_water_snapshots_without_writes=True,
+-                prior_furniture_status_preserved=True, real_career_session_dispatch=True)
++                prior_furniture_status_preserved=True, real_career_session_dispatch=True,
++                server_generated_without_preview=True, mappings_only_for_client_previews=True)
+ 
+             visible_before = set(villa.entities)
+             unchanged = reloaded_store.path.read_bytes(), partner.path.read_bytes()
+--- /dev/null
++++ static/mall/test_housing_villa_water_edges.py
+@@ -0,0 +1,150 @@
++"""水格是池边形状来源，客户端差量只负责校验预览和旧RID。"""
++from copy import deepcopy
++import unittest
++
++import housing_villa_catalog as catalog
++import native_purchase_store as saves
++from static.mall import test_housing_villa_water as fixtures
++from static.mall.test_housing_placement_protocol import native_decode
++
++boundary = fixtures.boundary
++
++
++class VillaWaterEdgeTests(unittest.TestCase):
++    def setUp(self):
++        self.base = fixtures.VillaWaterTests()
++        self.base.setUp()
++        self.addCleanup(self.base.doCleanups)
++
++    def borders(self):
++        return {row[0]: row for row in self.base.owner.state.villa_furniture['water']['borders']}
++
++    def test_no_client_boundary_generates_persists_and_replays_without_extra_mapping(self):
++        b = self.base
++        packet = b.frame(borders=())
++        inventories = [(deepcopy(s.state.items), deepcopy(s.state.furniture), deepcopy(s.state.wallets))
++                       for s in (b.store, b.owner)]
++        replies, rows = b.submit(packet)
++        self.assertEqual(rows[0].mappings, ())
++        generated = self.borders()[191]
++        self.assertEqual(generated[2], 1058)
++        self.assertEqual(generated[6:], [0., 0., 0., 1.])
++        fresh = saves.PurchaseStore(b.owner.path, b.owner.actor, b.owner.policies)
++        self.assertEqual(fresh.state.villa_furniture, b.owner.state.villa_furniture)
++        before = b.snapshot()
++        self.assertEqual(b.submit(packet)[0], [replies[0]])
++        self.assertEqual(b.snapshot(), before)
++        self.assertEqual([(s.state.items, s.state.furniture, s.state.wallets)
++                          for s in (b.store, b.owner)], inventories)
++
++    def test_neighbor_add_delete_replaces_changed_edges_and_keeps_unaffected_rids(self):
++        b = self.base
++        b.submit(b.frame(borders=()))
++        first = self.borders()[191][1]
++        b.submit(b.frame(cubes=((4, 4, 0, 1), (20, 20, 0, 1)), borders=()))
++        before = self.borders()
++        self.assertEqual(set(before), {191, 192, 960})
++        self.assertEqual((before[191][2], before[192][2], before[960][2]), (1057, 1057, 1058))
++        self.assertNotEqual(before[191][1], first)
++        b.submit(b.frame(mode=0, cubes=((4, 4, 0, 0),), borders=()))
++        after = self.borders()
++        self.assertEqual(set(after), {191, 960})
++        self.assertEqual(after[191][2], 1058)
++        self.assertNotEqual(after[191][1], before[191][1])
++        self.assertEqual(after[960], before[960])
++
++    def test_fill_and_reopen_hole_changes_only_four_cardinal_edges(self):
++        b = self.base
++        ring = tuple((x, y, 0, 1) for y in range(3, 6) for x in range(3, 6) if (x, y) != (4, 4))
++        b.submit(b.frame(cubes=ring, borders=()))
++        before = self.borders()
++        b.submit(b.frame(cubes=((4, 4, 0, 1),), borders=()))
++        filled = self.borders()
++        self.assertEqual(len(filled), 8)
++        self.assertNotIn(192, filled)
++        cardinals = {145, 191, 193, 239}
++        self.assertEqual({idx for idx in before if before[idx][1] != filled[idx][1]}, cardinals)
++        b.submit(b.frame(mode=0, cubes=((4, 4, 0, 0),), borders=()))
++        reopened = self.borders()
++        self.assertEqual({idx for idx in filled if filled[idx][1] != reopened[idx][1]}, cardinals)
++        for idx in before:
++            self.assertEqual(reopened[idx][2:], before[idx][2:])
++
++    def test_style_change_recomputes_both_sides_and_preserves_other_style_unlock_rule(self):
++        b = self.base
++        b.submit(b.frame(cubes=((3, 4, 0, 1), (4, 4, 0, 1)), borders=()))
++        before = b.snapshot()
++        packet = b.frame(cubes=((4, 4, 0, 2),), borders=())
++        b.submit(packet, error=-1)
++        self.assertEqual(b.snapshot(), before)
++        draft = deepcopy(b.store.state)
++        draft.furniture[1063] = 0
++        b.store._commit(draft)
++        b.submit(packet)
++        rows = self.borders()
++        self.assertEqual((rows[191][2], rows[192][2]), (1058, 1067))
++        b.submit(b.frame(mode=0, cubes=((4, 4, 0, 0),), borders=()))
++        self.assertEqual(self.borders()[191], rows[191])
++
++    def test_incorrect_preview_shape_or_rotation_rolls_back_without_ids_or_notifications(self):
++        b = self.base
++        _, observer, _ = b.base.owner_view()
++        before = b.snapshot()
++        cap = boundary(b.land)
++        bad_rotation = (*cap[:8], 1., 0., cap[-1])
++        for packet in (b.frame(cubes=((3, 4, 0, 1), (4, 4, 0, 1))),
++                       b.frame(borders=(bad_rotation,))):
++            b.submit(packet, error=-1)
++            self.assertEqual(b.snapshot(), before)
++            self.assertEqual(observer.edits, [])
++
++    def test_client_delete_create_maps_requested_preview_and_auto_generates_other_edge(self):
++        b = self.base
++        b.submit()
++        old = self.borders()[191][1]
++        # 两格相连：左格缺上左下，右格缺右上下。
++        preview = list(boundary(b.land, tid=1057))
++        preview[8], preview[9] = 2**-.5, -(2**-.5)
++        _, rows = b.submit(b.frame(cubes=((4, 4, 0, 1),), borders=(
++            boundary(b.land, rid=old, operation=2), tuple(preview))))
++        current = self.borders()
++        self.assertEqual(rows[0].mappings, ((191, current[191][1]),))
++        self.assertEqual(set(current), {191, 192})
++        self.assertNotEqual(current[191][1], old)
++
++    def test_large_connected_legacy_grid_generates_over_256_edges_in_full_snapshot(self):
++        b = self.base
++        draft = deepcopy(b.owner.state)
++        cells = [[x, y, 1] for y in range(12) for x in range(47) if y == 0 or x % 2 == 0]
++        draft.villa_furniture['water'] = dict(height=50117.375, cells=cells, borders=[])
++        b.owner._commit(draft)
++        replies, rows = b.submit(b.frame(cubes=((0, 0, 0, 1),), borders=()))
++        self.assertGreater(len(self.borders()), 256)
++        self.assertEqual(rows[0].mappings, ())
++        self.assertEqual(native_decode(0x71B6, replies[1][12:]), (0, len(replies[1])-12))
++        fresh = saves.PurchaseStore(b.owner.path, b.owner.actor, b.owner.policies)
++        self.assertEqual(fresh.state.villa_furniture, b.owner.state.villa_furniture)
++
++    def test_delete_without_client_delta_removes_boundary_and_uses_no_refund(self):
++        b = self.base
++        b.submit(b.frame(borders=()))
++        inventory = deepcopy(b.owner.state.furniture)
++        b.submit(b.frame(mode=0, cubes=((3, 4, 0, 0),), borders=()))
++        self.assertNotIn('water', b.owner.state.villa_furniture)
++        self.assertEqual(b.owner.state.furniture, inventory)
++
++    def test_local_private_rectangles_do_not_share_a_water_grid_edge(self):
++        # 相邻住宅间400宽公摊不是私地47格的一部分，不能偷接两块私地边格。
++        rows = list(catalog.private_lands().values())
++        for left in rows:
++            x, y, w, h = (int(left[k]) for k in ('iPosX', 'iPosY', 'iLengthX', 'iLengthY'))
++            self.assertEqual((w, h), (47*400, 47*400))
++            for right in rows:
++                if left is right:
++                    continue
++                rx, ry = int(right['iPosX']), int(right['iPosY'])
++                self.assertNotIn((rx-x, ry-y), ((w, 0), (-w, 0), (0, h), (0, -h)))
++
++
++if __name__ == '__main__':
++    unittest.main()
+--- /dev/null
++++ static/mall/inspect_villa_water_edges_20261201.py
+@@ -0,0 +1,209 @@
++"""离线核对水池EdgeMerge入口、四邻格掩码及原Lua包边表。"""
++from hashlib import sha256
++from itertools import product
++import json
++from pathlib import Path
++import re
++import struct
++import sys
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
++import housing_villa_catalog as catalog
++import housing_villa_water as water
++from static.mall import emulate_empty_actor as interpreter
++from static.mall.inspect_villa_building_resource_boundary_20261201 import window
++from static.mall.inspect_villa_entity_create_transform_20261130 import (
++    current_vtable_evidence, function_evidence, native)
++
++
++class NativeBoundary(Exception):
++    pass
++
++
++def native_mask(style, x, y, neighbors):
++    cpu = interpreter.CPU(b'')
++    voxel = interpreter.OUTPUT+0x100000
++    grid, context, result = voxel+0x1000, voxel+0x2000, voxel+0x2100
++    cpu.write(voxel, 0x56B88B8, 8)
++    cpu.write(voxel+0x68, grid, 8)
++    cpu.write(voxel+0xF8, 47, 4)
++    cpu.write(voxel+0xFC, 47, 4)
++    cpu.write(voxel+0xA8, 0x56B8B30, 8)
++    cpu.write(voxel+0xB0, voxel, 8)
++    cpu.write(context, 0x56B88D0, 8)
++    cpu.write(context+8, style, 4)
++    cpu.write(context+12, y*47+x, 4)
++    cpu.write(grid+y*47+x, style, 1)
++    for (dx, dy), near in zip(((1, 0), (0, 1), (-1, 0), (0, -1)), neighbors):
++        if 0 <= x+dx < 47 and 0 <= y+dy < 47:
++            cpu.write(grid+(y+dy)*47+x+dx, near, 1)
++    cpu.reg.update(rcx=voxel+0xA8, rdx=context, r8=result)
++    boundaries = {0x2E3039D, 0x2E30447, 0x2E31235, 0x2E31263, 0x2E21000}
++    original = interpreter.instruction
++    def instruction(address):
++        if address in boundaries:
++            raise NativeBoundary(address)
++        return original(address)
++    interpreter.instruction = instruction
++    start, imports = 0x2E20F20, []
++    try:
++        while True:
++            try:
++                answer, _ = cpu.run(start)
++                if answer & 0xFF:
++                    raise ValueError(('unexpected EdgeMerge return', answer))
++                return 0, cpu.steps, imports
++            except NativeBoundary as boundary:
++                address = boundary.args[0]
++                if address == 0x2E21000:
++                    if cpu.get('edx') != style:
++                        raise ValueError('EdgeMerge传给Lua的样式变化')
++                    return cpu.get('r8d'), cpu.steps, imports
++                if address == 0x2E3039D:
++                    # 外部保护槽没有可解释函数体；只建模其调用点要求的商/余数ABI。
++                    numerator, denominator = cpu.get('ecx'), cpu.get('edx')
++                    q, r = divmod(numerator, denominator)
++                    cpu.put('rax', q | r << 32)
++                    imports.append(dict(site=hex(address), numerator=numerator, divisor=denominator))
++                    start = 0x2E303A3
++                elif address == 0x2E30447:
++                    cpu.put('rax', voxel+0x3000)
++                    start = 0x2E3044C
++                elif address == 0x2E31235:
++                    cpu.put('rax', voxel+0x3100)
++                    start = 0x2E3123A
++                else:
++                    # 目前本地模型没有相接公摊水格；空邻地注册表返回空指针。
++                    cpu.put('rax', 0)
++                    start = 0x2E31268
++    finally:
++        interpreter.instruction = original
++
++
++if __name__ == '__main__':
++    lua_path = Path(__file__).with_name('villa_water_grid_contract_20261128.json')
++    record = json.loads(lua_path.read_bytes())['lua']
++    lua = record['source']
++    if sha256(lua.encode('utf8')).hexdigest() != record['decoded_sha256']:
++        raise ValueError('原MergeConfig Lua内容散列变化')
++    merged = lua.split('edgeMergedConfig =', 1)[1].split('edgeTypeConfig', 1)[0]
++    templates = {}
++    for style, block in re.findall(r'\[(\d+)\]\s*=\s*\{([^{}]*)\}', merged):
++        if int(style) in (1, 2):
++            templates[int(style)] = dict((int(k), int(v)) for k, v in
++                re.findall(r'\[(\d+)\]\s*=\s*(\d+)', block))
++    config = lua.split('edgeTypeConfig =', 1)[1].split('function GetIntersectionMergedTypeId', 1)[0]
++    bits = dict(NeighborRight=1, NeighborUp=4, NeighborLeft=16, NeighborDown=64)
++    shapes = {}
++    for expression, block in re.findall(r'\[([^\]]+)\]\s*=\s*\{([^{}]*)\}', config):
++        mask = sum(bits[name.strip()] for name in expression.split('+'))
++        shapes[mask] = dict(rotation=int(re.search(r'rotation\s*=\s*(\d+)', block)[1]),
++                            group=int(re.search(r'edgeTypeGroup\s*=\s*(\d+)', block)[1]))
++    if len(shapes) != 15 or set(templates) != {1, 2}:
++        raise ValueError('原四邻格边界表不完整')
++    tables = [current_vtable_evidence(a, count) for a, count in (
++        (0x56B8B30, 1), (0x56B88D0, 5), (0x56B88B8, 2), (0x56B8028, 5))]
++    if [t['entries'][0] for t in tables[:1]] != ['0x2e20f20']:
++        raise ValueError('EdgeMerge虚函数入口变化')
++    if tables[0]['complete_object_locator']['type_name'] != '.?AVEdgeMerge@PlaceObjectMergeDetail@@':
++        raise ValueError('原水体EdgeMerge类型变化')
++    directions = struct.unpack('<4i', native.rd(0x5330EF0, 16))
++    if directions != (1, 4, 16, 64):
++        raise ValueError(('原EdgeMerge枚举方向变化', directions))
++    constants = {hex(a): list(struct.unpack('<'+'f'*(n//4), native.rd(a, n)))
++        for a, n in ((0x582F064, 4), (0x582FC9C, 4), (0x58305D0, 16),
++                     (0x582E698, 4), (0x5830F40, 16))}
++    if constants != {'0x582f064': [3.1415927410125732], '0x582fc9c': [180.],
++            '0x58305d0': [0., 0., 1., 0.], '0x582e698': [.5], '0x5830f40': [0., 0., 0., 1.]}:
++        raise ValueError(('原旋转常量变化', constants))
++    functions = [function_evidence(a) for a in (0x2E20F20, 0x2E20280, 0x2E54670,
++        0x2E21000, 0x2E31140, 0x2E31080, 0x2E30130, 0x2E30520, 0x10E1590)]
++    windows = [window(a, b) for a, b in ((0x2E2EC83, 0x2E2EC9F),
++        (0x2E2FA8A, 0x2E2FBC7), (0x2E30360, 0x2E3051C),
++        (0x2E214D0, 0x2E21555), (0x70F750, 0x70F754), (0x2E26A40, 0x2E26A45),
++        (0xFA5750, 0xFA57B7))]
++    asm = {r['address']: r['asm'] for f in functions+windows for r in f['instructions']}
++    checks = {
++        '0x2e2ec8a': 'mov qword ptr [rsi + 0xa8], rax',
++        '0x2e2ec91': 'mov qword ptr [rsi + 0xb0], rsi',
++        '0x2e2fac5': 'mov dword ptr [rsp + 0x68], eax',
++        '0x2e2fac9': 'mov dword ptr [rsp + 0x6c], r14d',
++        '0x2e2faec': 'call qword ptr [rax]',
++        '0x2e20f8f': 'call qword ptr [rax + 0x10]',
++        '0x2e20fb1': 'call 0x2e21000',
++        '0x2e54691': 'call qword ptr [rax + 8]',
++        '0x2e54696': 'jne 0x2e5469e',
++        '0x2e5469c': 'or dword ptr [rax], edi',
++        '0x2e3041b': 'cmp ecx, eax',
++        '0x2e3041f': 'mov al, 1',
++        '0x2e30494': 'call 0x2e31140',
++        '0x2e3049d': 'xor al, al',
++        '0x2e304fa': 'cmp eax, esi',
++        '0x2e304fc': 'sete al',
++        '0x2e301c0': 'call 0x2e30520',
++    }
++    for address, expected in checks.items():
++        if asm[address] != expected:
++            raise ValueError((address, asm[address], expected))
++    names = {0x56B58C0: 'Logic.GamePlay.Villa.MergeConfig.GetEdgeMergedTypeId',
++             0x2E21534+0x2894354: 'Logic.GamePlay.Villa.MergeConfig.GetCornerTypeId'}
++    for a, expected in names.items():
++        if native.string(a) != expected:
++            raise ValueError(('edge/corner Lua entry', hex(a), native.string(a)))
++    probes = []
++    land = next(iter(catalog.local_lands()))
++    attributes = catalog.lands()[catalog.local_lands()[land][2]]
++    rotations = {0: (0., 1.), 90: (2**-.5, 2**-.5), 180: (1., 0.), 270: (2**-.5, -(2**-.5))}
++    for style in (1, 2):
++        for x, y in ((23, 23), (0, 0), (46, 0), (0, 46), (46, 46), (0, 23), (46, 23), (23, 0), (23, 46)):
++            for neighbors in product((0, 1, 2), repeat=4):
++                expected = sum(bit for (dx, dy), bit, near in zip(
++                    ((1, 0), (0, 1), (-1, 0), (0, -1)), (1, 4, 16, 64), neighbors)
++                    if not (0 <= x+dx < 47 and 0 <= y+dy < 47) or near != style)
++                got, steps, imports = native_mask(style, x, y, neighbors)
++                if got != expected:
++                    raise ValueError(('native water edge mask', style, x, y, neighbors, got, expected))
++                cells = {(x, y): style}
++                for (dx, dy), near in zip(((1, 0), (0, 1), (-1, 0), (0, -1)), neighbors):
++                    if near and 0 <= x+dx < 47 and 0 <= y+dy < 47:
++                        cells[x+dx, y+dy] = near
++                generated = water.boundary_shapes(cells, land, 50117.375).get(y*47+x)
++                if got:
++                    config = shapes[got]
++                    expected_shape = (templates[style][config['group']],
++                        int(attributes['iPosX'])+x*400+200, int(attributes['iPosY'])+y*400+200,
++                        50117.375, 0., 0., *rotations[config['rotation']])
++                    if generated[:6] != expected_shape[:6] or any(
++                            abs(a-b) > 1e-12 for a, b in zip(generated[6:], expected_shape[6:])):
++                        raise ValueError(('production edge differs from native mask/Lua', generated, expected_shape))
++                elif generated is not None:
++                    raise ValueError('production generated interior edge with native mask zero')
++                probes.append(dict(style=style, xy=[x, y], neighbors=neighbors, mask=got,
++                    interpreted_instructions=steps, modeled_div_calls=len(imports), production_shape_matches=True))
++    output = Path(__file__).with_name('villa_water_edges_contract_20261201.json')
++    report = dict(schema='villa-water-edges-contract-v1', as_of='2026-12-01',
++        scope=dict(offline_only=True, game_started=False, production_role_saves_modified=False),
++        identity=dict(exe=str(native.EXE_PATH), exe_sha256=sha256(native.EXE_PATH.read_bytes()).hexdigest(),
++            historical_dump=str(native.DUMP_PATH), historical_dump_sha256=sha256(native.DUMP).hexdigest(),
++            map_sha256=sha256(native.MAP_PATH.read_bytes()).hexdigest()),
++        vtables=tables, functions=functions, windows=windows, instruction_checks=checks,
++        original_lua=dict(path=str(lua_path), sha256=sha256(lua_path.read_bytes()).hexdigest(),
++            decoded_sha256=record['decoded_sha256'], edge_templates=templates, edge_shapes=shapes),
++        native_mask_probes=probes, direction_constants=directions, rotation_constants=constants,
++        protected_slots=[dict(address=hex(a), pointer=hex(struct.unpack('<Q', native.PE.get_data(a-native.IB, 8))[0]),
++            source='current protected PE metadata; not a resolved callable import') for a in (0x4EB1F08, 0x4EB25A0)],
++        production_water_sha256=sha256(Path(water.__file__).read_bytes()).hexdigest(),
++        observations=[
++            '水体渲染对象+a8的EdgeMerge首虚函数2e20f20调用GetEdgeMergedTypeId；2e214d0是独立GetCornerTypeId路径。',
++            'EdgeMerge枚举方向1/4/16/64，邻居不同样式或缺失才累加；2e31080并非该EdgeMerge使用的相同样式谓词。',
++            '原Lua给出15种非零掩码、两样式各5种模板和旋转；掩码0不生成池边。',
++            '2e30520将角度乘pi/180，绕(0,0,1)轴旋转；fa5750初始四元数为(0,0,0,1)。',
++        ],
++        limitations=[
++            '原指令解释保留边界计算、遍历、谓词和格子寻址；在2e21000前停下，Lua表直接来自原资源，不声称执行Lua虚拟机。',
++            '4eb25a0保护槽仍没有可用原函数体，探针在唯一调用点显式建模商/余数ABI；未反汇编其元数据指针。',
++            'singleton显式给隔离上下文；公摊/邻地注册表为空。跨地相接网格及公摊水体语义未由这些探针证明。',
++            '历史解密代码与当前PE分别留hash；不宣称当前客户端运行或实时字节等价。',
++        ], producer=dict(path=str(Path(__file__).resolve()), sha256=sha256(Path(__file__).read_bytes()).hexdigest()))
++    output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf8')
++    print(json.dumps(dict(output=str(output), instruction_checks=len(checks), native_mask_probes=len(probes)), ensure_ascii=False))

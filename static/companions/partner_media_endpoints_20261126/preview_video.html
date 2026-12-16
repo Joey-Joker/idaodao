@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>视频</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+        }
+
+        body,
+        html {
+            width: 100%;
+            height: 100%;
+        }
+
+        .player {
+            width: 100%;
+            height: 100%;
+        }
+
+        .plugin_ctrl_txp_bottom .txp_controls .txp_btn.txp_btn_fullscreen,
+        .plugin_ctrl_txp_bottom .txp_btn_pip {
+            display: none !important;
+        }
+
+        .txp_info_icon {
+            display: none !important;
+        }
+
+        .mask {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: transparent;
+            z-index: 9999;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="mask"></div>
+    <div id="player" class="player"></div>
+    <script src="https://game.gtimg.cn/images/js/PTT/ping_tcss_tgideas_https_min.js"></script>
+    <script src="https://vm.gtimg.cn/thumbplayer/superplayer/1.42.7/superplayer.js"></script>
+    <script>
+        function getParameterByName(name, url = window.location.href) {
+            name = name.replace(/[\[\]]/g, '\\$&');
+            var regex = new RegExp('[?&]' + name + '(=([^&#]*)|&|#|$)'),
+                results = regex.exec(url);
+            if (!results) return null;
+            if (!results[2]) return '';
+            return decodeURIComponent(results[2].replace(/\+/g, ' '));
+        }
+        const playmode = getParameterByName("playmode") || '';
+        const url = getParameterByName("videoid");
+        const moreParams = {};
+        if (playmode === 'fullscreen') {
+            moreParams['removeComponents'] = ["ctrlbar", "context-menu", "ui-loading"];
+            document.querySelector(".mask").style.display = 'block';
+        }
+        const player = new SuperPlayer({
+            container: '#player',
+            autoPlayPolicy: ThumbPlayerH5.AUTO_PLAY_POLICY.IN_MUTED,
+            ctrlConfig: {
+                disableFakeFullscreen: true,
+                disableCachePlayrate: true,
+                enablePlayrate: false,
+                removeComps: ['Fullscreen']
+            },
+            ...moreParams
+        });
+        player.play({
+            url: url
+        });
+        // player.
+        if (playmode === 'fullscreen') {
+            // 监听播放结束事件
+            player.on(ThumbPlayerH5.H5_PLAY_EVENT.PLAY_SESSION_END, ({
+                data
+            }) => {
+                console.log(`播放结束，code=${data.code}`);
+                try {
+                    qs.CefCall('VideoPlayCompleted')
+                } catch (error) {
+                    console.log('error', error)
+                }
+            });
+
+        }
+        var setSite = {
+            siteType: "ingame_video",
+            pageType: "ingame",
+            pageName: "视频页面",
+            project: "other",
+            osact: 0
+        };
+        if (typeof (pgvMain) == 'function') pgvMain(); //千万不能忘记！
+    </script>
+</body>
+
+</html>

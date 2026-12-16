@@ -1,0 +1,9 @@
+// Two bounded read-only hooks: native weapon child creation and file-wrapper open.
+(() => {
+const base=Process.getModuleByName('WuXia_Client_dx12.exe').base,at=v=>base.add(v-0x400000),safe=f=>{try{return f();}catch(e){return String(e);}},emit=x=>send(Object.assign({timeMs:Date.now()},x));
+function sso(p){return safe(()=>{const t=p.add(15).readU8(),n=t&128?p.add(8).readU32():15-t,q=t&128?p.readPointer():p;return n>=0&&n<=2048?q.readUtf8String(n):'invalid '+n;});}
+const wanted=s=>typeof s==='string'&&/B_SW_(Qiang_2H_0001|Gong_0001)/i.test(s);let children=0,files=0;
+Interceptor.attach(at(0x184b450),{onEnter(a){this.mesh=sso(a[1].add(0x18));this.yes=wanted(this.mesh)&&++children<=16;if(this.yes)emit({kind:'weapon_child_create_enter',actor:String(a[0]),mesh:this.mesh,skel:sso(a[1].add(8)),binding:safe(()=>a[1].add(0x98).readPointer().readCString()),caller:String(this.returnAddress)});},onLeave(r){if(this.yes)emit({kind:'weapon_child_create_return',mesh:this.mesh,result:String(r),child:r.isNull()?null:safe(()=>({vtable:String(r.readPointer()),binding:r.add(0x210).readPointer().readCString(),flags1fb:Array.from(new Uint8Array(r.add(0x1fb).readByteArray(6))),flags220:Array.from(new Uint8Array(r.add(0x220).readByteArray(8))),resourceState:safe(()=>Array.from(new Uint8Array(r.add(0x28).readByteArray(48))))}))});}});
+Interceptor.attach(at(0x6f50a0),{onEnter(a){this.self=a[0];this.path=sso(a[0].add(8));this.yes=wanted(this.path)&&++files<=40;if(this.yes)emit({kind:'weapon_file_open_enter',path:this.path,self:String(a[0]),caller:String(this.returnAddress),stack:safe(()=>Thread.backtrace(this.context,Backtracer.ACCURATE).slice(0,10).map(String))});},onLeave(r){if(this.yes)emit({kind:'weapon_file_open_return',path:this.path,result:r.toUInt32()&255,backend:safe(()=>String(this.self.add(0x1038).readPointer()))});}});
+emit({kind:'weapon_native_load_ready'});
+})();

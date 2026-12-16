@@ -1,0 +1,112 @@
+四养成及五维：当前接线状态（2026-10-31）
+
+最终基础验收更新（以下本段覆盖后文历史中间状态）
+  最新运行会话bd80ea29e5534b95b1ed12fa64a2d0b0，用户确认“都能打开，已显示下一重”。
+  用户此前已确认五维有值、旧心法收藏/冲穴、灵势化灵/穿戴、经纬可见/镶嵌。
+  修罗现cycle1，新一重已开始冲穴；原技能/已付费节点与角色130均保留。
+  重要最终修复：当前新版GFX不要求旧心法level30才突破！需满当前拓扑、下一原TuPo及技能条件。
+  459D的单级exp正确逻辑保留供遗留界面，11290不是当前新版突破前置；勿再让用户找不存在的升级按钮。
+  另一重要最终修复：已有心法459A必须type0；仅新收藏type1。
+  成功心法事务不再前置全45AC，必须先delta NTF保留旧→新cycle差异，触发原WithTupo刷新；再ACK。
+  之前INFO先覆盖cache+type1会导致只在存档突破而界面不刷新，还会切心法背包干扰其他开窗。
+  b553原生崩溃已正常清理，当前bd80已恢复三页面可打开。
+  被动runtime_20261031_073923已自动detached，0 hook errors；两种面板创建成功，心法缓存cycle1可读。
+  check_saved_profile.py bd80只读验saved hash不变、最后6个515帧：
+    五维1507/1505/1450/1454/1470；功力32783/PVE25298，逐项与fresh compose一致。
+    HP/MP48002/808，修为5998（玩家本轮实际学习技能与冲穴消耗），无自动赠送心法等级。
+    灵势4020501容器52槽0与原武器GUID保存；经纬盘1上中101、背包剩余101x1。
+  最新针对性验证：主回归先前428通过；后续心法30、经纬/灵势41、属性9、根事务5/6、growth3通过。
+  当前已交付的是基础养成闭环，不能声称全部高级分支恢复。
+
+未启用/研究分支
+  新心法首次衍心：原150级及任务61951状态4；当前130保持原门槛。
+    独立xinfa_tengxin.py等纯plan/codec已准备，未接生产router；觉醒/特殊4种潜修等仍未完成。
+  金色：static/ling_jingwei/gold_refine.py纯紫化灵/4紫蕴灵/首次免费鉴定/单次淬灵预览保留放弃48测通过。
+    未接native_lingshi REQUESTS，未实机金色验收；定向鉴定/重鉴定/multi/含紫词条蕴灵权重未恢复。
+    native_lingshi_gold.py及lingshi_gold_protocol.py为准备的生产副本，仍无生产路由。
+    根层已具备equipment_updates完整oldExt CAS、equipment_consumes、lingshi_evolve实SID回复、item power callback。
+    pending GUID禁止普通移动，GM整理背包遇pending拒绝；将来接gold前需真实存档闭环/重登预览测试。
+    当前绿色/蓝色已鉴定化灵、52穿戴与207A特性是生产路径，gold不自动启用。
+
+桌面工具情况
+  computer-use技能与guidance/confirmations已完整阅读；node_repl初始化、reset重试及cua_repl均报
+    “failed to write kernel assets: 系统找不到指定的路径。(os error3)”，无UI控制执行，未绕过。
+  使用用户实际反馈+被动原handler观察验证；不声称自动截图或自动点击验收。
+
+当前用户验收
+  yuan1/RID281475032260659已按用户要求升130，其他角色不改。
+  用户本轮回复“成功，有数值”：已确认人物五维、普通心法收藏、棋子导入成功。
+  用户第二轮确认：灵势化灵/穿戴成功；心法可冲穴但不能突破；经纬棋子不可见。
+  经纬根因已修：19FC pair原生应(count,pieceID)，之前发反，原UI查不存在piece2。
+  41scope测试包含原3905C20 decoder内存+336E080查找函数执行，不再只测codec长度。
+  当前已统一重启会话5caf8906cd0948d090509f3428248759，仍在角色列表，尚无320选择。
+  待用户回复新问题：两枚角·不入是否显示、能否镶盘1上中。旧6b8d会话已正常清理。
+  前一2070469c会话因旧Coordinator与新lazy-import接口混用，prepare_profile equipped关键字报错；
+  已统一接口并完整重启，当前真实query/学习/冲穴/解锁/化灵均有已提交记录，无该错误。
+
+核心落地
+  native_purchase_store schema8，cultivation四系统及cultivation_history，保留原背包/GM/神兵。
+  native_cultivation：同事务扣钱包/指定GUID/材料、发奖、写进度/receipt，再回native ACK。
+  重放不重复扣除；IO异常不假成功；prepare属性在commit前完成。
+  已支持wallet_grants.bound_silver（原经纬分解退款）；不使用负cost。
+  native_items EquipmentItem.lingshi可选ext5，原装备旧wire不变，CPU解码已验。
+  专用装备容器52/槽0..11，store严格交叉原template与slot；穿脱/替换保持GUID/ext。
+  原槽门槛120/140/155，当前130仅前四槽；helper验证已绑定/已鉴定/非淬灵。
+  career_session/GM离线snapshot/GM改级已共同用native_growth_profile fresh compose。
+  _growth_composed防重复叠加；五维原等级addi_attr_id→EquipAdditionalTable；原系数派生一次。
+  nJianxin/m_nJianxin现在是explicit_pve_rating签名校正→primary_cache7，不直接填final fight99。
+  神兵保留全部战斗效果；评分rating_only按原NotAffectZhanli筛选，signed校正单列。
+  native_ratings生产14职业双模式系数已纯读verified，不造固定功力。
+  GM第8币xiuwei已增加，使用原D39 u64池，与心法经脉共享，不塞6CD。
+
+2026-10-31后续经脉修复
+  最新状态见JINGMAI_REPAIR_CURRENT.txt：原两组36个砭石槽等级解锁已接；
+  原成就/条件1D6B初始化缺失导致ready0已修复；普通入口自动初始化已核对。
+  砭石改4598 type0原差量，镶卸/移动/升级刷新不再被预先完整INFO覆盖。
+  用户确认解锁、镶嵌和图标出现，重启前后原进度完整保留。此后相关46项测试通过。
+
+当前功能（以下为此前阶段记录，后续变更以上方最新记录为准）
+  普通旧心法：42原书学习、收藏、5槽装卸、原级/修为升级、突破、冲穴、技能学习，
+    459F普通书兑换潜修值，45A3修炼槽，45A5普通38种心法原固定base×rank潜修。
+    新心法已有row的研习/突破/装卸可用；456C首次随机生成继续恢复中，不称全部完成。
+    重要2026-10-31新更正：row.exp是本级进度！原Exp每级费用，不能当累计阈值。
+    修罗0→30应逐级累计11290（940仅第30级费），518需16935；生产old_upgrade已修，
+    29scope测试+根层完整冲穴→投入11290→30/exp0→突破属性不变流程通过。
+    此修复在5caf会话尚未选择角色时落地，应在第一次activation懒加载；若已加载则重启。
+    新心法原150级+任务61951完成状态4，当前130保留原门槛。
+    独立xinfa_tengxin.py/协议完整plan与本地原候选等权政策，未接生产router；不得冒称已开放。
+  经脉：146真实拓扑（m_bDeleted编辑标记不删）、普通冲穴、心法槽200..203解锁，
+    砭石右键导入/镶卸/石母培养/页面；原normal/gem属性合成。
+  灵势：绿色/蓝色完整原池化灵、真实main/sub属性功力/ext5/实际SID回包；52穿戴源码已接。
+    缺失服务端随机算法采用明确原候选+权重本地策略，不冒称原服分布。
+    高品质未鉴定/淬灵及特性继续恢复，不假成功。
+  经纬：420原LuaAddChess导入规则，130开盘1/2（132开3/4，134开5/6），
+    镶卸/方案增删改切、19FD包内升级，当前源码另加1A09已镶升级及1A03分解。
+    升级收费必须当前级行，非目标行；分解原材料+碎银；备用方案守恒。
+    当前运行进程不会自动热载最新adapter，最终需统一重启重登验证。
+
+验证
+  主回归428项全部通过（包括实际浏览器GM临时队列，真实save未用于单元测试）。
+  此后相关变更定向复验：心法29、经脉18、灵势/经纬41、属性9项通过。
+  根层真实书/砭石/棋子镶卸属性/化灵穿脱/心法正确逐级升级突破5项通过；native_cultivation6项通过。
+  before_restart证据：cultivation digest a3c470bb5ec82adacb7e81564755b88ef82bfaeea8b9c3742c7e4fed4ca8d849，
+    角色130、灵势4020501容器52槽0、心法501/518冲穴、棋子101x2均真实保存；修为83998。
+    当前fresh profile五维1499/1496/1450/1454/1467，功力32750/PVE25284。
+  最终尚需：实际装备/镶嵌/属性变化、升级扣费、新心法获取/灵势高级功能、重登保存验收。
+
+原始资源证据
+  static/cultivation/runtime_20261030_233919：全20002 Additional、146拓扑、4189gem、书、skill。
+  runtime_20261031_000451：598心法SkillClient费用及14职业两评分原系数。
+  runtime_20261031_000943：420棋子原otherEffect完整Lua/条件，已交叉原pieceID。
+  runtime_20261031_070104：76潜修固定base缓存+Logic.GamePlay.XinfaConfig原Lua Proto。
+  现无需重新读大资源。read_lua_config.js新增upvalue需下一次纯读。
+
+资源准备（实际GM固定id，重复运行不加第二遍）
+  stage_ui_probe.py最初发6304/110101/140101/3333001x3/45000101，已执行，勿再空进度注入。
+  stage_operation_supplies.py固定两命令：修为100000、6304x1绑定/45000101x1绑定。
+  普通商店已有足够碎银；不清原背包，不批量造已学满级养成。
+
+协作
+  REA skill§6明确多范围并行；三个原agent可继续既有scope。
+  ratings聊天01a18a06-0a46-74e0-9278-a1061e611284只审评分，不重启/不改rootcore。
+  NPC聊天01a18693-0a34-7ff3-aa95-4b8297d27604已释放运行权。

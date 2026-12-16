@@ -1,0 +1,503 @@
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_dig_protocol_20261201\housing_furniture.py
++++ D:\天涯明月刀\analysis\codex_takeover\housing_furniture.py
+@@ -167,6 +167,7 @@
+         import housing_villa_protocol
+         import housing_villa_scale
+         import housing_villa_status
++        import housing_villa_dig_protocol
+ 
+         if mid in housing_villa_directory.REQUESTS:
+             return housing_villa_directory.handle(self, mid, inner)
+@@ -180,6 +181,15 @@
+             return housing_villa_bid_cancel.handle(self, inner)
+         if mid == housing_villa_protocol.BUILDING_QUERY:
+             return self.villa.building_query(inner)
++        if mid == housing_villa_dig_protocol.REQUEST:
++            try:
++                rows = housing_villa_dig_protocol.decode(self.mall.actor, inner)
++            except ValueError:
++                return []
++            # 池塘结算尚未实现；带土地行的失败回执才能触发原客户端预览回滚。
++            return [housing_villa_dig_protocol.reply(tuple(
++                housing_villa_dig_protocol.LandResult(row.operation, row.version, row.land)
++                for row in rows), error=-1)]
+         if mid in VILLA_EDIT or mid in (housing_villa_scale.REQUEST, housing_villa_status.REQUEST):
+             from housing_villa_placement import edit_land
+ 
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\housing_villa_dig_protocol.py
+@@ -0,0 +1,83 @@
++"""原71B9/71BA格子和边界编辑协议；不在编解码层结算材料。"""
++from dataclasses import dataclass
++import struct
++
++from housing_villa_protocol import body
++from skill_protocol import response
++
++
++REQUEST, REPLY = 0x71B9, 0x71BA
++MAX_LANDS, MAX_CUBES, MAX_POOLS, MAX_BORDERS = 11, 64, 50, 256
++I32, U16 = struct.Struct('>i'), struct.Struct('>H')
++LAND = struct.Struct('>QiiiB')
++CUBE, POOL = struct.Struct('>4B'), struct.Struct('>4H')
++BORDER = struct.Struct('>iQi7fB')
++RESULT = struct.Struct('>iiQ')
++MAPPING = struct.Struct('>iQ')
++
++
++@dataclass(frozen=True)
++class LandDig:
++    land: int
++    fix_dirty: int
++    operation: int
++    version: int
++    cube_type: int
++    cubes: tuple
++    pools: tuple
++    borders: tuple
++
++
++@dataclass(frozen=True)
++class LandResult:
++    operation: int
++    version: int
++    land: int
++    pools: tuple = ()
++    mappings: tuple = ()
++
++
++def decode(actor, packet):
++    payload = body(REQUEST, actor, packet)
++    position = 0
++
++    def take(record):
++        nonlocal position
++        if position+record.size > len(payload):
++            raise ValueError('别业格子编辑字段不完整')
++        row = record.unpack_from(payload, position)
++        position += record.size
++        return row
++
++    def array(record, count_type, maximum):
++        count, = take(count_type)
++        if not 0 <= count <= maximum:
++            raise ValueError('别业格子编辑条数超出原协议容量')
++        return tuple(take(record) for _ in range(count))
++
++    count, = take(I32)
++    if not 0 <= count <= MAX_LANDS:
++        raise ValueError('别业格子编辑土地数超出原协议容量')
++    rows = []
++    for _ in range(count):
++        header = take(LAND)
++        cubes = array(CUBE, I32, MAX_CUBES)
++        pools = array(POOL, U16, MAX_POOLS)
++        borders = array(BORDER, I32, MAX_BORDERS)
++        rows.append(LandDig(*header, cubes, pools, borders))
++    if position != len(payload):
++        raise ValueError('别业格子编辑含多余字段')
++    return tuple(rows)
++
++
++def reply(rows, *, error=0):
++    if len(rows) > MAX_LANDS:
++        raise ValueError('别业格子回执土地数超出原协议容量')
++    payload = [struct.pack('>ii', error, len(rows))]
++    for row in rows:
++        if len(row.pools) > MAX_POOLS or len(row.mappings) > MAX_BORDERS:
++            raise ValueError('别业格子回执水池或边界映射超出原协议容量')
++        payload.extend((RESULT.pack(row.operation, row.version, row.land),
++            U16.pack(len(row.pools)), b''.join(POOL.pack(*pool) for pool in row.pools),
++            I32.pack(len(row.mappings)), b''.join(MAPPING.pack(*mapping) for mapping in row.mappings)))
++    return response(REPLY, b''.join(payload))
+--- D:\天涯明月刀\analysis\codex_takeover\backups\villa_dig_protocol_20261201\test_mall_villa_template_application_20261126.py
++++ D:\天涯明月刀\analysis\codex_takeover\static\test_mall_villa_template_application_20261126.py
+@@ -789,6 +789,34 @@
+                 replay_ack_only=True, scene_reload_restores_status_without_writes=True,
+                 real_career_session_dispatch=True)
+ 
++            from static.mall.test_housing_villa_dig_protocol import land_payload
++            dig_before = [(s.path.read_bytes(), deepcopy(s.state)) for s in (reloaded_store, partner)]
++            dig_queue = list(villa.edits), list(partner_villa.edits)
++            dig_body = (struct.pack('>i', 2)+land_payload(land, operation=73,
++                version=partner.state.villa_furniture['version'])
++                +land_payload(new_land, operation=74, version=reloaded_store.state.villa_furniture['version']))
++            self.assertEqual(native_decode(0x71B9, dig_body), (0, len(dig_body)))
++            dig_command = frame(0x71B9, dig_body)
++            dig_replies = reloaded.handle_request(0x71B9, dig_command)
++            self.assertEqual([roles.op(p) for p in dig_replies], [0x71BA])
++            self.assertEqual(struct.unpack_from('>ii', dig_replies[0], 12), (-1, 2))
++            self.assertEqual(native_decode(0x71BA, dig_replies[0][12:]), (0, len(dig_replies[0])-12))
++            self.assertEqual(reloaded.handle_request(0x71B9, dig_command), dig_replies)
++            repair_body = struct.pack('>i', 1)+land_payload(0, dirty=1, operation=0,
++                version=0, mode=0, cubes=())
++            repair_replies = reloaded.handle_request(0x71B9, frame(0x71B9, repair_body))
++            self.assertEqual([roles.op(p) for p in repair_replies], [0x71BA])
++            self.assertEqual(repair_replies[0][12:], struct.pack('>iiiiQHi', -1, 1, 0, 0, 0, 0, 0))
++            self.assertEqual(reloaded.handle_request(0x71B9, frame(0x71B9, dig_body[:-1])), [])
++            self.assertEqual([(s.path.read_bytes(), s.state) for s in (reloaded_store, partner)], dig_before)
++            self.assertEqual((list(villa.edits), list(partner_villa.edits)), dig_queue)
++            OBSERVED['dig_rejection'] = dict(request='0x71B9', reply='0x71BA', error=-1, land_rows=2,
++                original_decoder_full_consumption=True, native_rollback_branch_verified_in_unit_test=True,
++                zero_repair_fields_not_aliased=True, malformed_request_ignored=True,
++                repeat_has_no_side_effects=True, both_complete_states_and_save_bytes_unchanged=True,
++                observer_queues_unchanged=True, real_career_session_dispatch=True,
++                successful_pool_transactions_implemented=False)
++
+             visible_before = set(villa.entities)
+             unchanged = reloaded_store.path.read_bytes(), partner.path.read_bytes()
+             world = auction.world_state(reloaded_store)
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\test_housing_villa_dig_protocol.py
+@@ -0,0 +1,176 @@
++"""71B9/71BA的原生字段、容量和未实现事务的预览回滚响应。"""
++from copy import deepcopy
++import struct
++from types import SimpleNamespace
++import unittest
++
++from housing_furniture import HousingFurniture
++from static.mall.test_housing_placement_protocol import native_decode, request
++from static.mall import test_housing_villa_scene as fixtures
++
++
++def land_payload(land, *, operation=13, version=7, dirty=0, mode=1,
++                 cubes=((3, 4, 0, 2),), pools=(), borders=()):
++    return (struct.pack('>QiiiBi', land, dirty, operation, version, mode, len(cubes))
++        +b''.join(struct.pack('>4B', *row) for row in cubes)
++        +struct.pack('>H', len(pools))+b''.join(struct.pack('>4H', *row) for row in pools)
++        +struct.pack('>i', len(borders))+b''.join(struct.pack('>iQi7fB', *row) for row in borders))
++
++
++class VillaDigRoutingTests(unittest.TestCase):
++    def setUp(self):
++        self.base = fixtures.VillaSceneTests()
++        self.base.setUp()
++        self.addCleanup(self.base.doCleanups)
++        self.housing = self.base.housing
++        self.housing.mall = SimpleNamespace(actor=self.base.actor)
++        self.housing.villa = self.base.villa
++
++    def submit(self, payload, *, actor=None):
++        return HousingFurniture.handle_request(self.housing, 0x71B9,
++            request(0x71B9, payload, actor=self.base.actor if actor is None else actor))
++
++    def saved(self):
++        return tuple((store.path.read_bytes(), deepcopy(store.state))
++                     for store in (self.base.store, self.base.owner_store))
++
++    def test_pending_dig_returns_native_failure_rows_without_mutation(self):
++        payload = (struct.pack('>i', 2)+land_payload(self.base.land)
++            +land_payload(self.base.home, operation=-11, version=0, mode=0))
++        before = self.saved()
++        packets = self.submit(payload)
++        self.assertIsNotNone(packets)
++        self.assertEqual(len(packets), 1)
++        packet = packets[0]
++        self.assertEqual(int.from_bytes(packet[4:8], 'big'), 0x71BA)
++        self.assertEqual(packet[12:], struct.pack('>iiiiQHi', -1, 2, 13, 7, self.base.land, 0, 0)
++            +struct.pack('>iiQHi', -11, 0, self.base.home, 0, 0))
++        self.assertEqual(native_decode(0x71BA, packet[12:]), (0, len(packet)-12))
++        self.assertEqual(self.submit(payload), packets)
++        self.assertEqual(self.saved(), before)
++        self.assertEqual(self.base.villa.edits, [])
++
++    def test_boundary_repair_zero_fields_are_not_land_aliases_or_success(self):
++        payload = struct.pack('>i', 1)+land_payload(0, dirty=1, operation=0, version=0,
++            mode=0, cubes=())
++        before = self.saved()
++        packets = self.submit(payload)
++        self.assertIsNotNone(packets)
++        self.assertEqual(len(packets), 1)
++        self.assertEqual(packets[0][12:], struct.pack('>iiiiQHi', -1, 1, 0, 0, 0, 0, 0))
++        self.assertEqual(native_decode(0x71BA, packets[0][12:]), (0, len(packets[0])-12))
++        self.assertEqual(self.saved(), before)
++
++    def test_malformed_or_wrong_actor_has_no_response_or_mutation(self):
++        good = struct.pack('>i', 1)+land_payload(self.base.land)
++        before = self.saved()
++        for payload in (b'', good[:-1], good+b'\0', struct.pack('>i', -1), struct.pack('>i', 12)):
++            with self.subTest(payload=payload.hex()):
++                self.assertEqual(self.submit(payload), [])
++        self.assertEqual(self.submit(good, actor=self.base.owner), [])
++        self.assertEqual(self.saved(), before)
++
++
++class VillaDigCodecTests(unittest.TestCase):
++    def decode(self, payload):
++        import housing_villa_dig_protocol as wire
++        return wire.decode(37, request(wire.REQUEST, payload, actor=37))
++
++    def test_request_preserves_all_native_fields_and_two_lands(self):
++        border = (-8, 0xF100000000000001, 1055, 86400., 316800., 50117.375, 0., 0., 0., 1., 1)
++        payload = (struct.pack('>i', 2)+land_payload(0x7300000000000001,
++            operation=-2**31, version=2**31-1, dirty=-1, mode=255,
++            cubes=((0, 255, 1, 2), (46, 3, 254, 255)), pools=((65535, 255, 46, 1),), borders=(border,))
++            +land_payload(0, operation=0, version=0, dirty=1, mode=0, cubes=()))
++        rows = self.decode(payload)
++        self.assertEqual(len(rows), 2)
++        self.assertEqual((rows[0].land, rows[0].fix_dirty, rows[0].operation, rows[0].version, rows[0].cube_type),
++            (0x7300000000000001, -1, -2**31, 2**31-1, 255))
++        self.assertEqual(rows[0].cubes, ((0, 255, 1, 2), (46, 3, 254, 255)))
++        self.assertEqual(rows[0].pools, ((65535, 255, 46, 1),))
++        self.assertEqual(rows[0].borders, (border,))
++        self.assertEqual((rows[1].land, rows[1].fix_dirty, rows[1].cubes), (0, 1, ()))
++        self.assertEqual(native_decode(0x71B9, payload), (0, len(payload)))
++
++    def test_request_capacities_match_original_decoder(self):
++        border = (1, 0x7E00000000000001, 1055, 0., 0., 0., 0., 0., 0., 1., 2)
++        for cubes, pools, borders, valid in ((64, 50, 256, True),
++                (65, 0, 0, False), (0, 51, 0, False), (0, 0, 257, False)):
++            with self.subTest(cubes=cubes, pools=pools, borders=borders):
++                payload = struct.pack('>i', 1)+land_payload(1, cubes=((1, 2, 0, 1),)*cubes,
++                    pools=((1, 2, 3, 4),)*pools, borders=(border,)*borders)
++                native = native_decode(0x71B9, payload)
++                if valid:
++                    row, = self.decode(payload)
++                    self.assertEqual((len(row.cubes), len(row.pools), len(row.borders)), (cubes, pools, borders))
++                    self.assertEqual(native, (0, len(payload)))
++                else:
++                    with self.assertRaises(ValueError):
++                        self.decode(payload)
++                    self.assertNotEqual(native[0], 0)
++
++    def test_zero_and_eleven_lands_match_original_decoder(self):
++        for count in (0, 11):
++            payload = struct.pack('>i', count)+b''.join(land_payload(i, cubes=()) for i in range(count))
++            self.assertEqual(len(self.decode(payload)), count)
++            self.assertEqual(native_decode(0x71B9, payload), (0, len(payload)))
++
++    def test_every_truncation_and_trailing_byte_is_rejected(self):
++        border = (1, 2, 1055, 3., 4., 5., 0., 0., 0., 1., 1)
++        payload = struct.pack('>i', 1)+land_payload(1, pools=((7, 2, 3, 4),), borders=(border,))
++        for size in range(len(payload)):
++            with self.subTest(size=size), self.assertRaises(ValueError):
++                self.decode(payload[:size])
++        with self.assertRaises(ValueError):
++            self.decode(payload+b'\0')
++
++    def test_negative_signed_counts_are_rejected(self):
++        for payload in (struct.pack('>i', -1),
++            struct.pack('>iQiiiBi', 1, 1, 0, 1, 2, 1, -1),
++            struct.pack('>iQiiiBiHi', 1, 1, 0, 1, 2, 1, 0, 0, -1)):
++            with self.subTest(payload=payload.hex()), self.assertRaises(ValueError):
++                self.decode(payload)
++            self.assertNotEqual(native_decode(0x71B9, payload)[0], 0)
++
++    def test_reply_fields_pool_rows_and_border_mappings_match_original(self):
++        import housing_villa_dig_protocol as wire
++        row = wire.LandResult(-2**31, 2**31-1, 0x7300000000000001,
++            ((65535, 255, 46, 2),), ((-11, 0x7E00000000000001),))
++        packet = wire.reply((row,))
++        self.assertEqual(packet[12:], struct.pack('>iiiiQH4HiiQ', 0, 1, -2**31, 2**31-1,
++            row.land, 1, 65535, 255, 46, 2, 1, -11, 0x7E00000000000001))
++        self.assertEqual(native_decode(wire.REPLY, packet[12:]), (0, len(packet)-12))
++
++    def test_reply_capacities_match_original_decoder(self):
++        import housing_villa_dig_protocol as wire
++        row = wire.LandResult(3, 4, 5, ((7, 1, 2, 3),)*50, ((8, 9),)*256)
++        packet = wire.reply((row,))
++        self.assertEqual(native_decode(wire.REPLY, packet[12:]), (0, len(packet)-12))
++        for bad in (wire.LandResult(3, 4, 5, row.pools+row.pools[:1]),
++                    wire.LandResult(3, 4, 5, (), row.mappings+row.mappings[:1])):
++            with self.assertRaises(ValueError):
++                wire.reply((bad,))
++        packet = wire.reply((wire.LandResult(1, 2, 3),)*11, error=-1)
++        self.assertEqual(native_decode(wire.REPLY, packet[12:]), (0, len(packet)-12))
++        with self.assertRaises(ValueError):
++            wire.reply((wire.LandResult(1, 2, 3),)*12)
++
++    def test_reply_failure_selects_native_rollback_branch(self):
++        import housing_villa_dig_protocol as wire
++        from static.mall.emulate_empty_actor import CPU, OUTPUT, STREAM
++        from static.mall.inspect_villa_edit_flags_and_refresh_20261201 import run_window
++        for error, boundary in ((0, 0x2E2815C), (-1, 0x2E28146)):
++            packet = wire.reply((wire.LandResult(1, 2, 3),), error=error)
++            cpu = CPU(packet[12:])
++            cpu.reg.update(rdx=wire.REPLY, r8=STREAM)
++            self.assertEqual(cpu.run(0x3BB73C0), (0, len(packet)-12))
++            cpu.reg['rcx'] = OUTPUT
++            self.assertEqual(run_window(cpu, 0x2E2813A, {0x2E28146, 0x2E2815C, 0x2E2816D}), boundary)
++        cpu = CPU(b'')
++        cpu.reg['rcx'] = OUTPUT
++        cpu.write(OUTPUT, -1, 4)
++        self.assertEqual(run_window(cpu, 0x2E2813A, {0x2E28146, 0x2E2815C, 0x2E2816D}), 0x2E2816D)
++
++
++if __name__ == '__main__':
++    unittest.main()
+--- /dev/null
++++ D:\天涯明月刀\analysis\codex_takeover\static\mall\inspect_villa_water_edit_20261201.py
+@@ -0,0 +1,172 @@
++"""离线核对71B9格子/边界发送链、71BA回执及水体样式导入。"""
++from bisect import bisect_right
++from hashlib import sha256
++import json
++from pathlib import Path
++import struct
++import sys
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
++from static.mall.inspect_villa_entity_create_transform_20261130 import (
++    current_vtable_evidence, exceptions, function_evidence, native)
++from static.mall.inspect_villa_building_resource_boundary_20261201 import window
++from static.mall.inspect_villa_edit_flags_and_refresh_20261201 import run_window
++from static.mall.emulate_empty_actor import CPU, OUTPUT, STREAM
++import housing_villa_catalog as catalog
++
++
++def direct_callers(targets):
++    result = {target: [] for target in targets}
++    starts = [row[0] for row in exceptions]
++    for region in native.MAP['regions']:
++        code = native.DUMP[region['off']:region['off']+region['size']]
++        at = 0
++        while (at := code.find(b'\xe8', at)) >= 0:
++            if at+5 <= len(code):
++                address = region['va']+at
++                target = address+5+struct.unpack_from('<i', code, at+1)[0]
++                if target in result:
++                    row = exceptions[bisect_right(starts, address)-1]
++                    if not row[0] <= address < row[1]:
++                        raise ValueError(('call outside unwind range', hex(address)))
++                    ins = next(native.MD.disasm(native.rd(address, 5), address))
++                    if ins.mnemonic != 'call' or ins.op_str != hex(target):
++                        raise ValueError(('not a direct call', hex(address)))
++                    result[target].append(dict(address=hex(address),
++                        unwind_range=[hex(row[0]), hex(row[1])]))
++            at += 1
++    return {hex(target): rows for target, rows in result.items()}
++
++
++if __name__ == '__main__':
++    windows = [window(start, end) for start, end in (
++        (0x2E2CCe0, 0x2E2CDB3), (0x2E2DCE0, 0x2E2DD92),
++        (0x2E2DDA0, 0x2E2DE60), (0x2E2F0C0, 0x2E2F1AE),
++        (0x2E2EB50, 0x2E2EF2E),
++        (0x2E30010, 0x2E300CC), (0x2E300D0, 0x2E30129),
++        (0x2E31480, 0x2E3175B), (0x2E317D0, 0x2E31B4E),
++        (0x2E31C00, 0x2E32482), (0x2E32490, 0x2E324E8),
++        (0x2E324F0, 0x2E329F0), (0x2E329F0, 0x2E32F12),
++        (0x2E32F20, 0x2E334E0),
++        (0x36DBAA7, 0x36DBCD2), (0x2E2A8B0, 0x2E2A92C),
++        (0x2E28130, 0x2E28172),
++        (0x3BB4120, 0x3BB4250), (0x3BB4250, 0x3BB4470),
++        (0x3BB4470, 0x3BB46C0), (0x3BB46C0, 0x3BB48B0))]
++    asm = {row['address']: row['asm'] for item in windows for row in item['instructions']}
++    checks = {
++        '0x36dbb5a': 'mov byte ptr [rbp + rax + 0x1fc8], 1',
++        '0x36dbb70': 'mov byte ptr [rbp + rax + 0x1fc8], 2',
++        '0x36dbb81': 'mov byte ptr [rbp + rax + 0x1fc8], dil',
++        '0x36dbbb6': 'mov byte ptr [rbp + rcx + 0x1fcd], al',
++        '0x36dbbc6': 'mov byte ptr [rbp + rcx + 0x1fce], al',
++        '0x36dbbd6': 'mov byte ptr [rbp + rcx + 0x1fcf], al',
++        '0x36dbbe6': 'mov byte ptr [rbp + rcx + 0x1fd0], al',
++        '0x36dbc0f': 'call 0x2e31c00',
++        '0x36dbc2b': 'call 0x36d7e10',
++        '0x36dbc30': 'mov dword ptr [rbx], eax',
++        '0x36dbc50': 'mov edx, 0x71b9',
++        '0x2e31e84': 'mov byte ptr [rcx + rsi + 0x2df], 2',
++        '0x2e31ed5': 'mov byte ptr [rcx + rsi + 0x2df], 2',
++        '0x2e31f26': 'mov byte ptr [rcx + rsi + 0x2df], 1',
++        '0x2e324ba': 'call 0x2e324f0',
++        '0x2e324d5': 'mov edx, 0x71b9',
++        '0x2e3254a': 'mov dword ptr [rsi + 0xc], 1',
++        '0x2e32559': 'mov dword ptr [rsi], 1',
++        '0x2e32b96': 'movzx eax, word ptr [r15 - 4]',
++        '0x2e32b9f': 'mov ecx, 0xff',
++        '0x2e32ba7': 'cmove r8d, r12d',
++        '0x2e2813a': 'cmp dword ptr [rcx + 4], 0',
++        '0x2e28157': 'jmp 0x2e317d0',
++        '0x2e28168': 'jmp 0x2e31760',
++        '0x2e2ebc4': 'mov qword ptr [rbx + 0x20], 0x2f',
++        '0x2e2ebcc': 'mov qword ptr [rbx + 0x28], 0x2f',
++        '0x2e2ebd4': 'mov r14d, 0xf',
++        '0x2e2ebda': 'mov qword ptr [rbx + 0x30], r14',
++        '0x2e33166': 'call 0x2e334e0',
++    }
++    for address, expected in checks.items():
++        if asm[address] != expected:
++            raise ValueError((address, expected, asm[address]))
++    mode_probes = []
++    for desired in range(3):
++        for previous in range(3):
++            cpu = CPU(b'')
++            brush = OUTPUT+0x1000
++            cpu.reg.update(rsi=brush, rbx=0)
++            cpu.write(brush+0xAC, desired, 4)
++            cpu.write(brush+0xB0, previous, 4)
++            run_window(cpu, 0x2E2CD74, {0x2E2CDA0})
++            action = cpu.read(brush+0xB4, 4)
++            packet = OUTPUT+0x10000
++            source = OUTPUT+0x20000
++            cpu.write(source+0x80, action, 4)
++            cpu.reg.update(r8=0, rbx=source, r9=0,
++                rbp=packet-0x1FB0, rdi=0)
++            run_window(cpu, 0x36DBB44, {0x36DBB89})
++            cube_type = cpu.read(packet+0x18, 1)
++            expected_action = 0 if desired == 1 else 1 if desired == 2 else 2 if previous == 1 else 3
++            expected_wire = {0: 1, 1: 2, 2: 0, 3: 0}[expected_action]
++            if (action, cube_type) != (expected_action, expected_wire):
++                raise ValueError(('native brush mode', desired, previous, action, cube_type))
++            mode_probes.append(dict(desired=desired, previous=previous,
++                internal_action=action, bCube_type=cube_type))
++    reply_probes = []
++    for pools, mappings, valid in ((0, 0, True), (1, 1, True), (50, 256, True),
++                                    (51, 0, False), (0, 257, False)):
++        payload = (struct.pack('>iiiiQH', 0, 1, 7, 9, 0x7300000000000001, pools)
++            +struct.pack('>4H', 4, 2, 3, 5)*pools+struct.pack('>i', mappings)
++            +struct.pack('>iQ', 99, 0x7E00000000000001)*mappings)
++        cpu = CPU(payload)
++        cpu.reg.update(rdx=0x71BA, r8=STREAM)
++        result = cpu.run(0x3BB73C0)
++        if valid and result != (0, len(payload)) or not valid and result[0] == 0:
++            raise ValueError(('native dig reply capacity', pools, mappings, result))
++        if valid and (cpu.read(OUTPUT+8, 4), cpu.read(OUTPUT+12, 4),
++                cpu.read(OUTPUT+16, 8), cpu.read(OUTPUT+24, 2),
++                cpu.read(OUTPUT+8+0x1A2, 4)) != (7, 9, 0x7300000000000001, pools, mappings):
++            raise ValueError('native dig reply field offsets')
++        reply_probes.append(dict(pools=pools, mappings=mappings, valid=valid,
++            body_bytes=len(payload), result=result, interpreted_instructions=cpu.steps))
++    lua_path = Path(__file__).with_name('villa_water_grid_contract_20261128.json')
++    lua = json.loads(lua_path.read_bytes())['lua']
++    furniture_path = catalog.SOURCE.with_name('villa_furniture_original_20261128.json')
++    furniture = {str(tid): catalog.furniture()[tid] for tid in (1054, 1063)}
++    if any(row['bUncountable'] != 'TRUE' for row in furniture.values()):
++        raise ValueError('original water furniture countability changed')
++    output = Path(__file__).with_name('villa_water_edit_contract_20261201.json')
++    report = dict(schema='villa-water-edit-contract-v1', as_of='2026-12-01',
++        producer_sha256=sha256(Path(__file__).read_bytes()).hexdigest(),
++        scope=dict(offline_only=True, game_started=False, production_saves_modified=False),
++        identity=dict(exe=str(native.EXE_PATH), exe_sha256=sha256(native.EXE_PATH.read_bytes()).hexdigest(),
++            historical_dump=str(native.DUMP_PATH), historical_dump_sha256=sha256(native.DUMP).hexdigest(),
++            map_sha256=sha256(native.MAP_PATH.read_bytes()).hexdigest()),
++        windows=windows, instruction_checks=checks,
++        edge_water_type_helper=function_evidence(0x2E334E0),
++        water_furniture=dict(path=str(furniture_path),
++            sha256=sha256(furniture_path.read_bytes()).hexdigest(), rows=furniture),
++        direct_callers=direct_callers((0x2E31C00, 0x2E317D0, 0x2E32490,
++                                     0x2E31480, 0x2E329F0, 0x2E32F20)),
++        base_brush_vtable=current_vtable_evidence(0x56B8810, 20),
++        lua_source=dict(report=str(lua_path), report_sha256=sha256(lua_path.read_bytes()).hexdigest(),
++            member=lua['member'], decoded_sha256=lua['decoded_sha256']),
++        native_mode_probes=mode_probes, native_reply_probes=reply_probes,
++        confirmed=[
++            '36DAE10的kind3分支把0xA8字节编辑动作按土地分组；36DBC50发送71B9。单地最多64条cube，总土地上限11。',
++            'base brush desired1 -> internal0 -> bCube_type1；desired2 -> internal1 -> bCube_type2；desired0按previous1产生internal2，否则internal3，两者wire均0。不要把wire0等同于无操作。',
++            '2E31480的internal0调用2E300D0标记水体格并写入样式；internal2调用2E30010清位及清除水体样式。2E2DCE0的base brush输出z=0，不能据此限制整个原协议的z。',
++            '2E31C00从待更新边界集合生成差量；bOp_type2删除旧RID，1新建并填模板/临时RID/变换，替换含先删后建。',
++            '2E32490发送独立的71B9修复请求；2E324F0置iLand_cnt1及首行iFix_dirty1。其零土地/操作/版本字段的服务端上下文仍未解决。',
++            '原71BA回执是iRet、iLand_cnt，最多11行；每行iOpid/iServer_opid/ullLand_rid/wPool_count/8字节pool数组/iMapping_count/12字节iClient_idx+ullBorder_rid映射。单地pool上限50、mapping上限256。',
++            '71BA原处理器只在land count大于0时，按iRet非零回滚water preview或成功清理编辑状态；错误回复不能只发零行，否则原处理器不回滚。',
++            '2E329F0按x/y读取pool样式种子，将wType255替换成1，再传播到四向连通的0xFF水体格；该导入器未使用wId。',
++            'MergeConfig.lua明确水底1054/1063分别对应style1/2；边界style1仅1055/1056/1062/1057/1058，style2仅1064/1065/1070/1066/1067。',
++            '泳池bitmap为47x47的277字节，wire位索引x*47+y；内部样式byte grid为y*47+x。'],
++        voxel_dimensions=dict(width=47, height=47, depth=15, cells=47*47*15,
++            packed_bytes=(47*47*15+7)//8, pool_style_cells=47*47),
++        remaining=[
++            'wId在其他消费者中的完整用途、pool分裂/合并/编号规则及完整材料结算仍待确认。原表1054/1063均bUncountable=TRUE，解锁主体与非水体规则不能由此推断。',
++            '不得把独立修复发送器中的零字段猜作土地别名或版本绕过。',
++            '本报告保存历史指令与当前PE各自hash，不证明实时字节等价，不启动原客户端。'])
++    output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf8')
++    print(json.dumps(dict(output=str(output), windows=len(windows), assertions=len(checks),
++        mode_probes=len(mode_probes), reply_probes=len(reply_probes)), ensure_ascii=False))

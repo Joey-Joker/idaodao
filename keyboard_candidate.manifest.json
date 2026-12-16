@@ -1,0 +1,34 @@
+{
+  "scope": "Native missing client-settings initialization; use local defaults",
+  "candidate_sha256": "aba5b106001b27930f5ac9b96d929ff1e7562c8a1cef97c54dbebb96aeef28e6",
+  "candidate_bytes": 6525,
+  "source_sha256": "4d5addb7d212fb52e3a15d103380d732d99c553a006ad69c6581c567bd78c753",
+  "response_inner_bytes": 24,
+  "response_wire_bytes": 28,
+  "response_inner_hex": "000000180000034900000349000000000000000000000000",
+  "fields": {
+    "iData_use_num": 0,
+    "szData_buff": "",
+    "group_trailer_hex": "0000000000000000"
+  },
+  "evidence": {
+    "registration": "1d54637 handler1d47700 opcode349",
+    "decoder": "39619e0 validates0..4096 then reads exactlyiData_use_num bytes",
+    "login_group": "396b200 requires UID/connect-id8-byte trailer",
+    "handler": "1d47700 passes decoded+4 to376c4a0 with static6423fe0",
+    "defaults": "376c4fe length0 ->376c280 ->local defaults; key-map init1904000"
+  },
+  "ordering": "After3fd/515 in same320 response group so world and input managers exist",
+  "assumptions": [
+    "Uses empty user settings to request native defaults, not invented key-code records",
+    "Runtime must confirm default-vector nonempty and keyboard map populated",
+    "No assertion of playable movement before user/runtime verification"
+  ],
+  "checks": [
+    "24-byte full codec consumption",
+    "zero blob length within native bounds",
+    "login group trailer preserved",
+    "all replay records roundtrip",
+    "settings afterscene and EOF phantom isolated"
+  ]
+}

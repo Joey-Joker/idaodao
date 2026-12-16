@@ -1,0 +1,129 @@
+原版话本战斗、Boss阶段、掉落继续修复（2026-10-31）
+
+最终实机验收完成（本段为当前状态，下面均为过程记录）
+  最终运行session debf565468194d56a426c146a7d7b0dc，game55580，普通启动入口。
+  最终版挑战龙首山10924：谢晋231311 HP自然归零，原技能62106反击、玩家技能命中、
+  60%/30%阶段提示均生效；技能自身原生倒计时已截图及用户确认（2/3/4分别6/10/18秒）。
+  真实v2奖池实发1410004×3（绑定）和120602×1（不绑定，来自刚恢复的外部117列表）。
+  两种奖品已原子入包，用户最后回复“都正常”，原系统提示实机显示。
+  自动化867项通过；实际覆盖五图，单人已完整通关，普通/挑战龙首山各首领已击杀发奖，
+  两种苍梧城已验证陈烽双方伤害及退出；未宣称两种团本全部Boss实机通关。
+  完整事件摘要：static/dungeons/actual_live_validation_latest.json；记录6次实际Boss击杀。
+  当前游戏保留运行，角色在挑战龙首山，可继续游玩。规则与原版差异见“离线话本规则说明.txt”。
+
+23:20 最终v2部署与验证状态（本段优先于后面的历史记录）
+  五图20 Boss，85原技能入口/198行原FullSkill，14职业213精确CD映射。
+  外部列表117/311/312/313采集完整：drop_rules/runtime_20261031_225512_886a4c，
+  五图20组均使用真实缓存奖池，取消旧8组preview fallback。抽样/AI/伤害仍明确为离线重建。
+  真实普通龙首山10906/谢晋60387 HP击杀，并领取6006040装备（当时仍v1 pool）。
+  session207350d315ae404bace9b0ee609b514d，普通苍梧10352/挑战苍梧10353均实机：
+  陈烽700000 HP生成，技能78958反击191等，玩家技能17105001等产生11132等伤害。
+  用户确认两类均正常，顶部退出也有原instance_exit_started日志。
+  1343原系统频道提示已实机显示，后接自动首领/阶段/奖励/通关消息。
+  4269/type1按原derived cdID启动冷却；五毒2/3为6000/10000ms，死亡重试清零。
+  全套866项通过；最后新增延迟追击死亡清理后，话本79项复跑通过（总867）。
+  runtime33项包含五图20Boss v2原奖池全通/入包/重载测试，仅fixture角色高属性，原Boss不削血。
+  最后一次普通启动后将实机核验挑战龙首山与新CD显示。未将团本首领验证扩大为团本全通。
+  真实角色存档另备份 before-final-v2-yuan1.mall.json；旧版已抽奖励不重抽、不补发。
+
+22:23 新授权与当前实现（覆盖下文旧限制；旧记录保留为证据）
+  用户明确允许重建完整离线规则并标注差异。已接入native_dungeon_runtime、原85入口/198行
+  技能参数、五图20Boss内容、原15F/DA3/533/53D/7协议、持久奖励队列与击杀通关记录。
+  不声称原版AI/公式完整恢复。规则见“离线话本规则说明.txt”。
+  独立运行链测试11项；原Store事务8项；整套static回归780项全部通过。
+  实机双方伤害/追击/阶段/掉落仍待部署验证，不能把纯测试扩大成已通关。
+  角色存档备份：backups/dungeon-v1-20261031-222255。
+  运行核心保留五毒飞雀/隐身/珑铸、经脉及其它任务的最新修复；不覆盖其职业控制器。
+
+23:00前 单人龙首山实机通关已证（时间以session日志为准）
+  session c56207635c0244639c2c36adb0df545f，yuan1/130/281475032260659。
+  instance6885720239660639857，原三Boss9406/10454/12031HP均自然技能归零，
+  用户确认“能看到Boss、会反击、会扣血”，三Boss继续与退出检查回复“都正常”。
+  日志证实角色反击受伤，Boss HP阶段60%/30%事件，技能17100001/17105001等真实命中。
+  奖励：首领1模板150246×4；首领2装备6005040×1+150246×4；
+  首领3装备4020033×1+150246×5。三份均原子claim，pending={}。
+  travel.dungeons.records[10940].clears=1，三Boss各kills1，run.complete=true。
+  保存在backups/dungeon-v1-20261031-222255/after-single-clear-yuan1.mall.json。
+  新增死亡期间断线重登/退出恢复、清旧移动起点等7项边界；话本69+传送5项复跑通过。
+  完整25项runtime测试还覆盖真实五图20Boss全程击杀结算重载（高属性仅限fixture），
+  不将该自动化结果视为其它四图实机通关。当前开始组队/团队实际战斗验证。
+
+最新部署验证
+  技能/珑铸窗口正常重启后新会话82f16636e209439eb1fa885ab7001a18，game48296，
+  running/attached/fallback_ready。本人yuan1/281475032260659登录实际507A(36B)
+  ->instance_fresh_record_reply(records0,progress not_advanced)->507B(20B)，
+  已确认原全量空记录回复随普通启动生效。未推进阶段或发奖励。
+  507D/507E需要一人type2团队界面自然查询，目前新会话尚未触发，继续留待实机验证。
+  以下旧“尚未部署”说明是此前阶段记录；不将全量查询成功扩大成战斗或成员查询通过。
+
+用户约束：原版机制优先；不启用简化伤害、猜测阶段或替代奖励。
+先前五地图入场/退出及真实一人团队实机均已通过，见TRAVEL_DUNGEON_REPAIR_CURRENT.txt。
+
+原版伤害（仍未核实完整计算）
+  static/combat/CFG_DAMAGE_RECOVERY_AUDIT.txt补全原PE缓存成功路径、条件跳转、
+  UNW_FLAG_CHAININFO区段、原switch和3层传参，413查找/41289指令/813字段访问。
+  新读60/64/68属于tooltip值准备；AA5860是资源复制，不是战斗扣血。
+  DamageBalanceTable14档已提取，但应用场景/消费者未知，不能直接乘进话本伤害。
+  5个已证SkillData heap别名已逐项追清：4个是客户端表达式上下文67EF848
+  (施放条件/选点/收到15F后的播放)，另1个是TargetSearchWeightConfig排序上下文。
+  无上述具体store/use指向权威伤害；泛型表达式处理字典仍有未覆盖边界。
+  HEAP_ALIAS_DAMAGE_FOLLOWUP.txt保留精确链与VT/tag区别；原线性替代仍不接线。
+
+Boss AI与阶段
+  新audit_ai_semantic_links.py读完整原TableBin，87个Fight/StandBy AI表均解析，
+  877条非空描述；保留各状态、并行/互斥组、条件/动作字面值，不猜numeric枚举。
+  单人谢晋1状态/13组、许季鹰3状态/25组、鹰眼老七3状态/21组。
+  独立事件AI明确描述10%血逃跑/50%血击退，均引用condition7；这是HP语义线索，
+  尚未证明比较边界、优先级、condition2/12距离区别和调度器，不据此自动运行。
+  原MonsterAI字符串查到的是GameObj资源元数据及基类stub，不能当作AI执行引擎。
+  源与详细结果见static/dungeons/event_chain/ai_semantics/inventory.json。
+
+原记录接口（已编码与临时存档测试，尚未部署）
+  native_instances.py接原507A(full query)和507D(member query)，仅inspection且
+  无HP/死亡/施放/次数进度时返回真实空记录；非空进度明确defer，不清空或重置。
+  507B空容器后仍需play_type尾字段，原decoder3C5A5C0验证；不能只回count4B。
+  507E固定40槽(每槽u64member/u64record/i32stage)，只报本人stage0/record0，
+  需要当前本人真实1人type2团队与10352/10353；无其他成员、无伪造完成。
+  fresh_records_protocol.py与test_fresh_instance_records.py三项通过，含原编码逐字节
+  比对、原解码全部短包、跨actor/人数/地图/非空状态反例、存档全对象不变。
+  这只修复未回复的进度查询，不等于恢复Boss生成、阶段推进或领奖。
+
+掉落新发现与实际版本核对
+  原NpcDropTable@1638730008有373个完整嵌套组，顶层声明622与实373不一致。
+  Group/parcel/item-group/item层级、概率/轮数/权重/数量扩展/绑定/分配均保存，
+  实际抽取与所有权算法仍未证；parser不执行随机发奖。
+  静态52762个NPC DropList字段共988符号，仅6个能精确join上述旧373组。
+  单人三Boss符号不在旧373组；普通/苍梧旧13组不在当前NPC引用中，禁止近似替换。
+  纯RPM runtime_20261031_210314_e5f667实际证明当前cached NpcDropTableClient
+  有1685组、stride128、stabletrue、无duplicate；旧13候选ID实际全不存在。
+  仅1秒读取、无hooks/native调用/内存写入/资源加载/角色输入，已detach。
+  当前NpcProperty完整反射未见DropList/groupID字段，不能把其它drop数组当作groupID。
+  第二次有效纯RPM runtime_20261031_211758_380624核150738行、stride648，
+  单人3/普通4/苍梧5候选均存在且stabletrue；DropCount/Rate/Map与AiBaseSeq均空。
+  此轮m_nFirstHpDamageEvent typed读值294834280经复核为截断指针，明确弃用；
+  原493E023 r8d=8/493E036调用70C4E0证明字符串8字节，等待修订helper重新核。
+  此轮完整raw_words仍有效，不以这个截断指针当eventID触发任何阶段。
+  修订revision2字段宽度后第三次纯读runtime_20261031_212156_acbbad再次核实
+  150738行/12候选/stabletrue，首次受伤字段实际全部为空字符串，未提供阶段触发名。
+  第一轮错误typed值已有勘误，不使用它调用任何阶段或动作。
+  helper现11个安全例通过（含null/无终止字符串及10秒deadline），均无进程访问。
+  慢轮runtime_20261031_211312_3520bc只有identity并已cancelled，无快照可采用。
+  已按精确observerPID59036/created134379259923001580/image取消自有只读进程，
+  不停止游戏；helper改为复用已验证range并加10秒上限，合成9例通过。
+  证据static/dungeons/drop_rules/CACHED_NPC_DROP_LAYOUT.txt和runtime目录。
+
+运行协调
+  当前技能/珑铸聊天持有运行窗口，本聊天不停止/重启或操作角色。
+  只读采集前后均已通知；源更改仅native_instances.py与新record codec/test，
+  技能、珑铸、经脉、养成和角色存档保留。完整static回归484项/156.737秒通过。
+  进度查询修复待技能/珑铸窗口持有方下次正常重启一并载入，不为此打断其测试。
+  扩展AI/schema源搜索：Actors_AE210帧、Actors_FZ1583帧、UI6801有效帧，
+  0失败、UI1超范围候选跳过，未命中所列AI/compiler/server-script字段。
+  边界与源hash见event_chain/ai_semantics/extra_carriers/inventory.json；
+  仍非穷尽所有64GB资源，更不能据此声称所有原服务端实现绝对不存在。
+
+这轮实际状态
+  已做成且通过回归：原生空进度记录查询回复（待运行窗口持有方正常重启验证）。
+  已恢复为可复用严格原资源解析：373组旧嵌套掉落数据、当前Client1685组身份核验、
+  87表AI literal及12原NPC typed snapshot；未伪造Boss击杀、阶段或奖励。
+  原版伤害/完整Boss调度/当前话本真实掉落尚未恢复，不能称完整可玩。

@@ -1,0 +1,23 @@
+--- static\mall\phase13_identity_delta_20261128.current.py
++++ static\mall\phase13_identity_contract_verify_20261128.identity.before.py
+@@ -40,14 +40,18 @@
+         reserved+=1 if assassination['active']['mode'] else 2
+     city=progress['activities'].get('city')
+     if city is not None:
+-        for role in city['roles'].values():
+-            if role['job']:reserved+=2 if role['job']['status']=='running' else 1
++        for key,role in city['roles'].items():
++            if role['job']:
++                reserved+=1
++                if role['job']['status']=='running' or key.split(':')[1]!=str(city['selected']):reserved+=1
+     merchant=progress['activities'].get('merchant')
+     if merchant is not None and merchant['batch']:
+         batch=merchant['batch'];reserved+=1
+         if not batch['refunded']:
+             reserved+=1
+             if not any(any(row) for row in batch['allocation']):reserved+=1
++    music_gain=progress['activities'].get('music_local_gain')
++    if music_gain:reserved+=len(music_gain['leases'])
+     pets=progress['activities'].get('pets')
+     if pets is not None and pets['following']:reserved+=1
+     return MAX_HISTORY-len(progress['history'])-reserved

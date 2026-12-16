@@ -1,0 +1,42 @@
+2026-11-01：用户要求角色选择界面时装与游戏内同步。
+
+最终验收：已获准停止739会话，确认complete/replay restored/firewall complete
+后从普通入口启动f90cb977d702422cb8c9f5caae08c1ad。真实角色列表回复记录
+role_appearance_synced，分别加载yuan1和缘当前各自搭配，无跨角色复用。
+用户对“依次选择yuan1/缘比较衣服发型，再进yuan1保持一致”回复“已经一致”。
+选人界面时装与游戏内同步的本轮目标已完成。无需额外重启或修改用户搭配。
+以下历史待验收段落仅保留过程；当前实际无染色profile已验收，不扩大声称
+未恢复的染色/调整/捏脸槽能力。
+
+根因：native_roles构建2EF角色列表时只发identity.model；native_role_protocol
+调用encode_info，stAvator固定186B全零，完全没有读取当前wardrobe存档。
+原生选人EVENT_CHARACTER_SELECTED→2f40ba0读取ActorInfo+5fd并通过2679890
+转51装备槽→1cf7350/2577160。装备域为模板itemID，不是FashionID或AvatarID。
+
+已接入：
+- role_appearance_store.py：与Items/Mall同源的每角色.mall.json，PurchaseStore
+  只读校验/内存迁移，不创建默认搭配、不写角色model或存档，不调用Mall/Fashion。
+- role_fashion_projection.py：当前选中35槽FashionID→原catalog.item_id，映射
+  51槽position16..50，保留普通装备container1的0..15，排除container52灵势。
+  active0清除时装槽，保留真实装备；角色缺存档则沿原默认外观。已验证所有
+  catalog合法位置，保留hair33/mount29/stand_pose50。来源不明/过期/未拥有
+  不伪造授权，逐角色记录unavailable，保持其他角色可列出，原存档不变。
+- role_appearance_protocol.py：原44装备i32+两空染色计数+空adjustment+ext
+  count<=7及pos44..50，动态定位ActorInfo；read_actor_info支持该有界结构。
+- Roles appearance callback在每次登录/角色列表查询读取最新保存搭配；不维护
+  第二份外观存档或复用其他角色状态。空186B保持旧字节兼容。
+
+检查：纯协议6、投影10、只读存档3、真实角色列表回放3、原role codec6、
+原roles integration4、14职业会话4、原fashion6均过。真实只读预览输出
+static/mall/role_appearance_preview_1101.2ef.bin（8414B，4角色），已往返解码。
+yuan1读出6701001/6702001和1058/8051/1059/1060/1061/3986/2045/8399
+对应模板，缘读出各自萤雪与发型/站姿，衣柜数据未写入或改动。
+
+边界：当前实际染色/扎染/调整/face_model_slot全0，编码支持此已证profile；
+非零源元数据保留并emit caveats，尚未冒称选人染色/捏脸槽完整恢复。选人
+发型与站姿虽保留正确字段，最终渲染仍待人工验收，不以协议通过替代画面。
+
+用户已明确批准“现在重启并验收”。已对739bc3ceaaee4632a316230916080af9
+发owned --stop；下一步等complete/replay restored/firewall complete后普通
+启动，检查真实2EF角色appearance并请用户先留在选择界面看yuan1/缘。
+不要重置角色、衣柜、搭配或用其他角色外观覆盖。无需重启GM（此次未改schema）。

@@ -1,0 +1,740 @@
+身份与活力修复，2026-11-02，进行中（禁止宣称所有玩法完成）
+
+11/2 最新：联合骑乘Status/Wudu野外杀意/翻滚版已同次普通QA启动
+- 核18c43324.../116源（显式包含mount_status/wudu_xp_area/roll_completion三个lazy模块），
+  备份及启动前后均一致；Root与商城已停止编辑，未检查旧清单预期差异或追加身份/全量测试。
+- 备份194930_d23d7d15/1582文件含最新精确267667/143750/7132位置、全部当前进度及新实际QA输入。
+  同现有yuan1授权更新+900秒，record/input SHA a17edc41c2e2610fc831297b222bb42765c3cf38d52c5075b72384bdcaea323a一致。
+- sessionf885eed33a044a09b05394f800e79e86，game53052/created134380938807432860，
+  owner118728/created134380938692531801，port61487，running/attached/fallback_ready。
+- CURRENT=dungeon_joint_mount_xp_roll_qa，identity无输入/RPM/synthetic320/并行重启，整窗交话本：
+  mount→原生Status23/mode1/速度/马模型→dismount，再自然XP>=500野外杀意无选中范围怪，最后roll→走路。
+  人类新报“末尾停顿、走路衔接不顺”已纳入，不能只凭hold/协议过即声称视觉通过。
+  本轮尚无live结论；证据static/identity/joint_mount_wudu_roll_qa_start_20261102.json。
+
+11/2 上轮：97ee关闭与末点保存历史（联合补丁现已在上方启动包加载）
+- identity先唯一正常STOP97ee，再复核complete/cleanup[]、replay restored/firewall complete、
+  停前113源187c...一致；已立即回Root允许停后解冻，未为坐标/备份阻塞STOP。
+- 话本实机证明correct162 DEL删除生效，原11017可存在/删除；不等于原生骑乘Status23或马模型已出现。
+  真正缺口为161原stStatus参数selector1/statusu8=23/layerBEu16=1；CPU候选5项过，骑乘仍未报修好。
+- 停后末三原生样本稳定为267667/143750/7132、scene11cf.../map10001/actor659，Store尚旧点。
+  按Root明确许可先数据备份194241_19e8cd34，再持锁经现有Store原子writer仅同步XYZ，临时及实际精准
+  roundtrip通过，方向/时间/CD/所有其它字段完整保留，SHA20d230...→9abc7b291d00aea0c37cc1d9ec044af31f6658263a495317eed2675c47e8cd0b。
+  回执static/identity/native_stop_location_restore_97ee_20261102.json；生命周期ride_status_prepatch_stop_20261102.json。
+- 人类再次明确允许商城与话本同步协调。商城5源（Entry world/runtime/motion及新wuduXParea/rollcompletion）
+  production29+既有69通过并停止编辑；话本负责Buff/乘骑/跳跃。统一新freeze含新增lazy模块后再单次启动，
+  不检查旧清单已知差异阻塞合并，不重跑身份/全量，不分别重启。CURRENT complete/user/no live操作。
+
+11/2 上轮：Buff DEL字段顺序QA启动历史（97ee现已结束）
+- 916已唯一正常STOP并核complete/cleanup[]、replay restored/firewall complete，停前113源d7ee...一致。
+  实际问题是162删除native pair应为[instance,buffID]，旧编码反写致11017/11028残留；Root修后冻结
+  187c6094.../113源，本聊天补跑临时Music完成到期/IO失败兼容2项通过（6.612s），未重跑全量。
+- 用户末端新点270114/131925/7473在916最后三原生样本稳定一致，但Store还停旧240477/131841/7445。
+  先留停后备份185715_a555c008，再持owned锁经现有Store原子writer仅同步XYZ；临时/实际JSON精准
+  roundtrip通过，其它所有字段/saved_at/CD/属性/装备/物品/钱包保留；回执native_stop_location_restore_916_20261102.json。
+  角色SHAd1e247...→1fa03e4f22dd8992e661531878a368ea8b1308053e51332e71f4aad6e4dda1e8。
+- 本轮最终备份190659_f175c5c5/1575文件，113源启动前后无差异；同yuan1原生Auto0 grant按明确请求
+  更新至当时+900秒，输入/record SHA d3d202b75de766d2f597566d50367eb31ed18fbb00b801eec0e88857d444f325一致。
+- session97ee5dbdee424130bfc03c0e3d2b8a7d，game72500/created134380912899819916，
+  owner45656/created134380912768351649，port52301，running/attached/fallback_ready。
+  CURRENT=dungeon_jump_mount_qa，identity无输入/RPM/并行重启，交Root自动测真Space与骑乘/下马后Space。
+  尚未报跳跃/乘骑修复通过；证据static/identity/buff_del_jump_mount_qa_start_20261102.json。
+
+11/2 上轮：跳跃清理/骑乘DEFAULT时序QA启动历史（916现已结束）
+- 核d7ee04c6.../113源，备份与启动前后均一致；备份160831_1a435774，共1572文件。
+  本次保留Root新QA选角文件，不归档/无需续期；record.native_autoselect匹配同现有130级五毒yuan1，
+  源输入SHAdb6cfa41df5c797a91b039134b782716b62f992a4ee098a50c0459780d6f6844与备份一致。
+- session916676a810c54c5c8d2e0e1caef463b8，game38748/created134380805722632154，
+  owner91904/created134380805610026729，server65166，running/attached/fallback_ready。
+- CURRENT=dungeon_jump_mount_qa/identity_live_operations=false；本聊天无输入/RPM/synthetic320，
+  不修改真实角色/职业/属性/装备/物品，整窗交话本验证跳跃控制/骑乘DEFAULT实际效果。
+  尚无通过结论，保持运行待其完成通知；证据static/identity/jump_mount_qa_start_20261102.json。
+
+11/2 上轮：普通空格跳跃/乘骑回归问题停机历史（窄修已在上方QA包加载）
+- 话本只读定位Jump ACK虽接受，但原1105002清理控制叶被17D拒，跑/跳控制状态未正确释放；
+  骑乘原状态同步链继续核查，尚未宣布修好。按其请求identity唯一正常STOP9a2414。
+- complete/cleanup_errors[]，replay restored/firewall complete；停前复核110源均27a27115...一致，
+  话本独立确认后才解除冻结改源码。现在无运行游戏/本聊天无输入或身份操作，不自动start。
+- 正常用户最新进度已另备份identity_before_first_load_20261102_152415_7466ff1f（1545文件），
+  全9份role JSON保存，任何资源消耗/奖励/位置变化均不回滚，不以旧启动快照相同为条件。
+  CURRENT complete/user/待jump_mount新freeze及限定自动QA；证据static/identity/jump_mount_prepatch_stop_20261102.json。
+
+11/2 上轮：技能合并版普通手动入口启动历史（后续用户新报跳跃/乘骑，已按上方停机）
+- 核27a27115.../110冻结源，最终备份及启动前后全部一致；唯一普通启动已完成，不再重复启动。
+  最终备份identity_before_first_load_20261102_150444_9f6ce17e，共1568文件。
+- session9a2414f9cd1f406aad13d8a9e8dc6557，game116292/created134380767686876062，
+  owner23556/created134380767576895429，server59502，running/attached/fallback_ready。
+- 临时QA输入已归档static/identity/native_autoselect_selection_archived_20261102.json，原固定文件不存在，
+  helper实际返回None/原AutoSelectCharacter_1；record.native_autoselect为空，不自动选角/不做身份或战斗QA。
+  CURRENT=window_owner user/identity_live_operations=false，之后正常选角以用户操作/实际日志为准。
+- 已先备份150119_12cb340a，再持owned离线锁、用现有PurchaseStore原子writer修复错误返回坐标。
+  原生证据4448a2...末帧真位置240866/131841/7451，临时精准roundtrip及写盘失败原子性均过。
+  实际仅travel.location XYZ三叶变化，direction/saved_at/cooldowns/版本/奖励/所有其他字段精确保留。
+  原角色SHA17f966...→9a9a267850310d647e76677a9a3fdd83bc1ce76075b42c81c7237439c7e22668；
+  item150246共21（含本轮合法+4）保留；回执static/identity/return_location_restore_20261102.json。
+- 最终启动证据static/identity/skills_final_manual_start_20261102.json。此次已加载Entry跨图去重及
+  fresh_flow/未来副本fresh原生返回点修复，不追加实机战斗；上轮已通过的运动/伤害证据仍单列。
+  身份总任务其它既有pending不因本轮技能合并而宣称全部完成。
+
+11/2 上轮：d5b运动/伤害QA关闭历史（错误返回点已由上方精确恢复）
+- 话本报告翻滚、二/五段轻功实际升空落地通过；飞雀真实伤害2549，后续杀意击杀谢晋并正常领奖，
+  已返回公共10001。identity唯一正常STOP，complete/cleanup_errors[]，replay restored/firewall complete。
+  停止复核时110源仍f35fd972...无差异；确认停止后话本才解冻修Entry跨场景seen与QA fresh_flow。
+- 真实v19/50格，全部原GUID保留；相对135931备份item150246+4，无模板数量减少，钱包无变化。
+  不回滚击杀、奖励、资源或正常计时；另留独立post-QA库存快照d5b..._post_qa_role_inventory.json，
+  SHA17f966c56ac0c7280053c2e678573fc84940028971705b5b89c96856872ece3e。
+- 当前保存公共地图location=10001/0/0/0（旧240477/131841/7446），pending=null，已交话本确认
+  是否明确默认出生语义或返回坐标丢失，identity不手改存档。此核对尚待其结论。
+- CURRENT complete/user/no live操作。最终新freeze后仅普通手动角色列表，备份归档QA选角授权输入，
+  保证无误自动进入；现在不start。证据static/identity/skills_page_water_landing_end_20261102.json。
+
+11/2 上轮：页保护只读/同Soar carrier落地版启动历史
+- 核f35fd972.../110冻结源，备份与启动前后全部相同；唯一备份135931_1d54544a，共1561文件。
+  本次仍同现有yuan1有限15分钟QA，记录续期证据；record.native_autoselect与备份实际输入
+  SHA6c700ab431b2741e9e329ea7ee5c1433c73dca7e758ea7331713215e6d19168b一致。
+- sessiond5b25e2b37fe497d9410e294a071417e，game83780/created134380728167620132，
+  owner46204/created134380728056251200，server54197，running/attached/fallback_ready。
+- 观察已原生local_role_selected yuan1，真实roles文件/全items/钱包仍同本次备份；
+  CURRENT=dungeon_skill_qa，identity无输入/RPM/synthetic320/并行重启，后续正常消耗和计时不回滚。
+- 本版仅在既有预算内改Water逐页只读保护查询及同已接受Soar carrier+31落地；
+  实际known/roll/上下轨迹/伤害仍交话本验证，不把启动/静态检查当实机通过。
+  证据static/identity/skills_page_water_landing_start_20261102.json。
+
+11/2 上轮：4572关闭历史（两处窄替换已在上方新启动包加载）
+- 话本结束本轮普通charge stage2实测及所有live操作，identity唯一正常STOP。
+  record complete/cleanup_errors[]，replay restored/firewall complete；110源直到停止全相同。
+- 原生自动入图、Soar stage2实际升空389cm已由话本报告；1106000落地包无物理下降，
+  Water20ms仍112B/0nodes，定位到findRangeByAddress每次全映射枚举开销，仍不能认定全运动通过。
+- 允许停止后仅替换落地carrier为同已接受Soar child原packet+31（无第二cost/伤害），
+  水中只读改完整span逐页queryProtection及同调用page cache，保留20ms/64node/16KiB/500ms/unknownNone。
+  新freeze后再统一普通启动；不在运行中换源码。本次真实v19/50格、全items/钱包与134411备份一致，
+  正常进度不回滚。CURRENT complete/user/no live操作。
+  证据static/identity/skills_water_soar_end_20261102.json。
+
+11/2 上轮：Water20ms/轻功落地版原生自动选角启动历史
+- 核8d94e2dd.../110冻结源，备份及启动前后全部相同；原owned会话均complete无清理错误。
+  同现有yuan1过期QA授权按允许续期15分钟，前后SHA留证；本次grant SHA07094447d4d3923d1a52f7394e73d58d0b0355f246653177a4ffb2e4f2afada1。
+- 备份identity_before_first_load_20261102_134411_1bf4cbf9，共1559文件，含实际QA输入。
+  session4572a1907eb1408ea351b29ba5a270d6，game107020/created134380718776592369，
+  owner96840/created134380718665716814，server59884，running/attached/fallback_ready。
+- record.native_autoselect与备份SHA及现有actor精确匹配，观察时local_role_selected yuan1，
+  真实items/钱包及offline_roles仍与本次备份同；后续正常技能消耗/恢复不以字节未变为门槛。
+- CURRENT=dungeon_skill_qa，identity无输入/RPM/synthetic320/并行重启。交话本验证Water known比例、
+  翻滚、轻功2/5段实际升降、打坐取消和新入口伤害；尚不宣称本版运动已实测通过。
+  证据static/identity/skills_water_soar_start_20261102.json。
+
+11/2 上轮：2e0原生自动选角QA关闭历史（后续窄修已在上方新版加载）
+- 原生Auto0自动入yuan1，本轮无崩溃；话本报告scene/native samples稳定。identity唯一正常STOP，
+  record complete/cleanup_errors[]、replay restored/firewall complete，109源直到停止全相同。
+- 实测Water4ms预算几乎全unknown/nodes0，roll被保守拒；Soar全弧线实际只应用终点Z、未真升空。
+  允许停止后解冻优化严格有界Water采样/低频，保留unknown三态；恢复升空上端点+同场景/存活/
+  新鲜原地面1.2秒owned physics landing31，新Soar须取代旧落地lease。新freeze就绪再唯一普通启动。
+- 真实yuan1 v19/50格、全items及钱包与131622启动备份相同，正常MP消耗恢复/XP与进度不回滚。
+  CURRENT complete/user/no live操作。证据static/identity/skills_native_autoselect_end_20261102.json。
+  此次无崩溃不单独证明上轮崩溃原因；运动仍有上述未通过项，不宣称全技能完成。
+
+11/2 上轮：原生限时QA自动选角版普通启动历史
+- 核923259b2.../109源，启动前后均相同；新增selection五个临时边界测试本聊天复跑全过。
+  初始15分钟QA文件在核对时已过期，未启动游戏；按同一授权仅续期同actor281475032260659，
+  保留前后SHA/JSON证据native_autoselect_grant_renewal_20261102.json，话本亦确认同意此续期。
+- 备份identity_before_first_load_20261102_131622_09fe8fa3，共1556文件，包含此次实际QA输入。
+  native_autoselect.source_sha256=3abcf2f4776e0d026c2f445ec37129acbdf8a8a0b7dfa9eac199abf11994c519，
+  与备份输入一致，launcher同一个immutable actor用于原Auto0与回包首位。
+- session2e0f49afd45e41fab1354ba1a75b5c6b，game95848/created134380702292626995，
+  owner98896/created134380702173247198，server58762，running/attached/fallback_ready。
+- 交接观察已local_role_selected yuan1，offline_roles.json仍与备份原字节相同；
+  本聊天无输入/RPM/synthetic320，CURRENT=dungeon_skill_qa，保持运行供话本原生入图/172自动QA。
+  证据static/identity/skills_native_autoselect_start_20261102.json；尚不宣称运动实测通过。
+
+11/2 上轮：4426已正常关闭，完整日志有后续选角/技能请求，来源待核对
+- 更正：话本先前观察时两次Sky点击未生效；整会话最终日志实际有320一次、172六次，
+  12:41:49选中yuan1，12:42:15至12:42:49有技能请求；不能将先前观察当整会话无选角。
+  本聊天未发任何输入/选角/技能，来源未知，已交话本只读核对，暂不能据此认定运动通过。
+- identity唯一STOP，complete/cleanup_errors[]，
+  replay restored/firewall complete；107源在停止复核时全部一致，角色进度不回滚。
+- CURRENT complete/user/no live操作。确认停止后才允许话本解冻helper/factory/RoleList/launcher窄接线，
+  后续新freeze未就绪不启动。固定限时QA actor读一次，同immutable值决定原AutoSelectCharacter0
+  与临时回包首位，不改真实roles/不删角色；无有效QA时仍原_1和列表原顺序。
+  原PE依据native_autoselect_proof.json，未采用替换ServerCfg或自建输入助手。
+  证据static/identity/skills_native_ui_entry_end_20261102.json；不据此宣称新运动通过。
+
+11/2 上轮：同版原生UI选角对照诊断启动历史，崩溃原因仍未定
+- 仍15e61c3d.../107冻结项，备份及启动前后全部一致，无生产源修改。
+  备份identity_before_first_load_20261102_123738_ea3f3e01，共1550文件，保留正常v19真实进度。
+- session4426fd1f08794b9c9df3fa6658d42508，game115544/created134380678807854149，
+  owner106120/created134380678694932622，server62413，running/attached/fallback_ready。
+- 观察时selected[]、9份role JSON与本次备份同；仅为该时点，后续以实际日志为准。
+  CURRENT=dungeon_native_ui_entry_qa，identity无输入/RPM/选角。话本使用ComputerUse原生UI选yuan1，
+  本次不用synthetic320；若管理员输入受限，由其与identity另协调正常权限方案，不建输入助手。
+  证据static/identity/skills_native_ui_entry_start_20261102.json；保持运行待话本验收/排查通知。
+
+11/2 上轮：第二版5ec入图后异常退出（当前已按上方相同源对照启动）
+- 原owned记录complete/game_exit_code=0xc0000005/cleanup_errors[]，replay restored/firewall complete，
+  无其它active owned会话。107冻结源直到退出均未变；未收到重启指令，不再自动start。
+- 话本报告normal320已到Core/18原回复/D47/scene_ready后退出，尚无首个player sample或172。
+  本轮不能视为运动/落地live通过。客户端本地选角上下文及新StatusWater采样仍待只读排查，
+  均不能先认定为原因。CURRENT complete/user，诊断由话本继续，本聊天无live操作。
+- 真实yuan1 v19/50格，全items及钱包与122859启动备份相同，正常进度不回滚。
+  证据static/identity/skills_release_v2_crash_20261102.json。此前启动/交接记录如下，现已结束。
+
+11/2 上轮：轻功/水中事实第二版普通启动与自动验收交接历史
+- 核15e61c3d...冻结107项（含215 category固定data），启动前后无变化，原会话均complete无清理错误。
+  唯一备份identity_before_first_load_20261102_122859_812df3ee，共1548文件；普通入口启动。
+- session5ec25d78115d426ebbfbdd437ff3bbee，game104048/created134380673621324532，
+  owner96840/created134380673507027757，server65037，running/attached/fallback_ready。
+- 交接观察时日志无local_role_selected、无partial行，9份role JSON与备份相同；
+  仅是该观察时点，后续选角以实际日志为准。yuan1 v19/50格/8见合/旗1/银两989181保留。
+- 本版category data在启动前已存在，可在正常activate绑定；Root可normal320选现有yuan1再172自动验收。
+  CURRENT=dungeon_skill_qa/identity_live_operations=false；本聊天无输入/RPM/选角，不并行重启。
+  证据static/identity/skills_release_v2_start_20261102.json；尚不能把新启动视为轻功落地live通过。
+
+11/2 上轮：3e8自动验收结束并正常停止（窄修现已在上方新版加载）
+- 话本已完成本轮normal172与只读/组件探针，明确所有live操作结束；identity唯一正常STOP。
+  session complete/cleanup_errors[]，replay restored/firewall complete；冻结104源直到停止全部未变。
+- 真实yuan1已正常保存v19，50格、全items、钱包、installed_bags逐一与启动备份一致；
+  杀意正常活跃恢复至1000/1000，未回滚角色进度。CURRENT complete/user/no live operations。
+- 话本报告normal172翻滚真实+300cm、MP扣70并10/2s恢复；1101700升394cm/前195cm后悬停，
+  原31地面组件可落地。待修完整弧线末点、StatusWater只读事实、CLI授权snapshot.parent路径。
+  这些尚未加载/复验，不宣称所有技能完成；当前可解冻静态窄修，最终新清单就绪再统一普通启动。
+  证据static/identity/skills_release_end_20261102.json；原启动/手动选角更正记录如下。
+
+11/2 上轮：合并技能修复普通入口启动与自动验收交接历史
+- 核c6238275...冻结清单104项，启动前后无变化；92py编译/入口检查由话本提供，
+  本聊天唯一执行备份及普通启动。备份identity_before_first_load_20261102_114937_2e29687d，1542文件。
+- session3e8f7f6a3c544befbf3db88f1ecc724e，game91660/created134380650098635252，
+  owner93960/created134380649987552015，server53289，running/attached/fallback_ready。
+- 更正：用户已明确是手动选角进入，11:50:59 normal320/11:51:12 yuan1已选，早于首次交接。
+  初次交接脚本因角色文件已变而assert失败，但后续通知误称仍角色列表/9份未变；现已纠正。
+  入图后已确认仅正常v18→19、saved_at、XP4活跃恢复、空fusion、活力last_update变化；
+  HPMP/钱包/全items/50格/installed_bags/旧cultivation/其它identity均保留，不回滚真实进度。
+  本聊天未发选角/输入/RPM，CURRENT窗口=dungeon_skill_qa，identity_live_operations=false。
+- 话本接管固定215 Buff category纯读及首次activate immutable数据绑定，再normal320/172自动验收；
+  它接管后的正常操作/存档升级结论须另记，本次启动不能当作新技能全部live通过。
+  证据static/identity/skills_release_start_20261102.json。保持运行，后续只由identity统一stop/start。
+- 215原category已由话本纯读成功并写固定data；已核activate每次调用在same-role early return前
+  先bind，因此它可正常320重新activate同yuan1后绑定，不需重启/热改。整窗仍归话本验收。
+
+11/2 融合schema19定向兼容（源码待最终统一加载，真实角色仍18）
+- 最新：所属任务已重建来源，唯一失败项与七项兼容定向复验8/8通过（3.45秒），
+  5个相关源测试前后稳定、9份真实role JSON未变。先前84项中83过的历史保留，不相加冒充独立总数。
+  新证据static/identity/fusion_v19_identity_compat_recheck.json；资料来源pending已解除。
+- 新增static/identity/test_fusion_v19_identity_compat.py七项临时Store回归，使用保留备份副本，
+  真v18只读迁移/逐JSON字段19保存、50格/8见合/旗1/银两989181与所有身份/限购保留；
+  powers4缺省/显式0/非零437及pet_pro均保留；HPMP旧writer不清XP或fusion。
+  真实Cultivation融合/重试/分离不改其它状态，第一次写盘失败不改原18文件。
+- 查出v18可夹带未来fusion，话本已修复空/非空皆拒；<8无cultivation直接新默认，
+  合法2/3/4/7老存档定向迁移检查均过。扩包旧16测试fixture已移除未来fusion，生产门禁不放宽。
+- 定向批次84项中83过，唯一待处理为fusion_catalog引用supplementary_catalog过时SHA/大小，
+  已交所属任务确认并重建来源；当前不能把整批标全过。3接口源在该26.2s内稳定，9份真实role JSON未变。
+  证据static/identity/fusion_v19_identity_compat_result.json及fusion_v19_compat_regression.log。
+
+11/2 状态核对（以下优先于此前 running 记录）
+- 最新：第二次joint诊断5aa已由identity唯一正常STOP，complete/cleanup_errors[]，
+  replay restored/firewall complete；原80源及新增只读工具直到停止均未改，9份真实role JSON指纹一致。
+  CURRENT现为complete/user/no live operations，不再自动开窗；允许话本解冻继续静态实现。
+  7份成功捕获保留，固定14根root_capture完整但closure=false，35条deferred明确保留；
+  optional64及closure128/depth8的两次失败原证据不覆盖。用户未选角色/无进图/无新技能live验收。
+  总证据static/learning/5aa04bf06ca9409c98864b9e1849ac20_lifecycle.json。
+- 09:55 第二次joint诊断运行中：5aa04bf06ca9409c98864b9e1849ac20，game113644/
+  created134380580680958660，owner95348/created134380580569476603，server50549，attached/ready。
+  全80固定源核对b772c46...吻合，备份095402_9fc5608d已补齐清单，共1520文件。
+  停角色选择页，话本顺序采集learning/fusion_motion/entry_buff/common_buff原条件，
+  不使用normal C2S控制、不进图；待所有采集进程退出及完整性确认后identity唯一stop。
+- 前三批成功，原Common optional因100 ID+9 Group超过64护栏在RPM前拒绝，旧error保留。
+  已审独立补采helper d62a10...与固定manifest c79853.../212779B，严格按同会话字面来源
+  分64与45键，每part4MiB/10s总8MiB/20s，无任意ID/重试；6个mock临时回归全过。
+  原80冻结源仍未变，允许话本同窗执行一次；helper/manifest/test已补入备份，共1523文件。
+  22条动态unresolved引用保留，不把literal采齐当作全部动态语义恢复；另17原CastSkill依赖待审。
+- Common Buff两part已成功，4235440字节/2.7687秒；原optional拒绝证据保留。
+  最后CastSkill原source重验实际18个外部literal（前述17为早期估计），server4/client_prediction14。
+  已核wrapper16e88e.../pure reader a3f202.../manifest55d737...，6个边界mock测试全过，
+  原80源仍稳定；只许同5aa唯一一次按原声明闭包<=128/depth8、每part1MiB/10s纯读。
+  固定源/测试补入095402备份共1527文件；等reader退出与资料完整性确认后正常stop，不进图。
+- Cast server4已完整，30404字节；client_prediction触发原closure128/depth8边界，错误证据保留，
+  不扩大旧上限。原80源仍未变。只同意审查独立固定原14根root-only补读设计，完全不递归，
+  root_complete与graph_complete须分别标记、deferred edges保留，不按分区名字臆测原clientSkill。
+  新helper尚待SHA/tests核定；读完14根即收口当前诊断，未知更深图保留pending供静态研究。
+- 最新：固定14根helper已核定wrapper2dec4d.../plural pure reader24a94c.../原manifest55d737...，
+  原80源仍稳定，4个无outgoing lookup/不递归/完整性/独占产物mock检查全过。
+  已交话本同5aa唯一执行，原失败文件保留；root_capture_complete与closure=false分开。
+  3新源/测试补备份现1530文件，待reader退出即正常STOP，不在该诊断继续扩大采集图。
+- 09:17 本次诊断10ffa已由identity唯一正常stop，session complete/cleanup_errors[]，
+  replay restored/firewall complete，源67项指纹直到结束未变。CURRENT现为complete，无live操作。
+  一次owned纯RPM学习资源采集成功：45根+子项共61条，无missing且stable，164728字节，
+  native_calls/process_writes均false；无角色选择或进图请求。角色JSON与备份指纹亦已对照。
+  证据static/learning/10ffa12ac38d4a91a29f147a0deeaa6d_resources.json与同前缀_lifecycle.json。
+  仅允许后续静态实现解冻；本次不作为新技能战斗实机验收，不自动再开客户端。
+- 09:15 诊断普通启动已就绪：10ffa12ac38d4a91a29f147a0deeaa6d，game21316/
+  created134380556979324496，owner111516/created134380556865859849，server53334。
+  attached/fallback_ready，尚无角色选择/场景事件；仅供话本固定学习资源纯RPM。
+  源冻结清单4a131911...全部67源指纹吻合；备份091435_989f9ac3已补齐清单，1503文件。
+  本轮为诊断而非最终上线验收；保持源冻结，采集结束后由identity唯一正常停止。
+- 话本申请一次角色选择页原资源纯RPM诊断启动；已要求短暂源码冻结、入口导入检查及SHA。
+  全100份owned会话均complete且无cleanup_errors；尚未收到ready，尚未启动新进程。
+  本次诊断仅固定学习资源、不要求用户选角色或战斗，与最终技能上线验收分别记证据。
+- 用户再次确认商蓉四种补给首次打开、关闭重开均正常；原实机证据仍为65b会话，
+  static/identity/supply_deferred_open_live_qa.json；不将此次回复视为新会话自动验收。
+- cd1c 原始session记录已complete，finished=1793547694.7058482，game_exit_code=0x0，
+  cleanup_errors=[]；旧game113808与owner110552均已不在。CURRENT此前running已过时，现修正。
+- 当前无本聊天live操作或待运行重启；仅保留identity为后续唯一stop/start执行方。
+  话本正在静态研究剩余技能，待源码冻结及自动矩阵完成后另行协调一次普通加载。
+  真武/丐帮新增修复的实机结论仍未补齐；不宣称全职业或所有身份玩法完成。
+
+本次合并包普通入口已启动，尚未完成入图/战斗实机验收
+- 话本随后明确本轮不再运行CLI/RPM/UIwatch或场景修改，CURRENT现已恢复window_owner=user。
+  用户正常进入即可使用新源；真武/丐帮新增修复仍不能宣称live通过，不要求手动战斗。
+- 应话本最终源冻结及既有人类统一重启授权，由identity唯一执行stop/start。
+  原65b complete/cleanup_errors[]；备份identity_before_first_load_20261101_233542_884fc3ea，1488文件。
+  真实yuan1保留50格、银两989181、镖旗1/日已买1、棋子8；原powers仍0/1，未送满杀意。
+- 新session cd1c74eea36248f5b3e8fc92049b8461，game113808/created134380210176230689，
+  owner110552/created134380210066975190，server64622，running/attached/fallback_ready。
+  当前没有local_role_selected或scene_ready，启动日志无connection/handler error。
+- 启动时曾交window_owner=dungeon_qa，现已按上方更新归还user，identity_live_operations=false。
+  identity不再输入/读进程/改场景；后续仍由identity统一stop/start。
+- 不用旧65b portal指针；新角色选择后才会发布新门户。此次不能宣称杀意/新技能实机通过。
+
+杀意XP4源码兼容回归历史（原65b运行期间完成，现已并入上方启动包）
+- 话本任务修改XP4可选存储、Items/Mall/HPMP对齐、GM恢复语义及fresh场景绑定；
+  Store版本仍18、legacy仍HPMP。原max/restore字段已证，但每活跃秒恢复是明示本地策略。
+- 本聊天完整身份802项/333.390秒通过；额外非零XP身份6项/16.072秒通过，
+  涵盖音乐完成/IO失败/重登到期保留显式0、不治疗，宠物繁殖/改名/释放、购买及烹饪。
+- 查出自动XP写盘异常原会传播到ReplaySession并断线；话本已加2秒退避、30秒日志限频，
+  不积攒失败秒数，不提前发DA3，日志OSError不吞已成功提交的资源包。
+- 最终23项/17.930秒通过（含真实Items+ReplaySession错误隔离2项）；与上述组有重叠。
+  Items段SHA bbf81e15498ca3ffd10b12df1afa5be4ca7eafe7dd3874e23cb8cfa059f5be9f，
+  测试前后该段稳定；同文件Skills/Runtime仍由话本继续开发，不能把此结论当全源冻结。
+- 证据static/identity/power4_identity_compat_result.json；
+  完整log static/identity/regression_20261101_power4_compat.log。
+- 回归期间未输入/切图/采集客户端，也未重启65b；随后已按上方最新记录统一加载。
+
+21:00 最新补给修复（以下优先于旧窗口/部署状态）
+- 原入口重启65b19ffb1e734b85860f414ad20e25c2，game92732/created134380113651861812，
+  owner114420/created134380113539144641，server56814。当前公图九华10001，五毒yuan1。
+- 商蓉3023四补给首次开店、关闭重开均用户确认正常。本次65b无手动补发商店报文。
+- 修复Identity漏存terrain桥、合法非零tag7 reserved误拒绝、Interceptor延迟提交自误判；
+  最终按原链先prepare目录，再仅发首个action1。库存action9不能给普通店重建新页，
+  不再把其cache-ready当作普通新页已显示。prepare不要求currentShop3023，lookup仍严格3023。
+- 准备超时10秒/换店/场景距离失效取消；open_sent前拒绝购买；不修改原4156/原2225数据。
+- 实际旗+1/-5000余9，铲+1/-5819余19，总-10819；钱包989181、普通格50、旗1重登保留。
+- 详见IDENTITY_SUPPLY_UI_QA_1101.txt与static/identity/supply_deferred_open_live_qa.json，
+  独立原链审计deferred_open_native_audit.txt/.json。相关Python与36个JS模型检查通过。
+- 备份identity_before_first_load_20261101_205431_2d04619b（1474文件），商城/话本共享源码保留。
+- 其余身份总任务仍有未完成项：音乐回蓝/余音等终端效果、城市剧情社交扩展、
+  未证实原规则的天赋属性；纯审计还记录制造IO失败重试重抽的后续修复需求。
+
+18:15 最新：以下优先于18:00及以前
+- 用户明确批准宠物本地遗传。pure identity_pet_propagation按原73表概率整数解释百分比、
+  先双生再各子变种，未变种父母50:50，品相向下均值且不少于原iPurityMin；原表没有
+  iPurityMax，保留max=None与wireI32边界，不假造原上限。技能领养时用子代原池。
+- NativePets正式接Propagation，原hunter26经真实paid C4F链可达：120→10→101→13→15→16→17→26；
+  26原成本56000历练，C63[30]原值1（不同于Radar42/43原0），能力按C3C实际已学核对。
+  原费用money0银两1000；两普通空位/雄雌/同模型/原浮点年龄与冻结/次数。原原生错误恢复。
+- 先保存不收费pending seed，主结算父母次数+费用+子代cages+收据一次提交；失败跨flow/
+  重登/favorite更改不重抽。新繁殖12/12、原Pets12/12、原协议4/4实际临时Store回放过。
+- Schema18新增可选NormalItem.pet_pro，subtype17原normal24B后20B(actorQ/actorQ/purityI)，
+  原decoder离线验证。旧17无扩展可迁18，17伪塞pet_pro拒绝；不把品相串fish_weight。
+  独立bound1/count1/GUID笼子，move/swap/sort保留品相、拒合堆。领养显式传品相入owned。
+  新原全125关联中110exact笼子；旧90全部保留，73配对所有96子代均覆盖。原15错配复杂拒。
+  背包/Store只处理此可选字段，原17扩包/批量gift/writer均保留；不手改真实存档。
+- Root专项：库存迁移/IO/移动/整理/legacy4过，52items、35Store、legacy8、activity3、
+  主Career6/54s、cleanup2过；UI Predicate Python4+JS回归过，原ordinary最大464支持，
+  不使用special300凑繁殖两空位。未无依据再次扩大696回归。
+- 859ce已按话本ready唯一正常stop，complete/noerror。备份181220_2b700bd0/1396files；
+  停止前原save17/50普通格/8棋子/30items及通关奖励保留。普通入口唯一启动
+  e4233e03892747ff8c2f1303a6652c52，game104208/created134380015698285438，server49757。
+  用户已确认yuan1“已进入”，本轮没有采集，整窗立即明确交话本01a18f60...。
+  CURRENT已owner=话本/identity_live_operations=false，不输入/切图/重启。
+  新包同时加载话本20m preview几何修正；其模型/原镜头验收仍由该聊天持窗进行。
+- 高级旗用户已明确选择本地规则5000游戏银两/每角色每日10面，原4156天魁币保留。
+  Native stock42B只有价格三元数值、不含币种；原2225 money7百业令且shop_ids空，
+  仅server追加stock会被原32D8720当前shopcache无条目忽略。不能假称UI显示或按天魁币图标
+  收银。compiled正只读闭合安全cache插入/构建路径，后端纯政策由native_buff准备，未上线。
+- 原固定1001701身份玩法参与礼的五项奖励完整含10301022×10；旧Gift编译排除原因只是
+  4022007原IdentityEquip未合入，detached编译已证可修。已把来源/精确脚本交商城chat自身
+  Gift区恢复；不免费赠盒，不把它伪装缉拿原随机盒/可持续来源。
+
+18:00 最新：以下优先于16:10及以前
+- 统一全身份696项/210.105s全部通过，结果regression_20261101_music600000.log；
+  主共享新Music profile4、scene cleanup2、growth5、progression含Career11也通过。
+  production Music69/free47均过，最后同对象close→initial原剩余161检查20项再次过。
+- 用户10分钟政策已生产启用：native_identity_music.py真实起演冻结强化，原整曲elapsed与durable
+  起演收据核准sealed proof，熟练度/lease/HPMP/preparedprofile同事务；仅成功后动态161/162，
+  存储response无旧满600000ms包。旧请求不重发或续期，无active poll也到期，跨地图/重登剩余。
+  sharedcompose临时五维只派生一次且不计永久功力，prepare_music_profile夹当前HPMP不回血。
+  原Buff数值/实际等级；完成激活/等级关联/TTL明确用户本地政策，其他曲终末/余音/恢复仍缺。
+- 话本共同原子保存修复已冻结：legacy.atomic_replace供两个writer共用，同一flushed临时文件
+  仅Windows占用至多6次/0.30s，永久/非占用失败仍保留旧state并抛错。原有版本17字段和
+  music owner validation保持。其真实锁/保存61项，CLI24项过。
+- root已唯一普通入口启动859ce547998b4730a524f71153c81794/game111240/
+  created134380000816323498。备份174701_70f0dc88/1380files，用户已回复“已进入”yuan1。
+  50普通格/8棋子/话本已得奖励保留；本轮不重复商城QA或开箱。
+- 获准纯RPM175115成功后子进程45180退出，窗口明确整窗交话本01a18f60...，
+  identity_live_operations=false；CURRENT为准。无输入/切图/重启或新采样。
+  话本报告859ce三Boss脚本46.6s complete，实际击败/领奖/返江南且无存档断开；
+  模型是否入镜仍有黑暗/空房间问题，它继续持窗，不要把镜头成功当模型验收通过。
+- 新原表activity_resources_20261101_175115.json SHA
+  cb758bb302aae711d558f298200c088d60721f785927dd2e2056fc4a1b32bea8，map10011/RID281475032260659。
+  两Normal exact全21069扫+ShopItem全14343扫：2100103无货架，仅说明用于身份店换工具；
+  10301022原说明61级后、缉拿/挖宝产出或天魁币兑换，货架仍2225/4156。
+  真实130级缉拿只产1000049，其RandomBox1300006未恢复，不能凭说明假造掉率/数量。
+- 宠物繁殖原费用已闭合money0银两1000，不含碎银；原73配对catalog/pure资格8项过，
+  包括50/464扩普通背包空位、原float32年龄/冻结/bit5、雄雌同模型/次数/天赋门控。
+  遗传服务端算法仍缺，已向用户问原表按百分比、双生新品种、父母回退、均值品相/子代技能池
+  本地方案，等待答案后再生产结算。禁止在未回答前选择该dependent规则。
+  新证normal item subtype17为stPet_pro的invitorQ/acceptorQ/purityI原20B，正在独立闭合
+  codec和ActorAddPet品相消费；不能把fish_weight冒充品相，尚未改Items/schema/真实存档。
+
+16:10 最新：以下优先于15:00及以前
+- 当前唯一live c75548029c114aa5947ede6d9b41fa11/game111612/created134379927419015058。
+  15:45普通入口启动，用户确认地图/角色/背包“正常”，窗口已交话本01a18f60...。
+  当前状态以IDENTITY_SHARED_WINDOW_CURRENT.json为准；root只离线代码，不抢窗口或重启。
+  最新可恢复备份identity_before_first_load_20261101_154520_4f7a4ffb/1356文件。
+  50格、8个45002601棋子、无旧自选箱；不回滚或重复发奖。
+- 上一98cf批量7箱已成功，随后话本10298因原1BD裸32B回声被FrameReader误读超长包断开。
+  话本已修为仅本socket近期实际发送1BD逐字节匹配且只忽略一次，12项检查通过。
+  ff0远Boss地面采样失败已修分段至多80m/保留50m/总2.5s预算，未击杀或消耗验收授权。
+- 猎户耳聪/目明实际已学42/43门控与100015 Radar10分钟/1小时CD已加载c755；非C63灌1。
+  实际1113 v2原persist Radar已采获151239 SHA4405af7e879461764e5fe7bc7f72e2f11a64d54765e3c426e6eca398e2fedd3e。
+  来源/运行原类/性别体型case严格复核。原技能CD UI绑定尚缺，不制造假ID。
+  其后method5 self忽略无关selected尾hint的窄修尚待下一次加载。
+- Coordinator已修committed transfer的Identity.close通知排队，handle/poll前置排空，失败Travel提交
+  不提前close；真实临时Store+Travel两项检查通过并随c755加载。
+- 上一全身份637项/202s通过，主Career6项/42s通过；随后Music补丁尚未再跑全套。
+- 用户已明确玉人歌/水云游/破阵子整曲自身增益10分钟，重登保留剩余时间。
+  原20个flat Buff数值与实际已学强化级已证；起演冻结强化、整曲服务端elapsed、真实起演收据
+  生成sealed proof。等级映射/完成激活/期限均明确本地政策，不声称恢复原服务端TTL。
+  identity_music_local_gain候选12项+原Music59/Performance47已过；agent正在生产Music接线。
+  root共享profile/state/Store ownactor/prepare_music_profile/_commit now_ms接线已写，
+  4项新实际profile/临时Store测试通过：五维只派生一次、永久功力不变、完整提交失败无变动、
+  原同请求重试不续期、到期/重登保留当前HP、外角色lease拒绝。增长与旧等级检查随后回归。
+  此音乐源尚未部署到运行游戏；不hot attach、不改真实存档。
+- 宠物自主繁殖已找到原73行费用/配对表、26培育技艺gate、原雄雌/同模型/年龄/次数、
+  两空位和产出笼子协议。原双生/新品种/遗传结算及费用钱包尚待闭合，未生产伪算法。
+- 高级镖旗原货架仅40高级百业令或80天魁币；天魁币ShopCost19实际余额9。现无稳定原令牌
+  产出链，不把银两冒充天魁币。agent准备exact2100103/10301022最小原表补读。
+
+15:00 最新：以下优先于14:17及以前
+- e576已complete，14:45左右原跳跃1105013+selectedTarget合法变体经native_jump外逸ValueError
+  掉线，话本已窄修捕获+记录return[]/5tests。不是身份报文再断；原游戏exit0xc0000005。
+- 当前实际唯一live ff0d18d02ac54363905d850f322985f3，owner107516/game102448，
+  gamecreated134379892133694031（约14:46:53）。可能用户手动普通入口启动；root没再次start。
+  背包chat已在新会话完成18包50格/保证4箱/单选棋子QA并释放给话本；后又发现批量自选请求
+  未支持，它在补批量，不碰其商城源。话本当前窗口所有者，正在只读NetSystem收包暂停/3FD。
+  绝不另启/stop/切图/输入。三方用户授权仍有效。root已同步状态，不反复让权。
+- root核source mtime：hunting+policy14:39、activity_effects14:30、City14:08，早于ff0启动，
+  所以150%/9类真实天赋/City/NPC补丁已随这次启动加载，无需为了这些再重启。flag metadata
+  仍135625旧值但enabled逻辑相同；prepare_deployment generator已加用户150%政策供下备份更新。
+- 用户明确选“基础150%”。已正式生产NativeHunting.quote接calculate_approved固定150，
+  原ATK50..600flat全蓄力、原Crit4..20%概率、会心+6..30百分点；C63[14/25/26]strictSHA。
+  prepare冻结talent_core，oldpending拒release再正常cancel；server shotID/rid/generation冻结roll，
+  receipt保存crit/roll/C63/normal/nominal；hit_sync truecrit。原箭/HP/活力/Practice/皮革同tx。
+  root新activity3+射猎talent10过，agent相关33distinct过。没有免费解天赋/加历练或余额。
+- 上一统一全身份604项/198s全过（在150生产接线前）；新射猎后定向13已过，尚未再全跑。
+- 第二纯RPM已在话本明确20sec窗口内完成并退出：activity_resources_20261101_142136.json，
+  e576/map10011。原余音Group340016/22/23→actualIDs与4child+Buff100015已读。
+  spectator global67F0E70→B5F16AC0/vt576F5C8/+8=0前后stable，此刻未观战；已发话本。
+- 20个音乐flat buffs真实已恢复pure identity_music_effects.py + music_effect_resources.json：
+  MaxHP700..2000，水云游五维60..130，破阵35..130；source primary6/fight169不预派生，
+  同Group去重/互斥/expire/ownscene。37Music+47旧回归过；尚未挂profile/Music，因原song→main/
+  实际grade/TTL待leaf。不能把HP上限当回血，不能猜desc回血tick或最高buff等级。
+- 只读compiled已穷举Common/UI/data_*SFC与13个MusicTable callers：Rhythm_time只是UI倒计时；
+  learnSkillid+74全17行0。原talent13玉人歌→deco251010101..106 target3000023；文士63水云游
+  →251010701..707 target3000043；乐伶14破阵→251010901..904 target3000049。尚不能当实际施放边。
+- 下一批script已接--music-leaves-only --current-map，helper identity_music_leaf_reader固定15:
+  3000011/18/23/43/49/73/74/83/84/85/86/95/96/1030/1031，保留exact/group所有rank标签。
+  同一64MiB预算从原Add/PreCast/Logic AddBuff第三arg flag0纯数字常量最多32实际BuffID一层展开，
+  完整C0/9函数/source provenance，不递归CastSkill、不把Group当ID。7fake/实际extract tests过。
+  script同分支还接read_hunting_radar_behavior exact1113（4MiB）。尚未运行，等话本释放短窗口。
+- 猎户17重大原证：ErrorMsg9008=ERR_muming原Localization两份同文“你进入凝神状态，方圆50米
+  的小动物会显示在小地图上”，native1B21560仅显示不改ctx，绝非施放拒绝。910033 raw+3C=0
+  走普通172、method5原sender强制targetself。原Logic AddBuff100015/600000ms、CD3600000ms。
+  不需新opcode，不应豁免所有9008。报告HUNTER_910033_PRECAST_AUDIT_1101.txt。
+- 100015真实group+70=100015、dwBehaviorID+20=1113、A8 Param5000，9脚本空。
+  原CBuffBehaviorStateBehavior vt54B4010:Add19FBB20对Radar/Radar_All→2F21320(global67F0C10,
+  buffID,range,all)，Remove→2F21570。manager C8最大range/CC anyall；minimap2379FC0最终setPetArray，
+  3D50m、NPC+5D4==-1、BC4bit4、运行时类别3908筛0/2/3或1，种类不能乱叫AnimalTable enum。
+- 42/43门控已确证不是C63值：2FAAAAA1从原Talent enAttrEffect1+144/2+160建manager13E8 map，
+  每条三元组(identity,talent,requiredlevel)，2FAD110→2FAA7F0查C3C已学level。42全表唯一
+  row6047=(7,17,1)耳聪，43唯一row6096=(7,30,1)目明。保留原C63=0，不灌1；真学习即门控。
+- 原1113资源仍需上述pureRPM取实际Radar/Radar_All。reader identity_hunting_radar_reader.py已好，
+  world398 BuffBehavior table+78vector stride78，+90hash/+98buckets/+A0count，1113%count取链
+  node key0/index4/next8→element+20 exactID；casevec+58 strideB0、case+8 compact common，
+  Q ptrvec+8和meta vec+20 stride4{type,reserved,count}，type44 referent28B/atom+18 UTF8。
+  所有header/vector/row/case/meta/ptr/state/string前后稳定，10fake tests过。不执行native/不挑case。
+- 共享传送清理缺口已告话本但root未改：Coordinator.transfer_scene(False)忽略Identity.close返回
+  music/trap/1140/pet通知；将来需scene_cleanup内存队列在handle/poll结果前置，Travel提交前不close。
+  当前无active身份故这不是3FD根因，等话本共享源定位完成后协调修。
+
+14:17 历史：以下优先于13:57及以前
+- 统一普通入口启动成功：session e576b421ca37464988869c88286d5a57，game110148，owner105740，
+  created134379862471313755。用户已确认yuan1进入江南10011。实际5B37DE修复已避开原登录断线。
+  全身份最终首个稳定包574 tests/172s全过；当时source主career6过。
+- 14:00:26纯RPM成功activity_resources_20261101_140026.json，SHA
+  4e416162784e12f2533632e6dcea858b296d763fb47b6aa308e9810d64f3e696。
+  exact17music/15driverBuff/同号SkillData、25NPC、3CityMap；总实际约100MB，预算剩167566008。
+- 窗口已明确交给话本01a18f60...。其自动10298入图失败：scheduled3FD已发但无D47，
+  仍江南；Travel超时退原图后loading=true。对方正在排查，不要切图/输入/采样/重启。
+  root独立临时实际Coordinator+Identity+TerrainBridge证明transfer.prepare=False正常post
+  identity_context_scope=None与npc_scene_context=None，Identity.close无异常不改3FD。
+  实际hook无error，native context query已返回region6/正确clock；真实post投递仍对方查。
+  下步仍该聊天回江南释放→商城/背包实测；我不抢窗口。用户授权跨聊天协调仍有效。
+- 真实角色source17，无手改：vitality64000/max64000/restore_sec60/count640；identity2文士
+  第一槽，talents[]/exp0。初阶需正常玩法赚历练，不授免费全树。钱包原银两1000000。
+- 新增source（当前live未加载）：identity_activity_effects exact6已接_core，解除有consumer的
+  陷阱范围/时长/数量/走兽率/宠物容量/行商额度。3真实C4F+strict compose/扣exp/C63变化/
+  replay/reload过。其余344有效effect level仍缺consumer，不能全白名单。
+- 新增source（live未加载）：City.observe_activity+main4/C/172 hooks，已验证fresh工作anchor
+  临时绑定session/scene/owner/instance/map/movement对象+revision，合法输入撤；1.01秒安静窗
+  防TTL内旧fresh重授；缺样本未动可完成有限在线站定工作，活动后缺样本pause不回补。
+  global1秒TTL不变、断线/death/场景变停止。12新City tests+旧17过。
+- 新增source（live未加载）：identity_native_npc_metadata与identity_npc_verified_catalog，
+  14原publisher+broker只升级native_verified/evidence，字段不改；10原61–95宝藏怪fixed属性
+  加入保留旧5。source_files()已并入nativeTreasure._source_epoch。nativeTreasure22/主career6过；
+  agent另metadata5/新lower2真实付费spawnHP重登/逐10怪验证、相关91过。
+- City地图202618真实root level_010HZ/sub planes_202618/prmt0，原client AreaItem及原server
+  designer均齐，city_current_map_bindings.json有证据；不改成10010alias。
+- Music新derived校验identity_music_resources.py+music_runtime_resources.json：17原曲F32时长/
+  Qin+5C/Xiao+60/驱动+54/partner+58全校对。15个340001..15只有SkillOut event过滤，
+  没有属性公式；严禁把同号SkillData或图标当真实增益。28新Music+47原回归过。
+- 已准备（未执行）read_identity_activity_resources.py --skill-effects-only --current-map，
+  使用pure read_music_effect_resources extra_exact_buff_ids=(100015,)：查原余音Group340016/22/23
+  到实际BuffID，exact340088/89 + child3000001/7/8/2149101；猎户910033已原Logic确证
+  AddBuff100015/600000ms、50m走兽探测，本批须读其type/完整定义。不能在话本/背包期间跑。
+- 继续agent猎户低阶段101/15/16/17前链审计：101原加50/100/200/400/600点伤害非百分比；
+  15原精准概率4/8/12/16/20%，16精准伤害+6..30%，基础精准倍率待证不能猜2x。
+  15前置13或14为OR，已有120→10→12→14可直接15，真正中级阻断15→16→17。
+- 原1000049六级缉拿礼脚本LuaActorUseRandomBox1300006+动态功力绑定，原完整随机奖励未找到，
+  保留缺口，不改商城礼盒已稳定代码。32付费代工节点effects=[]可学但未实现跨玩家摆摊委托；
+  宠物繁殖48DB6与7/8配对/继承/变异仍缺。禁止宣称所有玩法已完成。
+
+13:57 历史（下面10:30及更早亦为历史，不能照旧状态操作）
+- 用户已明确授权向商城/背包01a18a06-0a46-74e0-9278-a1061e611284和话本
+  01a18f60-46d8-78e0-8b99-690bbcfcedbb同步/协调。两方消息已成功发送；双方最终
+  明确交回本轮唯一备份/stop/start权给身份root，不再反复让权。当前31c7和778cdc均complete。
+- 先统一启动/一次问进入yuan1，检查登录并纯RPM曲谱/NPC/CityMap；返回江南交话本约30~60s
+  自动三Boss，再交背包实测扩容/开盒。长期身份研究不能阻塞本轮窗口。
+- 31c7立即登录断线根因37DE action7实际5B 0700000000，原parser只1B。已接受实际
+  U8+I32reserved0与旧1B，异常体在handler内拒绝不外逸；原机器码进一步证明reserved原字段。
+  Supplies/codec13 + Pets/codec16，共29测试通过；坏开笼帧decode异常也已封闭。
+- Source保留商城bag schema17/installed_bags/snapshot_packets及话本Portal preview_callback。
+  City/Merchant/Pets/Supplies已接lifecycle/typedvalidator/request；Music已接constructor/
+  initial/poll/close与REQUESTS dispatch，保留oldfree。原学谱播放/熟练度9实际Store tests过，
+  Music Buff尚待真实读取，不能把提示图标当属性已应用。Pet窄capacity UI下包已启用。
+- 用户补给选择：有价格/日上限的本地银两补给。活力选择：每分钟原上限1%，100分钟回满。
+  identity_vitality_policy已接_ensure，精确60s/640(level130)，不改原cap、不登录灌满。
+  真实cook消耗后reload1059不恢复、1060补足且保存test通过。离线旧disabled不追溯赠送。
+- 全身份564项首跑4fail均旧无连续恢复期望；已按新规则修正4个期待/跨日药物先恢复再缺额，
+  Contracts18、药物4重跑通过。其他560首跑通过。主career5过，新增City重复D47/退出重放
+  主路由集成测试正在跑。City27+Merchant26+CityMapreader3及相关65项回归过。
+- 主D47仅owned202618重复load不重置WorldNpcs sceneUUID；普通图逻辑原样。
+  City.owns_exit_receipt严格owner/nonce/原inner供main早路由，退出已回原图也能重放原成功。
+  City.initial同会话不误停工；minimized样本丢失站定改进尚未做。
+- backup已完成974文件：deployment_backups/identity_before_first_load_20261101_135625_ad6d0c2a，
+  flag enabled且新连续恢复/本地玩法metadata更新。未手改真实角色余额或才能。
+- read_identity_activity_resources.py --music-npc-only --current-map包含music17/Buff15+
+  skill340001..15、NPC25、CityMap3的有界纯RPM；无session时严格唯一ownedlive并核exe/created/RID/
+  currentmap前后一致。当前未实际新读取（无live）；reader Rhythm_time+50已纠正F32。
+  禁止Frida后attach活game；原startup已持有hooks/typedmain-threadterrain。
+
+
+10:30 后续增量（优先于10:15记录）
+- 另一聊天01a18a06-0a46-74e0-9278-a1061e611284正在“见合自选/十八格包/同类商城物品”
+  并行改同目录；它刚将PurchaseStore升级schema17，新增bag_slots/installed_bags/
+  bag_expansion_history；Mall新增snapshot_packets(容量+分批≤600records)。必须保留这些改动。
+  此chat未给发消息权限，不擅自send_message_to_thread；只读一次已确认它等待approval。
+  游戏778cdc...仍当前第一包运行，不重启他人测试。话本chat当前也active。
+- 另一聊天已批量将native_identity/atlas/capture/contracts/treasure/fishing的snapshot()
+  改snapshot_packets()。Root保留，并更新各本任务临时Mall fixtures同接口；不要回退main接口。
+  root补identity_tools.quote bag_slots参数，_tool_move传真实容量，扩容格可穿脱身份工具。
+- root已接identity_reset.py：所有core learn/one_click_upgrade追加actualpaidcredit，
+  choose/unlock rebind；C29 quote_reset原费用/退款与typed账本同tx，制造资格按剩余来源重算。
+  活动运行先拒重置避免收费失败提前清合同。已加真native重置IO失败/replay/refund/原fee test。
+  identity_state新validator identity_credits，纯reset16tests过；real_native_identity11过。
+- NativeHunting 172精确910035入口已接（本任务common handle顺序已在泛active拒绝前）：
+  actual101219原buff id/type1140“狩猎状态”，161/162原codec；1h安全期限明确local。
+  Effect精准NATIVE_MODE_METADATA_ONLY={910035}，真实compose学习120不再因NoAdd误拒；growth2过。
+  射猎死亡现在同箭/HP/皮革事务扣原PracticePlay5单位=活力5/practice5/按原当前等级历练。
+  非致死不扣活力；不足/IO致死前不发布，client success不授权经济。
+- Capture工厂已接Identity request/poll/close与typed activities.capture，实际3005..12唯一
+  同名+等级local映射保留rawSHA。重要纠正普通池：原PetTable已恢复125条，109链中85NORMAL
+  +24RARE；默认仅85 PQ_NORMAL，当前union129NPC（shoot63交叉），不是旧109全当普通。
+- actual新read101219: 全14343原ShopItem扫描得到40相关shelf+原buff1140；纯读无attach。
+  root identity_supply_catalog.py合并真实PERSON/SRT_NORMAL绑定（含渔具4042/4309），
+  未绑定的旧箭袋货架不乱挂。Market原普通猎弓10253/4190碎银10000已可显示/买，
+  竹竿4022/4042银两5000也可原全局店打开/买；动态4137仍不伪造库存。Market19tests过。
+  箭袋仍缺可用补给店绑定，原退役2219 barter10初级百业令shop_ids空；教学10730原奖励
+  bound4022001×1已找到但未接完整任务。仍不可宣称玩家获得工具全链已齐。
+- actual101929（101840同批重复）四明玉盒/原limits/3DROP/2117001技能已读全。
+  CookBoxes(host)已接Identity.initial/handle7DCE及54D9→54DA；新Native14tests过。
+  2220157 use_num=-1永久、原countgroup16每周10，不消耗；其它三盒use_num1。
+  原selectType1/3是数量、bindType1强绑/2非绑/3随箱；严格原num×batch/limits。
+  缺DROP5400..2只授所选基础材料，original_extra_drop_restored=False，不伪造随机高品。
+  Tx支持item_assertions严格原Normal源实例CAS、不消耗，永久箱用此口。
+  药物使用后同时推CookBoxes.counter_packet，二者共用vitality_items.counts，不拆原计数组。
+- UIhooks root新增medicine_arity：9原exactsource+caller21080CD+ownedscope+byteguard，
+  仅把ActorCanAddVitality(N)变零参()以吻合217F910，保留原真实容量判断，不returntrue。
+  startup下包已设true；尚未当前运行应用。JS Node transientbuf/length/owner/timing过。
+- root IdentityPredicateBridge.py与UIhooks pet_capacity已写：服务端actualcap/owned/cageGUIDs、
+  scene/actor/map、SHArevision/issued/expire2秒；只exact 'return ActorCanAddPet()'+RA+scope+
+  新鲜能力且knowncageGUID非空替换compile临时字符串，不全局改stub。Python3+NodeTTL/
+  malformed/map/capacity/arity过。当前startup pet_capacity仍false、主Identity尚未publish。
+  待NativePets稳定后挂capability/poll/initial/close、typed pets validator并打开窄predicate。
+- Agent猎户正在native_identity_pets.NativePets：原48DB/48DC4/9/48DD1/3/12codecs，
+  actual7Storetests已过；原跟随RSP4驱动client本地宠物模型，不伪造NPC。
+  Petgender1male/2female/3token随机明确local，原max360/restore60s1/follow每60s5；
+  活力只宠物自身，绝不扣主角色。容量16+actualC63attr32原getter进一步核；root已请capbool
+  只反映owned<cap，guids空由JS挡。非零specialprob当前曾拒绝，需补完整权重或报告实际覆盖。
+- Agent市井已交City(host,terrain...)：原202618/两解锁角色/15属性点/energy300、6s+1/
+  原前9有效工作点/私有99001与skillpoint，在线原分钟量纲+最小5分钟；测试12+CPU5过。
+  尚未root接：D47需跳过普通instances/dungeon(不动65图catalog)但保留Travel.loaded/terrain。
+  generic4E2F/CAB/5079 _leave据agent不查catalog，可返origin；原8AE7/8AF2是终止重置，
+  不能仅ACK伪退出。root已请agent核原按钮、实际return/重置后再接，避免进不出。
+- root修Assassination accepted/persist过期双检，旧延迟15F过期不扣MP/HP不发视觉成功；
+  新测试15项过。服务模块原341/1005资源仍在，不碰中立camp14全局。
+- 上次全native106过(在schema17并行改接口前)；已修fixtures需统一重跑。Career5过(最近一轮
+  schema17前)；纯258后新增reset/capture/PET/supply等需最终选用实际新总数。无exec挂起。
+- 当前root新helper文件 identity_ui_predicate_bridge.py/identity_supply_reader/catalog，
+  prepare_identity_deployment已纳入npc_terrain/offline_prototype/native_market/native_bag_sort及JS；
+  尚未做下包备份/重启，真实save仍运行schema15/旧owner，不能源schema17当已迁移。
+
+10:15 最新续接检查点（下面08:14及更早记录仅历史，不可按其旧状态操作）
+- 用户最新实机确认：个人活力64000/64000、身份各页/天赋显示均正常。尚未学习消费。
+- 当前真正运行session778cdc6bf01b43cfa4217aefc8a45a63，game PID53152，五毒yuan1
+  RID281475032260659，江南10011。旧d6d4...已完成，不可复用旧scope。
+- 首包备份deployment_backups/identity_before_first_load_20261101_085420_6c478b02，689文件，
+  offline_identity_rules.json enabled=true。真实角色已schema15；运行owner缓存旧类。
+- 源码现升级schema16（未加载）：Normal/Equipment use_count在common wire28H，
+  原39工具nUseNum+BC箭袋50/100、鱼饵50/99/10；旧<=15工具一次迁移，新16零不补。
+  交易equipment_uses精确GUID/位置/count CAS，3E82与HP/奖励同盘；真实存档未手改。
+  bag transfer/sort合堆保留fish_weight/use_count，4专项过，旧legacy8过。
+- npc_terrain接IdentityContextBridge，owned UI tick只在主线程查询已加载原region和游戏钟；
+  root薄适配identity_atlas_context.py。scope随sender/scene/map撤销，保留原57时间条件。
+  identity_ui_compat_hooks.py/js启动下包observe-only9med编译，Atlas仅14/54/56窄leaf豁免，
+  启动解密byteguard重试；不全局改Lua、不现进程attach。Node九guard实际均16B，root误数
+  后已由agent独立原prefix逐条对照/破坏覆盖，JS无需改字节。
+- native_identity已接Atlas/Contracts/Treasure/NativeHunting/Assassination生命周期及请求；
+  career_session统一owned_combat/owned_feedback排他，只调用Skills一次，再原15F处理。
+  原world/dungeon路由保留；各业务严格state validators已入identity_state。
+  Contracts14原publisher/暗杀25原board合并world catalog；尚未新包实机验收。
+- 互斥：Contracts/Treasure/Assassination开始时另两活动/pending挡，避免area多注册表。
+  需继续专项实际dispatcher排他测试。狩猎专属48E6独立枪箭，不混world损伤。
+- Atlas真实原89条，原32s/material/tool/region/game-hour校验；创建熟练level>=原ExpCondition，
+  首造本地保证收藏本/重复原权重，collection原ext1一次消费/原奖励，完整manifest有据。
+- Contracts原5站/800活力/1200practice/1星gift与原路线22/25/36节点/旗+400活力/800practice，
+  限4/日为local；原cost/component奖励及五字段NPC倍率local。native16tests后agent补float到18。
+- Treasure现代4807：选游侠+原铲min61，每铲300活力/Practice/日20；六原分支全保留。
+  缺原DROP明确local丝绸530023/赤金530013/精铁530003一件bound；NPC真实生成可战斗。
+  收费前冻结下一铲主票/材料票跨flow/count/IO防重抽，18真盘tests，agent继续源epoch审计。
+- Hunting已接local_material_reward一件bound精致皮革530032（数量local，原tooltip确狩猎材料），
+  原64中排ET_LORD剩63普通射猎；原点最多8，箭/伤害/皮革同tx，float地形专项，共20。
+  关键尚待：910035真实native模式入口，effect_catalog=unknown_no_add会令真实成长学习120失败；
+  root已请agent恢复入口/精确metadata allowlist证据。不要只48E6测试就称UI按钮可用。
+- 捕捉组件NativeCapture已真盘4测试但主线暂未接：actualTrap表新095857，当前3005..12
+  不是item30102001..8。已批准local唯一同名+等级映射policy，不按序号猜；agent正在改verified
+  loader，109普通可捕原点注册、90笼子；稀有分类不明先拒/只普通，不把gender_rule3当稀有。
+- 杀手组件已接主，agent继续原首天赋49/重放测试；使用原342任务1027真实点/341NPC/1005
+  Assassin基表，原board20104578func1038图25点。local日15/Last_time小时/原Reward直wallet/
+  五字段倍率；2115001percent伤害/2117001元数据另缺，勿假称专属招式完整，仅职业技能闭环。
+- 新只读RPM（没有attach/targetwrite/nativecall）：095710全部18tool材料笼子脚本/F0全0，
+  095857当前AnimalTrap17行raw；两次elevated已审批，session如上，wrapper有专用bounded flag。
+- 测试：identity纯258过（其后又有agent新增）；native82过（其后接Assassination需重跑）；
+  原CareerCoordinator5过含14职业回放+真实61850男文士学习/工具7/3/自由演奏，NpcTerrain11过。
+- CUA已读computer-use全skill/guidance/confirmations/API，@oai/sky在node_repl初始化。
+  正确游戏window ID83364338；截图返回minimized，activate失败failed to activate captured window。
+  已重选重试一次仍失败，已告用户；停止CUA输入，不用shell绕过SendInput。
+- 待完成：捕捉接线/开笼PET、狩猎入口/工具来源、厨师明玉箱及完整烹饪奖励、
+  身份重置paid-credit退款防linked免费套利、完整演奏buff、答题、商贾原155门槛、市井独立剧本。
+  不把商贾130锁定或市井空旧talent误判成可全开；不随意grant真实工具/材料或改真钱包。
+- 现有三agents可继续：compiled_expression_layout杀手+reset；native_buff_codec游侠审计+明玉箱；
+  zhenwu_precast_audit狩猎/捕捉/PET。REA skill324..327独立scope指示允许此次既有并行，
+  不新建聊天，不擅自给其它聊天send消息。另话本任务只读可查上次idle。
+- 下一包全部具体验证后再备份/普通启动入口重启，不能因磁盘改代码就报当前已生效。
+
+08:14 续接检查点（以下为最新，后文早期“暂无接线”已经过时）
+- native_identity.py / career_session.py 已加入受 offline_identity_rules.json
+  旗标控制的原生接线，生产旗标尚不存在，真实游戏仍旧进程、schema14，无身份部署。
+- 身份核心C27/C29/C2B/C4F/C51，C3C/C63 codec+quote，真正的927101根骨被动、
+  学习metadata/187、原deco已接统一growth；取消/部分活动效果尚明确拒绝，不假成功。
+- identity_transaction.py 同一次提交库存/碎银银两修为/活力/成长/奖励/receipt，
+  exact材料GUID/count/flags CAS；写盘失败无扣款/无ACK，重放不二次收费。
+- 厨师7DC9/7DCB真正请求已接：原推荐食材发现肉包子，120活力10000碎银→2220002；
+  配方熟练+1本地策略，Practice type9原120点，C3C原6比例历练720，分别保存/同步。
+- 制造45CF已接原配方、材料、money array0银两/1碎银、全部原权重抽base产物、
+  独立熟练与recipe completed。45BB缺特定NPC校验、45D7造诣兑换比例仍拒绝。
+  催化/随机词缀/部分237缺材料配方、厨师非推荐组合/暴击/篝火/明玉箱尚未完成。
+- 最新 native_identity 实际原生请求临时存档8tests通过；事务3、store迁移3、
+  growth1、agent全部身份纯模块107通过（其后新增测试以最终输出为准）。
+- NormalItem 新fish_weight默认0，normal wire最后i32 offset59，旧普通包字节不变。
+  PurchaseStore schema15仅非零权重保存；旧schema14不接受权重扩展；发奖和bag移动
+  合堆保留重量，非鱼模板不能带重量；3真实鱼weighttests+旧store35+legacy8通过。
+- 只读RPM不注入/不执行目标native：skill_resources_20261101_074707.json，
+  activity_resources_20261101_080013.json，activity_resources_20261101_081020.json。
+  最后批次15钓竿/鱼饵全部原world2B0 IdentityEquip39表找到，非normal/equipment298；
+  之前缺失不是资源不存在。实际原工具container7，nativebase887：乐器slot3=890，
+  竿slot4=891，饵slot6=893，证据bag_apply_full1D410B0..B9，不能塞普通1/8栏。
+- Agent /root/zhenwu_precast_audit 正在纯钓鱼session manager、工具39条更完整reader；
+  已明确本地钓区资格代理（原geometry/plane代替未调用raycast），原per-fish成本，
+  原字段力度概率明确本地公式，10秒开始原Bite表抽、25秒本地保底，服务端抽鱼/重量。
+  Start仅检查成本上界，Finish一次扣真实结果成本，不做预扣/返还；换图/断开取消。
+- Agent /root/native_buff_codec 正在纯游侠single treasure扫描/定位/300活力每铲，
+  12原DROP4615..18/4621..24/4627..30在实际1685缓存仍缺，NPC分支保留不重权。
+  普通挖宝奖励不可假用OwnTeam或TreasureMap。当前尚不可宣称挖宝领奖闭环。
+- Agent /root/compiled_expression_layout 已交practice9tests；续做演奏/文士/猎户。
+  发现2123001原生C++演奏特殊入口1A78C3A→3780D50→4FA7pattern1，QS表达式空
+  不等于无功能，需明确allowlist原生特殊技能；猎户48E5..EB，乐伶4FA7..B5。
+  QuizIdentity原两行只捕快，不可当文士答题。
+- 活力原上限130=64000，第一次初始化只满一次，登录不续满；按已证原literal日程恢复。
+  连续restore_sec/count默认仍未恢复。尚未宣称原服正常连续恢复已复原。
+- 余下镖师/捕快/杀手/商贾/市井等活动尚需闭环；不要以core/cook完成充当“所有玩法完成”。
+- 下一步优先原工具container7/catalog/持久化/原生穿脱，然后钓鱼原172/640x接线；
+  做受旗标真实Coordinator临时回放，再备份/与共用游戏测试协调重启、实机UI验收。
+
+用户范围：修复游戏中身份功能的所有玩法，修改个人面板活力。
+用户已明确选择“按原上限修复，并支持正常消耗、恢复和保存”。不得改为无限。
+保留当前已通过的小怪/灵蛇/飞雀/名字、schema14食物专用后置300格、PVE/PVP、
+角色/时装/养成/全65话本及另聊天镜头/调试代码。不可复写真实角色存档。
+当前运行d6d4c5bc4aec456395b94db7aa1ad3b5，未为本任务重启或附加observer。
+
+范围盘点
+现有Coordinator未接身份/制造/厨师handlers，candidate11记录无C3C/E11初始化。
+原资源身份JHCareer11行：1乐伶、2文士、3悬眼(bValidFALSE)、4捕快、5市井、
+6商贾、7猎户、8镖师、9游侠、10杀手、11厨子。真实enum已由原注册证实，
+不可将IdentityLevelTable逐级行ID误作身份ID；15HUNTING非可选JHCareer行。
+原LearnCount9，多数需要角色31，商贾155；保留性别/等级门槛，不静默全解锁。
+每日身份任务两个原表为空，不能凭名字捏造每日任务或奖励。
+
+资源索引
+static/identity/resource_inventory.json、resource_tables/（114原对象9.7MB），
+compiler_inventory.json、opcode_inventory.json、core_codec_native*.txt、handlers_native.txt。
+来源tablebin_decomp.bin、原compiled support config；原资源未知执行关系继续核对。
+制造18分表由Data.Table.Craft.CraftRecipeTable的mRefTable列出（匿名表需保留身份）。
+CookBook168、CookMaterial75、PracticeDeco20、MingYuBox4、CookingMap23。
+
+已证活力
+独立E11六32位字段：current/max/next_restore/last_update/restore_sec/restore_count，
+unsigned两个time；E12单i32仅增减提示不改current；E13单i32不足提示selector。
+global67efa48与DA3的15项powers独立，禁止混写。原面板%d/%d无除100。
+原level表14职业阶梯：1..9=0，10..40=24000，41..50=32000，51..60=40000，
+61..70=48000，71..80=56000，81..200=64000。原等级130最大64000。
+日内VitalityRestoreCfg=43200秒(当天12:00)、rate14，native1d9fd20/1d9fbb0
+直接加14；compiler称比例但native此段无乘max，二者差异必须保留，不能擅做14%。
+E11连续restore_sec/count的原服务端默认尚未恢复，不得捏造已证恢复速率。
+
+当前代码（尚无生产接线）
+vitality_protocol.py严格纯codec+6tests通过。
+identity_state.py提供统一identity子状态/原生ACK receipt校验，native_purchase_store
+预备schema15（兼容2..14，新增identity字段，旧档只读加载），3迁移/共同事务tests过。
+identity各段core/vitality/craft/cooking/activities为空表示尚未初始化，不代表已解锁。
+后续各原业务适配器必须补子结构和规则严格验证，不以泛JSON替代业务校验。
+
+分工（当前skill按多子系统独立调查指示，现有agents未操作真实游戏）
+/root/compiled_expression_layout：identity_protocol.py + identity_catalog.py/core.py，
+核心C27..C63 codec/原身份/天赋条件与报价，暂无生产接线。
+/root/zhenwu_precast_audit：vitality_protocol.py、原上限与恢复公式/默认间隔证据。
+/root/native_buff_codec：纯厨师protocol/catalog/quote，原费用/材料/产物，不接保存。
+root：统一schema15/state、制造子链、Coordinator/原子事务接线与整体验收。
+
+待完成
+原核心身份/天赋选择学习；制造/厨师完整事务；各身份活动实际入口→场景→目标→
+消耗→奖励→存档；活力原恢复默认/时间基准；原生UI与请求实测；新旧系统兼容回归。
+当前只有审计/codec/schema预备，未承诺完成全部玩法，不仅消提示或伪造成功。

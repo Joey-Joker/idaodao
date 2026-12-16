@@ -1,0 +1,473 @@
+"""GM commands run on the game's owning thread, or under its offline lock.
+
+The command receipt is committed in the same JSON transaction as the mutation.
+SQLite is transport/status only; retry after a crash cannot grant twice.
+"""
+import copy
+from contextlib import contextmanager
+from dataclasses import asdict,replace
+import json
+from pathlib import Path
+import re
+import sqlite3
+import time
+import uuid
+
+from native_purchase_store import Offer, PurchaseError, integer, MAX_MONEY
+from native_items import NormalItem
+from original_bag_layout import allocation_slots,SPECIAL_SLOTS
+from native_bag_expansion import INSTALLED_SLOTS
+
+HERE=Path(__file__).resolve().parent
+GM_VERSION=7
+WALLETS={'points':'点券','bound_points':'绑定点券','score':'积分','silver':'银两','bound_silver':'碎银','tiankui':'天魁币','shenbing_soul':'神魄','xiuwei':'修为','qingmei_tokens':'青梅令','langwen_smelt_points':'琅纹熔炼值'}
+# Original MoneyLimitInfo +C8/+E8, identical at levels 1–200.
+WALLET_LIMITS={'qingmei_tokens':1000000,'langwen_smelt_points':10000000}
+POWER_LABELS={0:'气血',1:'内息',3:'定力',4:'杀意',9:'职业资源1',10:'职业资源2',11:'职业资源3',12:'职业资源4'}
+ACTIONS={'grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','sort_bag','resync_skills','set_level','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan'}
+
+def validate_grant(row,policies):
+    if type(row) is not dict or set(row)!={'template_id','count','bound'}:raise ValueError('批量道具字段错误')
+    tid=integer(row['template_id'],1,2**32-1,'道具编号')
+    if tid not in policies:raise ValueError('道具类型尚未支持')
+    integer(row['count'],1,65535,'发放数量');integer(row['bound'],0,1,'绑定标记')
+
+def validate_item_guid(guid):
+    if (type(guid) is not str or not re.fullmatch('[1-9][0-9]{0,19}',guid)
+            or int(guid)>2**64-1):raise ValueError('真实物品编号须为规范 uint64 十进制字符串')
+
+def validate_command(command,policies):
+    if type(command) is not dict:raise ValueError('命令格式错误')
+    action=command.get('action')
+    fields={'grant':{'action','template_id','count','bound'},
+            'grant_batch':{'action','items'},'set_level':{'action','level'},
+            'restore_resources':{'action','scope'},'sort_bag':{'action'},'resync_skills':{'action'},
+            'wallet':{'action','currency','amount'},'restore':{'action'},
+            'clear_item_cooldowns':{'action'},'complete_partner_story':{'action','partner_id'},
+            'yulingong_fire':{'action','operation','instance_id'},
+            'yulingong_hunyuan':{'action','operation'} | (
+                {'layer','drop_index'} if command.get('operation')=='challenge' else
+                {'layer'} if command.get('operation')=='claim' else set()),
+            'yulingong_season':{'action','operation','season_id'},
+            'yulingong_final':{'action','operation','route_id','node_id','affix_ids','boss_value'},
+            'yulingong_growth':{'action','operation','talent_id'},
+            'yulingong_gear':{'action','operation'} | (
+                {'kind','count'} if command.get('operation')=='exchange' else
+                {'items'} if command.get('operation')=='fuse' else
+                {'item_guid','bag_pos','material_count'} if command.get('operation')=='polish' else
+                {'item_guid','bag_pos'}),
+            'yulingong_plans':{'action','operation','plan_slot'} | (
+                {'slots','name'} if command.get('operation')=='save' else
+                {'name'} if command.get('operation')=='rename' else set()),
+            'yulingong_smelter':{'action','operation','item_guid','bag_pos'}
+                | ({'forge_type','target_attr'} if command.get('operation')=='smelt' else set())}
+    if action not in ACTIONS or set(command)!=fields[action]:raise ValueError('不支持的 GM 命令')
+    if action=='grant':
+        validate_grant({k:v for k,v in command.items() if k!='action'},policies)
+    if action=='grant_batch':
+        if type(command['items']) is not list or not 1<=len(command['items'])<=20:raise ValueError('一次批量发放支持1–20行')
+        for row in command['items']:validate_grant(row,policies)
+    if action=='set_level':integer(command['level'],1,200,'原始等级范围1–200')
+    if action=='yulingong_fire':
+        from yulingong_fire import OPERATIONS
+        if type(command['operation']) is not str or command['operation'] not in OPERATIONS:raise ValueError('离火动作无效')
+        instance_id=command['instance_id']
+        if (type(instance_id) is not str or not re.fullmatch('[1-9][0-9]{0,19}',instance_id)
+                or int(instance_id)>2**64-1):raise ValueError('离火实例编号无效')
+    if action=='yulingong_final':
+        if command['operation']!='configure':raise ValueError('本地终局动作无效')
+        for key in ('route_id','node_id'):
+            if type(command[key]) is not int or command[key]<=0:raise ValueError('本地终局路线和节点须为正整数')
+        affixes=command['affix_ids']
+        if (type(affixes) is not list or len(affixes)>40
+                or any(type(value) is not int or value<=0 for value in affixes)
+                or len(affixes)!=len(set(affixes))):raise ValueError('本地终局词缀须为至多40项不重复正整数列表')
+        integer(command['boss_value'],0,100,'本地终局首领气血增幅')
+    if action=='yulingong_hunyuan':
+        if command['operation'] not in ('query','challenge','claim','quit'):raise ValueError('本地魂渊动作无效')
+        if command['operation'] in ('challenge','claim'):integer(command['layer'],1,999,'本地魂渊层号')
+        if command['operation']=='challenge':integer(command['drop_index'],0,3,'本地魂渊掉落档位')
+    if action=='yulingong_growth':
+        if command['operation'] not in ('unlock','upgrade'):raise ValueError('本地成长动作无效')
+        if type(command['talent_id']) is not int or command['talent_id']<=0:raise ValueError('本地成长天赋编号须为正整数')
+    if action=='yulingong_season':
+        if command['operation'] not in ('settle','claim','inherit'):raise ValueError('本地赛季动作无效')
+        if type(command['season_id']) is not int or command['season_id']<=0:raise ValueError('本地赛季编号须为正整数')
+    if action=='yulingong_smelter':
+        if command['operation'] not in ('smelt','keep','discard'):raise ValueError('冶炼动作无效')
+        guid=command['item_guid']
+        if (type(guid) is not str or not re.fullmatch('[1-9][0-9]{0,19}',guid)
+                or int(guid)>2**64-1):raise ValueError('战牌编号无效')
+        integer(command['bag_pos'],0,65535,'战牌背包位置')
+        if command['operation']=='smelt':
+            if type(command['forge_type']) is not int or command['forge_type'] not in (1,2,3,4,5):raise ValueError('冶炼类型无效')
+            integer(command['target_attr'],0,2**31-1,'冶炼属性编号')
+    if action=='yulingong_gear':
+        operation=command['operation']
+        if operation not in ('exchange','open','initialize','polish','quench','decompose','fuse'):raise ValueError('本地装备动作无效')
+        if operation=='exchange':
+            kind=command['kind']
+            if type(kind) is not str or kind not in ('card','active','exclusive','common','19000','19699'):raise ValueError('本地兑换品类无效')
+            integer(command['count'],1,9999 if kind in ('19000','19699') else 1,'本地兑换数量')
+        else:
+            targets=command['items'] if operation=='fuse' else [command]
+            if type(targets) is not list or len(targets)!=(4 if operation=='fuse' else 1):raise ValueError('四符合成须提供四个真实物品')
+            for row in targets:
+                if operation=='fuse' and (type(row) is not dict or set(row)!={'item_guid','bag_pos'}):raise ValueError('四符合成定位字段错误')
+                validate_item_guid(row['item_guid'])
+                integer(row['bag_pos'],0,65535,'本地装备背包位置')
+            if operation=='fuse' and len({row['item_guid'] for row in targets})!=4:raise ValueError('四符合成 GUID 不可重复')
+            if operation=='polish':integer(command['material_count'],1,9999,'打磨材料数量')
+    if action=='yulingong_plans':
+        operation=command['operation']
+        if operation not in ('save','load','rename','delete','share'):raise ValueError('本地方案动作无效')
+        integer(command['plan_slot'],1,3,'本地方案编号')
+        if operation in ('save','rename'):
+            name=command['name']
+            if not (operation=='save' and name is None):
+                if type(name) is not str or not 1<=len(name)<=32 or name!=name.strip() or not name.isprintable():raise ValueError('方案名称须为1至32个可显示字符且首尾无空白')
+        if operation=='save' and command['slots'] is not None:
+            from yulingong_plans import SLOTS
+            slots=command['slots']
+            if type(slots) is not dict or slots.keys()-set(SLOTS):raise ValueError('本地方案装备位错误')
+            for guid in slots.values():validate_item_guid(guid)
+            if len(slots.values())!=len(set(slots.values())):raise ValueError('方案 GUID 不可重复引用')
+    if action=='complete_partner_story':
+        from partner_state import PROMOTION_EVENTS
+        if integer(command['partner_id'],1,11,'伙伴编号') not in PROMOTION_EVENTS:
+            raise ValueError('该伙伴没有晋升剧情。')
+    if action=='restore_resources' and command['scope'] not in ('dingli','career','kill_intent','all'):raise ValueError('资源类型错误')
+    if action=='wallet':
+        if command['currency'] not in WALLETS:raise ValueError('不支持的货币')
+        integer(command['amount'],1,MAX_MONEY,'增加金额')
+    return command
+
+def backup_store(store,request_id):
+    if store.path.exists():
+        folder=store.path.parent/'gm_backups';folder.mkdir(exist_ok=True)
+        backup=folder/f'{store.actor}_{request_id}.json'
+        if not backup.exists():
+            with backup.open('xb') as stream:
+                stream.write(store.path.read_bytes());stream.flush()
+                import os
+                os.fsync(stream.fileno())
+
+def sorted_bag(items,policies,bag_slots=32):
+    groups={};result=[]
+    for item in sorted(items,key=lambda i:i.position):
+        if type(item) is NormalItem and item.subtype==0:
+            groups.setdefault((item.template_id,item.flags,item.fish_weight,item.use_count,item.expire_time,item.expire_duration),[]).append(item)
+        else:result.append(item)
+    for key,rows in groups.items():
+        remaining=sum(i.count for i in rows);limit=policies[key[0]].stack_limit
+        for item in rows:
+            if not remaining:break
+            count=min(remaining,limit);result.append(replace(item,count=count));remaining-=count
+    result.sort(key=lambda i:(i.template_id,-i.flags,i.guid))
+    placed=[];occupied=set()
+    for item in result:
+        position=next((n for n in allocation_slots(item,bag_slots) if n not in occupied),None)
+        if position is None:raise ValueError('对应背包分区已满')
+        occupied.add(position);placed.append(replace(item,position=position))
+    return placed
+
+def execute(mall,command,request_id,*,profile=None,role=None):
+    validate_command(command,mall.catalog.policies)
+    if command['action']=='yulingong_fire':raise ValueError('离火动作必须由在线挑战处理器执行')
+    if command['action']=='yulingong_smelter':raise ValueError('战牌冶炼必须由在线羽林宫处理器执行')
+    if command['action']=='yulingong_season':raise ValueError('本地赛季必须由在线羽林宫处理器执行')
+    if command['action']=='yulingong_hunyuan':raise ValueError('本地魂渊必须由在线魂渊处理器执行')
+    if command['action'] in ('yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans'):raise ValueError('本地终局、成长、装备与方案必须由在线羽林宫处理器执行')
+    if command['action']=='set_level':raise ValueError('等级只能由离线命令处理器执行')
+    if not re.fullmatch('[0-9a-f]{32}',request_id):raise ValueError('无效请求编号')
+    store=mall.store
+    old=store.state.gm_history.get(request_id)
+    if old is not None:
+        if old['command']!=command:raise ValueError('请求编号已用于其他操作')
+        mall._restore()
+        return old['result'],sync_packets(mall,command,profile=profile)
+    if len(store.state.gm_history)>=4096:raise ValueError('GM 操作记录已满，请保留存档并联系维护')
+    proposed=copy.deepcopy(store.state);extras={}
+    action=command['action']
+    if action=='complete_partner_story':
+        if role is None or role['actor_id']!=mall.actor:
+            raise ValueError('缺少当前角色的晋升操作上下文。')
+        from partner_promotion_quests import mark_offline_event, PROMOTION_EVENTS
+        event_id,map_id=PROMOTION_EVENTS[command['partner_id']]
+        mark_offline_event(proposed,event_id,map_id,role_level=role['level'])
+        result={'message':'已登记离线晋升剧情完成，请返回游戏提交第三段任务领取奖励。',
+                'partner_id':command['partner_id'],'event_id':event_id}
+    elif action=='grant' or action=='grant_batch':
+        rows=command['items'] if action=='grant_batch' else [{k:v for k,v in command.items() if k!='action'}]
+        for row in rows:
+            offer=Offer('gm.'+str(row['template_id']),row['template_id'],1,'points',0,row['bound'])
+            store._deliver(proposed,offer,row['count'])
+        result={'message':f"已发放{len(rows)}行道具，共{sum(r['count'] for r in rows)}个"}
+    elif action=='wallet':
+        currency=command['currency'];before=proposed.wallets.get(currency,0)
+        after=integer(before+command['amount'],0,WALLET_LIMITS.get(currency,MAX_MONEY),WALLETS[currency]+'余额')
+        proposed.wallets[currency]=after
+        result={'message':'货币已增加','before':str(before),'after':str(after)}
+    elif action=='restore':
+        # This UI command explicitly says HP/MP. A newly persisted XP pool is
+        # not permission to refill it through ordinary health restoration.
+        for i in(0,1):
+            maximum=proposed.powers[i][1];proposed.powers[i]=(maximum,maximum)
+        result={'message':'气血与内息已恢复'}
+    elif action=='restore_resources':
+        scope=command['scope'];effect=mall.items.bag.effect_handler
+        wanted=(3,) if scope=='dingli' else (4,) if scope=='kill_intent' else (9,10,11,12) if scope=='career' else (3,4,9,10,11,12)
+        extras={i:(effect.powers[i][1],effect.powers[i][1]) for i in wanted if i in effect.powers and effect.powers[i][1]>0}
+        if scope=='all':proposed.powers={i:(maximum,maximum) for i,(_,maximum) in proposed.powers.items()}
+        elif scope=='kill_intent':
+            if 4 not in proposed.powers:raise ValueError('该角色尚未初始化杀意')
+            maximum=proposed.powers[4][1];proposed.powers[4]=(maximum,maximum)
+        elif not extras:raise ValueError('该角色当前没有可恢复的对应资源')
+        result={'message':{'dingli':'定力已补满','career':'职业资源已补满','kill_intent':'杀意已补满',
+            'all':'气血、内息、杀意、定力及职业资源已补满'if 4 in proposed.powers else'气血、内息、定力及职业资源已补满'}[scope]}
+    elif action=='sort_bag':
+        if proposed.cultivation['lingshi'].get('pending_refine'):raise ValueError('请先保留或放弃待确认的淬灵结果，再整理背包')
+        before=len(proposed.items);proposed.items=sorted_bag(proposed.items,store.policies,proposed.bag_slots)
+        ordinary=sum(i.position<proposed.bag_slots for i in proposed.items);special=len(proposed.items)-ordinary
+        result={'message':f'背包已按编号整理，普通区{ordinary}/{proposed.bag_slots}格，食物作物区{special}/300格（原{before}组）'}
+    elif action=='resync_skills':
+        if not profile:raise ValueError('缺少角色职业配置')
+        result={'message':f'已同步本职业{len(profile["skills"])}项已配置技能，保留快捷栏'}
+    elif action=='clear_item_cooldowns':
+        proposed.ready_at={}
+        result={'message':'已清除已支持的道具冷却'}
+    proposed.gm_history[request_id]={'command':copy.deepcopy(command),'result':result}
+    store._validate(proposed)
+    backup_store(store,request_id)
+    store._commit(proposed)
+    mall._restore()
+    mall.items.bag.effect_handler.powers.update(extras)
+    return result,sync_packets(mall,command,profile=profile)
+
+def sync_packets(mall,command,*,profile=None):
+    action=command['action']
+    if action=='complete_partner_story':return []
+    if action in ('grant','grant_batch','sort_bag'):return mall.snapshot_packets()
+    if action=='wallet':
+        if command['currency']=='xiuwei':
+            from jingmai_protocol import build_xiuwei_sync
+            return [build_xiuwei_sync(mall.store.state.wallets.get('xiuwei',0))]
+        return [mall.money(),mall.account()]
+    if action in ('restore','restore_resources'):return [mall.items.bag.effect_handler.sync()]
+    if action=='resync_skills':
+        from skill_protocol import SkillEntry,build_learn_all
+        entries=([SkillEntry(**row) for row in profile['skill_entries']] if 'skill_entries' in profile
+                 else [SkillEntry(s,1,s) for s in profile['skills']])
+        return [build_learn_all(mall.actor,entries)]
+    from native_item_cooldowns import ITEM_CD,build_item_cooldown
+    return [packet for tid in ITEM_CD for packet in build_item_cooldown(tid,0)]
+
+def snapshot(mall,role,profile,online=False):
+    from gm_features import item_catalog,supplement
+    catalog=item_catalog(mall.catalog);state=mall.store.state
+    extra=supplement(mall,role,profile)
+    def preset(rows):return [dict(r,name=catalog.get(str(r['template_id']),{}).get('name',str(r['template_id']))) for r in rows]
+    def item_row(item):
+        row=asdict(item);row['guid']=str(row['guid'])
+        row['count']=getattr(item,'count',1)
+        row['name']=catalog.get(str(item.template_id),{}).get('name',str(item.template_id))
+        row['kind']=mall.catalog.policies[item.template_id].kind
+        return row
+    result=dict(actor_id=str(role['actor_id']),name=role['name'],career=profile['name'],
+        level=role['level'],online=online,updated_at=time.time(),
+        bag_slots=state.bag_slots,special_bag_slots=SPECIAL_SLOTS,installed_bag_slots=INSTALLED_SLOTS,
+        installed_bags=[item_row(i) for i in sorted(state.installed_bags,key=lambda i:i.position)],
+        items=[item_row(i) for i in sorted(state.items,key=lambda i:i.position)],
+        equipment=[item_row(i) for i in state.equipped],
+        wallets={k:str(v) for k,v in state.wallets.items()},
+        powers={str(k):list(v) for k,v in mall.items.bag.effect_handler.powers.items() if k in POWER_LABELS},
+        power_labels={str(k):v for k,v in POWER_LABELS.items()},gm_version=GM_VERSION,
+        presets={'medicine':preset([{'template_id':tid,'count':5,'bound':0} for tid in (2220250,2002018)]),
+                 'starter_gear':preset([{'template_id':r['template_id'],'count':1,'bound':1} for r in profile.get('equipment',[])])},
+        skills=[{'id':s,'name':profile.get('skill_names',{}).get(str(s),str(s))} for s in profile['skills']],
+        cooldowns={str(k):max(0,round(v-store_clock(mall))) for k,v in state.ready_at.items() if v>store_clock(mall)})
+    result['presets'].update(extra.pop('presets'));result.update(extra)
+    context=state.travel.get('instance')
+    fire=context.get('yulingong',{}).get('fire') if context else None
+    if fire:
+        from yulingong_fire import TIME_LIMITS
+        remaining=(max(0, TIME_LIMITS[fire['plane_id']]-int(mall.store.wall_clock()-fire['started_at']))
+                   if fire['started_at'] is not None else None)
+        result['yulingong_fire']=dict(fire,instance_id=str(context['id']),instance_phase=context['phase'],remaining=remaining)
+    else:result['yulingong_fire']=None
+    from yulingong_smelter import panel_snapshot
+    result['yulingong_smelter']=panel_snapshot(state)
+    from yulingong_season import panel_snapshot as season_panel_snapshot
+    result['yulingong_season']=season_panel_snapshot(state)
+    from yulingong_final import panel_snapshot as final_panel_snapshot
+    from yulingong_growth import panel_snapshot as growth_panel_snapshot
+    result['yulingong_final']=final_panel_snapshot(state)
+    result['yulingong_growth']=growth_panel_snapshot(state)
+    from yulingong_history import panel_snapshot as history_panel_snapshot
+    result['yulingong_history']=history_panel_snapshot(state)
+    from yulingong_gear import panel_snapshot as gear_panel_snapshot
+    from yulingong_plans import panel_snapshot as plans_panel_snapshot,referenced_guids
+    result['yulingong_gear']=gear_panel_snapshot(state,protected_guids=referenced_guids(state.travel))
+    result['yulingong_plans']=plans_panel_snapshot(state,profile)
+    result['yulingong_hunyuan']=None
+    return result
+
+def store_clock(mall):return mall.store.mono_clock()
+
+class CommandBus:
+    def __init__(self,path=None):
+        self.path=Path(path or HERE/'gm_commands.sqlite3')
+        with self.connect() as db:
+            db.executescript('''
+            CREATE TABLE IF NOT EXISTS commands (
+              id TEXT PRIMARY KEY, actor TEXT NOT NULL, command TEXT NOT NULL,
+              created REAL NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
+              result TEXT, finished REAL);
+            CREATE TABLE IF NOT EXISTS snapshots (
+              actor TEXT PRIMARY KEY, updated REAL NOT NULL, data TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS gm_pending ON commands(state,actor);
+            ''')
+    @contextmanager
+    def connect(self):
+        db=sqlite3.connect(self.path,timeout=3);db.row_factory=sqlite3.Row
+        try:
+            with db:yield db
+        finally:db.close()
+    def submit(self,actor,command,request_id=None):
+        request_id=request_id or uuid.uuid4().hex
+        if not re.fullmatch('[0-9a-f]{32}',request_id):raise ValueError('无效请求编号')
+        actor=str(integer(actor,1,2**64-1,'角色编号'))
+        encoded=json.dumps(command,sort_keys=True,ensure_ascii=False)
+        with self.connect() as db:
+            old=db.execute('SELECT actor,command FROM commands WHERE id=?',(request_id,)).fetchone()
+            if old:
+                if (old['actor'],old['command'])!=(actor,encoded):raise ValueError('重复请求内容不一致')
+            else:
+                if command.get('action')=='set_level' and db.execute("SELECT 1 FROM commands WHERE actor=? AND state='pending' AND json_extract(command,'$.action')='set_level'",(actor,)).fetchone():
+                    raise ValueError('该角色已有等待执行的等级变更，请先等待完成或取消')
+                if db.execute("SELECT count(*) FROM commands WHERE state='pending'").fetchone()[0]>=256:raise ValueError('等待中的命令过多')
+                db.execute('INSERT INTO commands(id,actor,command,created) VALUES(?,?,?,?)',(request_id,actor,encoded,time.time()))
+        return request_id
+    def pending(self,actor=None):
+        with self.connect() as db:
+            sql="SELECT * FROM commands WHERE state='pending'";args=[]
+            if actor is not None:sql+=' AND actor=?';args.append(str(actor))
+            return [dict(r) for r in db.execute(sql+' ORDER BY created LIMIT 16',args)]
+    def finish(self,request_id,state,result):
+        with self.connect() as db:
+            db.execute("UPDATE commands SET state=?,result=?,finished=? WHERE id=? AND state='pending'",
+                (state,json.dumps(result,ensure_ascii=False),time.time(),request_id))
+    def note(self,request_id,result):
+        with self.connect() as db:db.execute("UPDATE commands SET result=? WHERE id=? AND state='pending'",(json.dumps(result,ensure_ascii=False),request_id))
+    def publish(self,data):
+        with self.connect() as db:
+            db.execute('INSERT OR REPLACE INTO snapshots VALUES(?,?,?)',(data['actor_id'],time.time(),json.dumps(data,ensure_ascii=False)))
+    def read_snapshot(self,actor):
+        with self.connect() as db:row=db.execute('SELECT data FROM snapshots WHERE actor=?',(str(actor),)).fetchone()
+        return json.loads(row['data']) if row else None
+    def active_actor(self):
+        with self.connect() as db:rows=db.execute('SELECT actor,updated,data FROM snapshots ORDER BY updated DESC LIMIT 10').fetchall()
+        for row in rows:
+            if time.time()-row['updated']<6 and json.loads(row['data']).get('online'):return row['actor']
+        return None
+    def history(self):
+        with self.connect() as db:rows=db.execute('SELECT * FROM commands ORDER BY created DESC LIMIT 100').fetchall()
+        return [dict(r,command=json.loads(r['command']),result=json.loads(r['result']) if r['result'] else None) for r in rows]
+    def get(self,request_id):
+        with self.connect() as db:row=db.execute('SELECT * FROM commands WHERE id=?',(request_id,)).fetchone()
+        return dict(row,command=json.loads(row['command'])) if row else None
+    def process(self,mall,role,profile,online,*,level_handler=None,yulingong_handler=None,snapshot_handler=None):
+        packets=[]
+        for row in self.pending(role['actor_id']):
+            command=json.loads(row['command'])
+            if command['action']=='set_level' and online and level_handler is None:continue
+            try:
+                if command['action'] in ('yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan'):
+                    if not online or yulingong_handler is None:
+                        raise ValueError('羽林宫本地操作需要角色在线并已加载场景')
+                    result,updates=yulingong_handler(command,row['id'])
+                elif command['action']=='set_level':
+                    from gm_levels import execute_level
+                    result,updates=(level_handler(mall,role,command,row['id']) if online else execute_level(mall,role,command,row['id']))
+                else:result,updates=execute(mall,command,row['id'],profile=profile,role=role)
+                # Save is already committed, even if status update is interrupted.
+                self.finish(row['id'],'applied',dict(result,delivery='online' if online else 'offline'))
+                packets.extend(updates)
+                if command['action']=='set_level':return packets  # next pass reloads the changed role/profile
+            except OSError as error:
+                from gm_online_level import LevelDeliveryError
+                if isinstance(error,LevelDeliveryError):
+                    self.note(row['id'],{'message':'等级已保存，在线同步尚未完成，将自动重试：'+str(error)});return packets
+                receipt=mall.store.state.gm_history.get(row['id'],{})
+                if command['action']=='set_level' and receipt.get('result',{}).get('_pending_role_write'):
+                    self.note(row['id'],{'message':'等级写入未完成，将自动重试：'+str(error)});return packets
+                self.finish(row['id'],'error',{'message':str(error)})
+            except ValueError as error:
+                receipt=mall.store.state.gm_history.get(row['id'],{})
+                if command['action']=='set_level' and receipt.get('result',{}).get('_pending_role_write'):
+                    self.note(row['id'],{'message':'等级事务尚未完成，将自动重试：'+str(error)});return packets
+                self.finish(row['id'],'error',{'message':str(error)})
+        self.publish(snapshot_handler() if snapshot_handler is not None else snapshot(mall,role,profile,online))
+        return packets
+
+class LiveGM:
+    def __init__(self,mall,role,profile,emit,*,coordinator=None):
+        self.coordinator=coordinator
+        self.bus=CommandBus(mall.store.path.parent/'gm_commands.sqlite3');self.mall=mall;self.role=role;self.profile=profile;self.emit=emit
+        self.next_poll=0;self.last_publish=0
+        from gm_online_level import OnlineLevel
+        self.level_handler=OnlineLevel(coordinator,emit) if coordinator is not None else None
+    def snapshot(self):
+        result=snapshot(self.mall,self.role,self.profile,True)
+        if self.coordinator is not None:
+            result['yulingong_hunyuan']=self.coordinator.hunyuan.query()
+        return result
+    def yulingong_action(self,command,request_id):
+        if command['action']=='yulingong_hunyuan':
+            validate_command(command,{})
+            host=self.coordinator.hunyuan
+            operation=command['operation']
+            if operation=='query':return {'message':'已查询本地魂渊十波规则与当前状态。','panel':host.query(),'local_rules':True},[]
+            if operation=='challenge':return host.challenge(command['layer'],command['drop_index'],request_id=request_id)
+            if operation=='claim':return host.claim(command['layer'],request_id=request_id)
+            return host.quit(request_id=request_id)
+        if command['action']=='yulingong_gear':
+            return self.coordinator.yulingong.gm_gear(command,request_id)
+        if command['action']=='yulingong_plans':
+            return self.coordinator.yulingong.gm_plans(command,request_id)
+        if command['action']=='yulingong_final':
+            return self.coordinator.yulingong.gm_final(command,request_id)
+        if command['action']=='yulingong_growth':
+            return self.coordinator.yulingong.gm_growth(command,request_id)
+        if command['action']=='yulingong_season':
+            return self.coordinator.yulingong.gm_season(command,request_id)
+        if command['action']=='yulingong_smelter':
+            return self.coordinator.yulingong.gm_smelter(command,request_id)
+        runtime=self.coordinator.yulingong_dungeon
+        packets=runtime.fire_action(command['operation'],request_id=request_id,
+                                    expected_instance=int(command['instance_id']))
+        return {'message':'本地离火操作已保存，请查看游戏内提示与炉温品质。'},packets
+    def poll(self):
+        now=time.monotonic()
+        if now<self.next_poll:return []
+        self.next_poll=now+.3
+        try:
+            level_ready=self.level_handler and self.level_handler.ready()
+            if any(json.loads(row['command'])['action']!='set_level' or level_ready for row in self.bus.pending(self.role['actor_id'])):
+                promotion_pending=any(json.loads(row['command'])['action']=='complete_partner_story'
+                                      for row in self.bus.pending(self.role['actor_id']))
+                packets=self.bus.process(self.mall,self.role,self.profile,True,
+                    level_handler=self.level_handler if level_ready else None,
+                    yulingong_handler=self.yulingong_action if self.coordinator is not None else None,
+                    snapshot_handler=self.snapshot)
+                if promotion_pending and self.coordinator is not None and self.coordinator.calendar:
+                    packets.append(self.coordinator.calendar.force_quick.snapshot(self.mall.store.state))
+                self.emit('gm_commands_processed',actor=self.role['actor_id'],packets=len(packets))
+                self.last_publish=now
+                return packets
+            if now-self.last_publish>=2:
+                self.bus.publish(self.snapshot());self.last_publish=now
+        except Exception as error:
+            # GM transport trouble must not disconnect the game.
+            self.next_poll=now+5;self.emit('gm_bridge_error',error=str(error))
+        return []
