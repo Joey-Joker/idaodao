@@ -7,7 +7,11 @@ from native_growth_profile import compose_profile
 from native_career_enhancements import enhance_profile
 from knack_state import catalog
 from static.combat import audit_normal_skill_routes as fixture
+from native_career_cast_bridge import PRECAST_TOLERANCE
 import native_taibai_mechanics as tb
+
+# 客户端预输入容差对应的毫秒数。
+margin = round(PRECAST_TOLERANCE * 1000)
 
 class CurrentDescriptionTests(unittest.TestCase):
  @classmethod
@@ -129,13 +133,13 @@ class CurrentDescriptionTests(unittest.TestCase):
      if ordinal<5:f.clock.now=paid+duration/1000
     self.assertEqual(f.effect.powers[9],(1,5))
     snapshot=dict(summons.shared_group_sources)
-    f.clock.now=paid+(delay-1)/1000
+    f.clock.now=paid+(delay-margin-1)/1000
     before=(e.generation,f.store.path.read_bytes())
     self.assertIn(build_cast_failure(follow,6460),f.route(follow,6460))
     self.assertIn('公共调息',e.last_result['reason'])
     self.assertEqual((e.generation,f.store.path.read_bytes()),before)
     self.assertEqual(summons.shared_group_sources,snapshot)
-    f.clock.now=paid+delay/1000
+    f.clock.now=paid+(delay-margin)/1000
     self.cast(f,e,follow,6461)
     self.doCleanups()
  def test_actual_empowered_tianfeng_releases_without_contact_still_reduce_feiyan(self):
@@ -420,7 +424,7 @@ class CurrentDescriptionTests(unittest.TestCase):
   group=combat.shared_group_sources[(e.actor,0)]
   own_cd=f.r.cooldowns[f.r._cd_key(tb.XP)]
   self.assertEqual(group[::2],(16400001,555));self.assertEqual(e.pending['next_at'],group[1])
-  f.clock.now=group[1]-.001
+  f.clock.now=group[1]-margin/1000-.001
   self.assertIn(build_cast_failure(tb.XP,981),f.route(tb.XP,981))
   self.assertEqual(e.pending['index'],1)
   f.clock.now=group[1]+.001
@@ -470,13 +474,13 @@ class CurrentDescriptionTests(unittest.TestCase):
      self.assertCountEqual([(r.id,r.left,r.total) for r in rows],[(g,ms,ms) for g,ms in declared.items()])
      if ready_ms:
       self.pump(f,.1)
-      f.clock.advance(start+(ready_ms-1)/1000-f.clock())
+      f.clock.advance(start+(ready_ms-margin-1)/1000-f.clock())
       before=copy.deepcopy((e.state,f.effect.powers,f.r.cooldowns))
       f.route(skill,52)
       self.assertFalse(e.last_result['accepted'])
       self.assertIn('苍龙出水公共调息',e.last_result['reason'])
       self.assertEqual((e.state,f.effect.powers,f.r.cooldowns),before)
-      f.clock.advance(start+ready_ms/1000-f.clock())
+      f.clock.advance(start+(ready_ms-margin)/1000-f.clock())
      self.cast(f,e,skill,53)
      self.doCleanups()
  def test_canglong_failed_payment_and_replay_do_not_start_or_extend_groups(self):

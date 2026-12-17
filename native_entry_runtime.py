@@ -283,6 +283,7 @@ def shared_entry_binding(owner, entry, binding, context, flow=None):
 
 
 def check_shared_entry(summons, entry, binding, now):
+    from native_career_cast_bridge import PRECAST_TOLERANCE
     for group in binding['groups']:
         actor, group_id = entry.actor, group['id']
         until = summons.cooldowns.get((actor, group_id), 0)
@@ -295,7 +296,8 @@ def check_shared_entry(summons, entry, binding, now):
         if record and record[0] == until:
             total = record[1]
             interval, = struct.unpack('<f', struct.pack('<f', total * group['factor']))
-            if now + 1e-9 >= until + (interval - total) / 1000:
+            # 客户端预输入可略早送达；到期前容差内按到期受理。
+            if now + PRECAST_TOLERANCE + 1e-9 >= until + (interval - total) / 1000:
                 continue
         if record and summons.shared_group_sources.get((actor, group_id)) == (16103001, until, record[1]):
             raise ValueError('苍龙出水公共调息中')
@@ -316,7 +318,8 @@ def checked_snapshot(owner, entry, request, take_snapshot, check_groups):
     else:
         context = None
         binding = dict(binding, groups=[g for g in binding['groups'] if g['duration_ms'] > 0])
-    if binding['groups']:
+    from native_basic_attacks import own_repeat
+    if binding['groups'] and not own_repeat(entry, request['spell']):
         summons = owner.c.fashion_summons
         now = action_now(owner) if action_read(owner) is not None else summons.clock()
         check_shared_entry(summons, entry, binding, now)

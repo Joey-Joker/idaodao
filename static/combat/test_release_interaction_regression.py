@@ -146,6 +146,30 @@ class ReleaseInteractionTests(unittest.TestCase):
             self.assertEqual(facts.call_count, 0)
         self.assertIs(e.pending, pending)
 
+    def test_roll_repeat_is_never_held(self):
+        from native_offline_learning import decorate_profile
+        for spell in (1107001, 1107005, 1107006, 1107007, 1107008):
+            with self.subTest(spell=spell):
+                case = private.RouteCase(decorate_profile(copy.deepcopy(self.profiles[5])))
+                self.addCleanup(case.close)
+                case.f.terrain.wire_z = 500
+                sample = case.f.terrain.player_sample
+                case.f.terrain.player_sample = (lambda base: lambda *a: dict(base(*a), z_factor=2))(sample)
+                e = case.skills.entry_skills
+                case.route(spell, 300)
+                self.assertTrue(e.last_result.get('accepted'), e.last_result)
+                # 同一翻滚紧随其后仍可受理，不再抛 offline_action_hold。
+                bridge.check_release_hold(e, case.r, spell)
+
+    def test_qinggong_roots_are_never_held(self):
+        for spell in (1101700, 1101800, 1103200, 1106001):
+            with self.subTest(spell=spell):
+                c = self.case(5)
+                e = c.skills.entry_skills
+                e.pending = dict(plan=dict(spell=spell, stages=[], flow=1), index=0, mode='open',
+                                 next_at=c.clock() + 5, valid=True)
+                bridge.check_release_hold(e, c.r, spell)
+
     def test_shenwei_authored_recast_still_accepts_next_stage(self):
         c = self.case(2)
         e = c.skills.entry_skills

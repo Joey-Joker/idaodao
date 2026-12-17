@@ -153,11 +153,12 @@ class NpcLaunchTests(unittest.TestCase):
 
     def test_only_successful_attack_ends_launch(self):
         f, e = self.ready()
-        f.clock.advance(.19)
+        # 公共调息（含客户端预输入容差）之外的回风仍被拒绝。
+        f.clock.advance(.05)
         f.route(HUIFENG, 4958)
         self.assertFalse(e.last_result['accepted'])
         self.assertIn('公共调息', e.last_result['reason'])
-        f.clock.advance(.33)
+        f.clock.advance(.47)
         before = f.effect.powers[0]
         with patch.object(f.store, '_commit', side_effect=OSError('回风保存失败')):
             f.route(HUIFENG, 4959)

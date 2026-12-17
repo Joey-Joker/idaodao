@@ -102,7 +102,7 @@ class BasicPrivateRouteTests(unittest.TestCase):
         c=RouteCase(self.profiles[career]);self.addCleanup(c.close);return c
     def one(self,c,root,flow,expected):
         if root==18101001:
-            # 道法天地使用当前段的原始公共冷却组 0 间隔。
+            # 道法天地重复输入只做同帧防抖，不再等待原组 0 公共调息。
             c.clock.now=max(c.clock.now,c.skills.entry_skills._dafa_repeat_at)
         before=c.r.boss['hp'][0];start=c.route(root,flow)
         self.assertTrue(c.skills.entry_skills.last_result['accepted'],c.skills.entry_skills.last_result)
@@ -130,20 +130,18 @@ class BasicPrivateRouteTests(unittest.TestCase):
         pending=c.skills.entry_skills.pending;self.assertIsNotNone(pending)
         self.assertLess(c.clock(),pending['next_at'],'test must stay inside generic fallback hold')
         self.one(c,17100001,112,17100201)
-    def test_zhenwu_repeat_uses_original_group_zero_interval_after_damage(self):
+    def test_zhenwu_repeat_only_debounces_same_frame_inputs(self):
+        from native_career_cast_bridge import REPEAT_DEBOUNCE
         c=self.case(0);entry=c.skills.entry_skills;root=18101001
         started=c.clock()
         self.one(c,root,113,18101101)
-        row=entry.pending['plan']['stages'][0]['row']
-        group=row['gcdGroups']['values'].index(0)
-        deadline=started+row['gcdLengths']['values'][group]/1000
-        self.assertAlmostEqual(entry._dafa_repeat_at,deadline)
-        c.clock.now=deadline-.00001
+        self.assertAlmostEqual(entry._dafa_repeat_at,started+REPEAT_DEBOUNCE)
+        c.clock.now=started+REPEAT_DEBOUNCE-.00001
         hp=c.r.boss['hp'][0]
         self.assertFalse(positive_feedback(c.route(root,114)))
         self.assertEqual(entry.last_result['reason'],'offline_action_hold')
         self.assertEqual(c.r.boss['hp'][0],hp)
-        c.clock.now=deadline
+        c.clock.now=started+REPEAT_DEBOUNCE
         self.one(c,root,115,18101301)
     def test_fresh_flow_cannot_replace_an_issued_but_unconsumed_default(self):
         c=self.case();before=c.r.boss['hp'][0]

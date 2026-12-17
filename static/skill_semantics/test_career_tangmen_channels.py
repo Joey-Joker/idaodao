@@ -72,10 +72,12 @@ class TangmenChannelTests(unittest.TestCase):
    for actor,(physical,wirepos)in original_positions.items():w.state['mobs'][actor].update(physical_position=physical,wire_position=wirepos)
   return f,w,e,runtime,tx,rx
  def test_placement_group_41_followup_deadlines(self):
+  from native_career_cast_bridge import PRECAST_TOLERANCE
+  margin=round(PRECAST_TOLERANCE*1000)
   for kind in ('public','dungeon'):
    for skill,ready_ms in ((tm.EXPLODE,500),(tm.BIND,1000)):
     with self.subTest(kind=kind,skill=skill):
-     wait=(ready_ms-1)/1000
+     wait=(ready_ms-margin-1)/1000
      if kind=='public':
       f,w,e,*_=self.public(placement_wait=wait);clock=f.f.clock
      else:

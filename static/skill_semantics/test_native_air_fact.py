@@ -333,6 +333,7 @@ class ZhenwuCloudBodyTests(unittest.TestCase):
 
     def test_first_air_reply_during_chongying_group_does_not_spend_yang_or_lose_retry(self):
         from native_player_combat_skills import DAOSHENG
+        from unittest.mock import patch
         from static.skill_semantics.player_chongying_20261117.test_player_chongying import arm_request
         from static.skill_semantics.player_daosheng_20261117.test_main import PlayerDaoshengTests
         from static.world_mobs.test_world_mob_runtime import request
@@ -347,10 +348,13 @@ class ZhenwuCloudBodyTests(unittest.TestCase):
         owner.sample=partial(type(owner).sample,owner,height=250,air=True)
         owner.call(owner.sample)
         raw=request(DAOSHENG,2498,duel.b.e.actor,actor=owner.e.actor,direction=0.)
-        self.assertEqual(owner.dispatch(raw),[])
-        self.prove_height(duel,DAOSHENG,250)
-        self.assertLess(duel.now,ready)
-        self.assertEqual(owner.call(lambda:owner.e.last_result['reason']),'门派招式尚在公共调息')
+        # 客户端预输入容差外的到达时间才由原公共调息拒绝；此处关闭容差核验原拦截。
+        import native_career_cast_bridge as career_bridge
+        with patch.object(career_bridge,'PRECAST_TOLERANCE',0.):
+            self.assertEqual(owner.dispatch(raw),[])
+            self.prove_height(duel,DAOSHENG,250)
+            self.assertLess(duel.now,ready)
+            self.assertEqual(owner.call(lambda:owner.e.last_result['reason']),'门派招式尚在公共调息')
         self.assertFalse(duel.service.transfers.jobs)
         self.assertEqual(owner.state()['powers'][10],before['powers'][10])
         self.assertIn('181091',owner.state()['entry']['buffs'][str(owner.e.actor)])

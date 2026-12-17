@@ -8,8 +8,8 @@ converted by caller). All rate inputs are fractions, crit damage a multiplier.
 The original 37..44 cache uses .001 fractions; XML .0001 is NOT used here.
 """
 from dataclasses import dataclass,field,replace
+from collections import OrderedDict
 from collections.abc import Mapping
-from functools import lru_cache
 import copy,math,pickle,random,struct
 from static.combat.damage_plans import catalog as original_catalog
 
@@ -196,9 +196,7 @@ def node_from_profile(profile,skill):
     return nodes[key]
 
 
-@lru_cache(maxsize=8)
-def _profile_catalog(profile_data):
-    profile=pickle.loads(profile_data)
+def _catalog_bytes(profile):
     data=copy.deepcopy(original_catalog())
     if profile:
         for row in profile.get('resources',{}).get('rows',[]):
@@ -208,10 +206,26 @@ def _profile_catalog(profile_data):
     # the full catalog in Python for each target and phase.
     return pickle.dumps(data,protocol=5)
 
+_CATALOG_CACHE=OrderedDict()
+
+def _cached_catalog(profile_data,profile=None):
+    cached=_CATALOG_CACHE.get(profile_data)
+    if cached is None:
+        # 调用方已持有当前 profile 对象时不必再反序列化整份资料。
+        cached=_catalog_bytes(pickle.loads(profile_data)if profile is None else profile)
+        _CATALOG_CACHE[profile_data]=cached
+        while len(_CATALOG_CACHE)>8:_CATALOG_CACHE.popitem(last=False)
+    else:_CATALOG_CACHE.move_to_end(profile_data)
+    return cached
+
+def _profile_catalog(profile_data):
+    """profile 序列化字节 → catalog 字节；完整 profile 内容仍是缓存键。"""
+    return _cached_catalog(profile_data)
+
 def catalog_from_profile(profile=None):
     # The complete input is the cache key, including mutable original rows
     # and owned Shenbing overlays. Callers still receive detached catalogs.
-    return pickle.loads(_profile_catalog(pickle.dumps(profile,protocol=5)))
+    return pickle.loads(_cached_catalog(pickle.dumps(profile,protocol=5),profile))
 
 def player_from_profile(profile,actor,hp=None,dingli=None,position=(0,0,0,0)):
     f=profile.get('fight')

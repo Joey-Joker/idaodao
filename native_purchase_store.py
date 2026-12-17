@@ -492,17 +492,38 @@ class State:
             if k in shallow and type(v) is dict:
                 setattr(result,k,dict(v))
             else:
-                setattr(result,k,copy.deepcopy(v,memo))
+                setattr(result,k,_clone_plain(v,memo))
         return result
+
+_ATOMIC=(int,float,str,bool,type(None),bytes)
+
+def _clone_plain(value,memo):
+    """State 字段的分离副本：不可变标量共享，容器逐层重建。"""
+    kind=type(value)
+    if kind in _ATOMIC:return value
+    if kind is dict:
+        out={};memo[id(value)]=out
+        for key,item in value.items():
+            out[key]=item if type(item)in _ATOMIC else _clone_plain(item,memo)
+        return out
+    if kind is list:
+        out=[];memo[id(value)]=out
+        append=out.append
+        for item in value:append(item if type(item)in _ATOMIC else _clone_plain(item,memo))
+        return out
+    if kind is tuple:
+        items=tuple(item if type(item)in _ATOMIC else _clone_plain(item,memo)for item in value)
+        return value if all(new is old for new,old in zip(items,value))else items
+    return copy.deepcopy(value,memo)
 
 def copy_store_draft(state):
     """Detach a combat transaction draft from its live in-memory Store state.
 
-    The Store graph is already serialized in memory for the combat proposal
-    seals. The local round trip also preserves its aliases and private
-    revision, without serializing the JSON save or reading any pickle file.
+    State.__deepcopy__ 保留 _social_revision，并把只增的 receipts/cultivation/
+    gm/shenbing 历史字典做成浅拷贝；其余字段逐层分离。这样不必对 1.5MB 存档
+    图做 pickle 往返，也不读写任何文件。
     """
-    return pickle.loads(pickle.dumps(state,protocol=5))
+    return copy.deepcopy(state)
 
 
 def integer(n,lo,hi,label):

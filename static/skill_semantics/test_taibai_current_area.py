@@ -4,7 +4,11 @@ from unittest.mock import patch
 from static.skill_semantics import test_career_bound_selectors as fixture
 from static.skill_semantics import test_career_area_owner as spatial
 import native_career_area_owner as area
+from native_career_cast_bridge import PRECAST_TOLERANCE
 import native_taibai_mechanics as tb
+
+# 客户端预输入容差对应的毫秒数。
+margin = round(PRECAST_TOLERANCE * 1000)
 
 class CurrentAreaTests(unittest.TestCase):
  @classmethod
@@ -175,20 +179,20 @@ class CurrentAreaTests(unittest.TestCase):
   self.cast(f,w,e,tb.CANGLONG,70)
   self.pump(f,w,.25)
   self.assertEqual(len(self.hits(f,tb.CANGLONG)),2)
-  f.f.clock.now=start+.399
+  f.f.clock.now=start+.4-margin/1000-.001
   raw=spatial.public.fixture.request(tb.FENGLEI,71,f.f.target(),direction=0)
   self.assertIsNone(w.preflight(0x172,raw))
   w.accepted(f.skills.handle_request(0x172,raw)or[])
   self.assertFalse(e.last_result['accepted'])
   self.assertIn('苍龙出水公共调息',e.last_result['reason'])
-  f.f.clock.now=start+.4
+  f.f.clock.now=start+.4-margin/1000
   self.assertGreater(e.state['buffs'][str(e.actor)]['1002']['until'],f.f.clock.now)
   self.cast(f,w,e,tb.FENGLEI,72)
   self.pump(f,w,.15)
   self.assertEqual(len(self.hits(f,tb.FENGLEI)),1)
   row=e.state['buffs'][str(e.actor)]['1002']
   self.assertEqual(row['career_effect_source'],tb.FENGLEI)
-  self.assertAlmostEqual(row['until'],start+1.)
+  self.assertAlmostEqual(row['until'],start+.4-margin/1000+.6)
  def test_actual_public_round_first_and_canglong_rectangle_use_their_boundary(self):
   from native_entry_world import snapshot
   for root in(tb.YULUO,tb.CANGLONG):

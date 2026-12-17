@@ -32,20 +32,26 @@ class RollCompletionRepairTests(unittest.TestCase):
                 self.assertTrue(completed_single_roll(e,c.r));c.clock.advance(.6)
                 mp=c.store.state.powers[1][0];c.route(sid,102)
                 self.assertTrue(e.last_result['accepted'],e.last_result);self.assertEqual(c.store.state.powers[1][0],mp-70)
-    def test_terrain_pending_does_not_release_old_hold(self):
+    def test_pending_terrain_query_does_not_hold_the_next_roll(self):
         c,e=self.case();self.assertTrue(c.r._entry_motion_jobs)
-        self.assertFalse(completed_single_roll(e,c.r));c.clock.advance(.6);disk=c.store.path.read_bytes()
-        c.route(1107005,102);self.assertFalse(e.last_result['accepted']);self.assertEqual(e.last_result['reason'],'offline_action_hold');self.assertEqual(c.store.path.read_bytes(),disk)
-    def test_phase_save_failure_does_not_release_old_hold(self):
+        self.assertFalse(completed_single_roll(e,c.r));c.clock.advance(.6)
+        raw=next(iter(e.issued));mp=c.store.state.powers[1][0]
+        c.route(1107005,102)
+        self.assertTrue(e.last_result['accepted'],e.last_result)
+        self.assertEqual(c.store.state.powers[1][0],mp-70)
+        # 被替换的旧阶段已撤销，迟到的回执不再命中也不重复扣费。
+        self.assertEqual(c.r.accepted([raw]),[]);self.assertEqual(c.store.state.powers[1][0],mp-70)
+    def test_phase_save_failure_keeps_store_and_allows_the_retry_roll(self):
         c,e=self.case();self.answer(c);disk=c.store.path.read_bytes()
         with patch.object(c.store,'_commit',side_effect=OSError('candidate isolated phase failure')):motion.poll(c.r)
         self.assertFalse(completed_single_roll(e,c.r));self.assertEqual(c.store.path.read_bytes(),disk)
-        c.clock.advance(.6);c.route(1107005,102)
-        self.assertFalse(e.last_result['accepted']);self.assertEqual(e.last_result['reason'],'offline_action_hold')
-    def test_uncommitted_phase_without_motion_job_still_cannot_release_hold(self):
+        c.clock.advance(.6);mp=c.store.state.powers[1][0];c.route(1107005,102)
+        self.assertTrue(e.last_result['accepted'],e.last_result);self.assertEqual(c.store.state.powers[1][0],mp-70)
+    def test_uncommitted_phase_does_not_hold_the_next_roll(self):
         c,e=self.case();self.assertTrue(c.r._entry_motion_jobs);c.r._entry_motion_jobs.clear()
-        self.assertFalse(completed_single_roll(e,c.r));c.clock.advance(.6);c.route(1107005,102)
-        self.assertFalse(e.last_result['accepted']);self.assertEqual(e.last_result['reason'],'offline_action_hold')
+        self.assertFalse(completed_single_roll(e,c.r));c.clock.advance(.6)
+        mp=c.store.state.powers[1][0];c.route(1107005,102)
+        self.assertTrue(e.last_result['accepted'],e.last_result);self.assertEqual(c.store.state.powers[1][0],mp-70)
     def test_wrong_generation_invalid_token_and_not_last_each_fail_closed(self):
         c,e=self.case();self.answer(c);motion.poll(c.r);phase=e.authorize(e.pending['plan']['stages'][0]['default'])
         for key,bad in(('last',False),('done',False),('valid',False),('generation',-1)):
@@ -121,11 +127,12 @@ class RollCompletionRepairTests(unittest.TestCase):
         self.assertNotIn('accepted',f.rt.casts[(1107005,101)])
         self.assertTrue(completed_single_roll(e,f.rt));f.clock.now+=.6;mp=f.store.state.powers[1][0];route(102)
         self.assertTrue(e.last_result['accepted'],e.last_result);self.assertEqual(f.store.state.powers[1][0],mp-70)
-    def test_public_pending_ground_query_never_releases_hold(self):
+    def test_public_pending_ground_query_does_not_hold_the_next_roll(self):
         f,e,route=self.public_case();self.assertTrue(f.rt._entry_motion_jobs)
-        self.assertFalse(completed_single_roll(e,f.rt));f.clock.now+=.6;disk=f.store.path.read_bytes();route(102)
-        self.assertFalse(e.last_result['accepted']);self.assertEqual(e.last_result['reason'],'offline_action_hold')
-        self.assertEqual(f.store.path.read_bytes(),disk)
+        self.assertFalse(completed_single_roll(e,f.rt));f.clock.now+=.6
+        mp=f.store.state.powers[1][0];route(102)
+        self.assertTrue(e.last_result['accepted'],e.last_result)
+        self.assertEqual(f.store.state.powers[1][0],mp-70)
 
     def test_public_baohun_roll_hits_the_original_area_from_before_displacement(self):
         from static.world_mobs.test_world_mob_runtime import request

@@ -532,7 +532,7 @@ class DriverParentTests(unittest.TestCase):
             self.assertEqual(spec.catalog['nodes'][str(spec.leaf)],expected)
             self.assertEqual(node_from_profile(e.profile,body_ids[0])['fields']['m_nLifeDamageValue'],flat)
 
-    def test_held_dafa_respects_group_zero_of_each_paid_leaf(self):
+    def test_dafa_repeat_only_debounces_same_frame_paid_leaf(self):
         f,r,e=self.ready()
         began=f.clock();accepted=[]
         with patch.object(e,'plan',wraps=e.plan) as plan:
@@ -545,7 +545,23 @@ class DriverParentTests(unittest.TestCase):
                     accepted.append((ms,stage['skill']))
                 r.accepted(f.skills.poll_replies())
             self.assertEqual(plan.call_count,len(accepted))
-        self.assertEqual(accepted,[(0,18101101),(700,18101301),(1200,18101401),(2300,18101101)])
+        # 1ms 内的同帧重复仍被防抖拒绝，其余按连招顺序衔接。
+        self.assertEqual(accepted,[(0,18101101),(190,18101301),(420,18101401),(699,18101101),
+                                  (899,18101301),(1199,18101401),(1390,18101101),(2000,18101301),
+                                  (2299,18101401)])
+
+    def test_dafa_continues_after_the_driver_stage_is_issued_while_retreat_pending(self):
+        from native_career_driver_parent import _service
+        f,r,e=self.retreat_fixture(18101001)
+        f.route(18102001,951)
+        active=_service(e).active
+        self.assertIn('retreat',active)
+        f.clock.advance(.8)
+        f.skills.poll_replies()
+        self.assertTrue(active['pending']is not None,'驱影本段应立即发出')
+        f.route(18101001,952)
+        self.assertTrue(e.last_result['accepted'],e.last_result)
+        self.assertEqual(e.pending['plan']['spell'],18101001)
 
     def test_dafa_driver_uses_current_ground_after_body_moves_and_survives_held_input(self):
         from native_career_motion_owner import _events

@@ -82,6 +82,14 @@ def interrupt(state,keep=None):
     for root in (*ROOTS.values(),SHOUZHONG_SWORDS):
         if root!=keep:state.get('combos',{}).pop(str(root),None)
 
+def own_repeat(controller,spell):
+    """同一编号普攻的重复输入只由本式持有决定，不再被自身公共调息拒绝一次。"""
+    pending=controller.pending
+    if not pending or pending['plan']['spell']!=spell:return False
+    return bool(controller.data['entries'].get(spell,{}).get('basic_attack')
+        or spell==DIRECT_ONLY.get(controller.profile['id']))
+
+
 def completed_segment(controller,host):
     """An actual consumed DEFAULT ends this one-input segment's local hold.
 

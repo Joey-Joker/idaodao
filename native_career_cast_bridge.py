@@ -18,6 +18,12 @@ import native_career_action_owner as actions
 
 _SEAL=object()
 POLICY='offline-description-real-entry-transaction-v1'
+# 翻滚与轻功永远可打断当前普攻/技能后摇，不进入 offline_action_hold。
+INTERRUPT_ROOTS=frozenset((1101700,1101800,1103200,1106001))
+# 18101001 重复输入只保留同帧防抖；本段发出后即可平滑衔接下一段或新技能。
+REPEAT_DEBOUNCE=.05
+# 客户端预输入容差：公共调息到期前略早送达的输入仍按到期受理。
+PRECAST_TOLERANCE=.15
 
 
 def enabled(e,root):
@@ -27,31 +33,38 @@ def enabled(e,root):
 
 
 def check_dafa_repeat(e):
+    """18101001 连招手感：只防同帧重复，不再用公共调息或驱影阶段硬直锁。
+
+    驱影(18102001)本段尚未发出时仍不衔接，避免消耗已付款的阴值却无阶段；
+    段一旦发出，后撤(retreat)地形查询与回执等待都不再阻止下一段普攻。
+    """
     from native_career_action_read import now as action_now
     if action_now(e)+1e-6<e._dafa_repeat_at:raise ValueError('offline_action_hold')
     from native_career_driver_parent import _service
     service=_service(e)
     driver=service.active if service else None
-    if (driver and driver['window'].paid.root==18101001 and (driver['index']==0 or 'retreat' in driver)
-        and driver['generation']==e.generation and driver['scope']==e.scope
+    if (driver and driver['window'].paid.root==18101001 and driver['pending']is None
+        and driver['index']==0 and driver['generation']==e.generation and driver['scope']==e.scope
         and driver['cancellation']==e.cancellation_serial):
         raise ValueError('offline_action_hold')
 
 
 def check_release_hold(e,owner,root,*,recast=False):
-    """同一普攻须实际消费；供公私场景共用，且不改变控制器或冷却。"""
+    """翻滚与轻功永远可打断；同一招式须实际消费，且不改变控制器或冷却。"""
+    from native_roll_completion import ROLLS
+    if root in ROLLS or root in INTERRUPT_ROOTS:return
     from native_career_action_read import now as action_now
     if root==18101001:check_dafa_repeat(e)
     pending=e.pending
     if recast or not pending or pending['plan']['spell']!=root:return
     from native_basic_attacks import DIRECT_ONLY,completed_segment
-    from native_roll_completion import completed_common_phase,ROLLS
+    from native_roll_completion import completed_common_phase
     if e.data['entries'][root].get('basic_attack'):
         ready=completed_segment(e,owner)
     elif root==DIRECT_ONLY.get(e.profile['id']):
         ready=completed_common_phase(e,owner,{root})
     elif action_now(e)<pending['next_at']:
-        ready=completed_common_phase(e,owner,ROLLS|{1101700,1101800})
+        ready=False
     else:return
     if not ready:raise ValueError('offline_action_hold')
 

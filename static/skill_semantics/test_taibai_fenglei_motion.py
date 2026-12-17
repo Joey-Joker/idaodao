@@ -5,10 +5,14 @@ import unittest
 from unittest.mock import patch
 
 from native_taibai_mechanics import FENGLEI, WUHEN
+from native_career_cast_bridge import PRECAST_TOLERANCE
 from static.skill_semantics import test_taibai_current_description as description
 from static.skill_semantics import test_player_combat_taibai_fenglei as player
 from static.skill_semantics import test_player_combat_weiming as weiming
 from static.world_mobs.test_world_mob_runtime import request
+
+# 客户端预输入容差对应的毫秒数。
+margin = round(PRECAST_TOLERANCE * 1000)
 
 
 class FengleiMotionTests(unittest.TestCase):
@@ -135,12 +139,12 @@ class FengleiMotionTests(unittest.TestCase):
                     own = binding(FENGLEI)['cd_id']
                     self.pump(f, .3)
                     self.assertEqual(f.r.cooldowns[own], start+6)
-                    f.clock.now = start+(ms-1)/1000
+                    f.clock.now = start+(ms-margin-1)/1000
                     before = e.generation, f.store.path.read_bytes(), dict(groups)
                     self.assertIn(build_cast_failure(follow, 6912), f.route(follow, 6912))
                     self.assertIn('公共调息', e.last_result['reason'])
                     self.assertEqual((e.generation, f.store.path.read_bytes(), groups), before)
-                    f.clock.now = start+ms/1000
+                    f.clock.now = start+(ms-margin)/1000
                     self.cast(f, e, follow, 6913)
                     self.assertEqual(f.r.cooldowns[own], start+6)
                     self.doCleanups()
@@ -165,7 +169,7 @@ class FengleiMotionTests(unittest.TestCase):
         self.cast(f, e, WUHEN, 6930)
         groups = f.r.c.fashion_summons.shared_group_sources
         original = dict(groups)
-        f.clock.now = groups[e.actor, 0][1]-.001
+        f.clock.now = groups[e.actor, 0][1]-margin/1000-.001
         f.route(FENGLEI, 6931)
         self.assertIn('公共调息', e.last_result['reason'])
         f.clock.now = groups[e.actor, 0][1]
@@ -200,10 +204,10 @@ class FengleiMotionTests(unittest.TestCase):
             self.assertCountEqual(rows, [(0, 500 if empowered else 1000), (9, 500)])
             x.flush(6)
             self.assertLess(x.b.state()['hp'][0], 800000)
-            x.advance((ms-1)/1000)
+            x.advance((ms-margin-1)/1000)
             out = x.a.dispatch(request(HUIFENG, 6942, 0, actor=x.a.e.actor, direction=0.))
             self.assertIn(build_cast_failure(HUIFENG, 6942), out)
-            x.advance(paid+ms/1000-x.now)
+            x.advance(paid+(ms-margin)/1000-x.now)
             x.a.dispatch(request(HUIFENG, 6943, 0, actor=x.a.e.actor, direction=0.))
             result = x.a.call(lambda: x.a.e.last_result)
             self.assertTrue(result['accepted'], result)

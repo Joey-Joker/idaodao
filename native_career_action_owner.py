@@ -179,13 +179,34 @@ class ActionsProposal:
     shared_cast_quotes:tuple=()
     shared_cast_control_base:object=None
 
+def _snapshot_equal(left,right):
+    if left is right:return True
+    if type(left)is not type(right):return False
+    if hasattr(left,'__dict__')and hasattr(right,'__dict__'):
+        # State 等对象按完整属性字典比较，包含 dataclass 未参与 == 的私有字段。
+        return vars(left)==vars(right)
+    return left==right
+
+def _snapshots_digest(snapshots):
+    # 内容相同的快照只序列化一次：空闲 tick 的 before_store/store_patch_base/
+    # after_store_state 内容一致，逐项序列化会重复编码同一份 1.5MB Store。
+    # 键仍是完整内容（同一对象或内容相等的快照才复用），原地修改照常被发现。
+    unique=[];order=[]
+    for item in snapshots:
+        for index,prior in enumerate(unique):
+            if _snapshot_equal(prior,item):
+                order.append(index);break
+        else:
+            order.append(len(unique));unique.append(item)
+    return hashlib.sha256(pickle.dumps((unique,tuple(order)),protocol=5)).hexdigest()
+
 def _payload_fields(p):
     # Seal the large detached graphs without expanding every scalar into a
     # sorted repr tuple on every validation. This digest is in-memory only.
     snapshots=(p.before_store,p.store_patch_base,p.after_store_state,p.before_world,
                p.after_world_state,p.expected_external_world_state,p.private_nodes,p.quotes,
                p.shared_cast_quotes,p.shared_cast_control_base)
-    snapshots_sha=hashlib.sha256(pickle.dumps(snapshots,protocol=5)).hexdigest()
+    snapshots_sha=_snapshots_digest(snapshots)
     return dict(scope=p.scope,before_state=p.before_state,snapshots=snapshots_sha,
         position=p.position,state=p.state,
         packets=tuple(b.hex()for b in p.packets),deferred=p.unexecuted_deferred,
@@ -413,7 +434,10 @@ def prepare_actions(owner,controller,actions,state,context,registry=None,cooldow
         allocator_start=context.get('_career_allocator_start'),cooldown_base=context.get('_career_initial_cooldowns'))
     transient=copy.deepcopy(primitive.state);ledger=transient.setdefault('status',{}).setdefault('career_action_receipts',[])
     before_store=copy_store_draft(owner.store.state)
-    store_patch_base=copy_store_draft(context['store_draft']) if 'store_draft' in context else before_store
+    # 传入的 store_draft 与已保存 Store 内容一致时，before_store 就是同一份基线，
+    # 无需再拷一次；内容不同的草稿（含私有修订）仍按原路径独立分离。
+    draft_store=context.get('store_draft')
+    store_patch_base=copy_store_draft(draft_store) if draft_store is not None and not _snapshot_equal(draft_store,owner.store.state) else before_store
     after_store=copy_store_draft(store_patch_base)
     if type(after_store)is not type(before_store):raise ValueError('Original Store draft type changed')
     from native_dungeon_combat import begin as begin_jiuchi,action_group as jiuchi_group,advance as advance_document
