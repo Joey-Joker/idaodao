@@ -10,6 +10,7 @@ from career_profiles import available_careers,load_profiles
 from career_transfer_protocol import DUAL_CAREER_REQUESTS, START_REQ as CONFIRM_CAREER_TRANSFER
 from native_roles import Roles
 from native_role_face import CHANGE_GENDER, RESET as RESET_FACE
+import native_face_plan
 from native_appearance_unlock import QUERY as APPEARANCE_UNLOCK_QUERY, UNLOCK as APPEARANCE_UNLOCK
 from native_role_protocol import DELETE_ROLE,RESTORE_ROLE,RENAME_PRELOCK,RENAME_CONFIRM,role_used_name
 from role_scene import build_role_scene
@@ -1183,6 +1184,7 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 packets.extend(claim_expired_rewards(self.active[2]))
                 from native_medal_challenges import initial as medal_challenge_sync
                 packets.append(medal_challenge_sync(self.active[2].store))
+                packets.append(native_face_plan.sync_packet(role, self.roles.face.path))
             if mid==0x320 and 'primary_cache' in profile:
                 from build_full_attr_cache_probe import build_cache_sync
                 cache=build_cache_sync(profile['primary_cache'],profile['fight'])
@@ -1511,6 +1513,8 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 return self.roles.rename.handle(mid,inner,self.role,self.uid,self.active[2] if self.role else None)
             if mid==RESET_FACE:
                 return self.roles.face.handle(inner,self.role,self.active[2]) if self.role else []
+            if mid in native_face_plan.REQUESTS and self.role is not None:
+                return native_face_plan.handle(mid,inner,self.role,self.active[2],self.roles.face.path)
             if mid in (APPEARANCE_UNLOCK, APPEARANCE_UNLOCK_QUERY):
                 from native_appearance_unlock import handle as handle_appearance_unlock
                 return handle_appearance_unlock(mid,inner,self.role,self.active[2]) if self.role else []

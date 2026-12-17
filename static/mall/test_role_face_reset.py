@@ -176,7 +176,7 @@ class RoleFaceResetTest(unittest.TestCase):
         self.assertEqual(send(904, owner=actor + 1, error=None), [])
         send(905, item=150400, error=REJECTED)
         send(906, unlocks=(1,), error=REJECTED)
-        send(907, slot=1, error=REJECTED)
+        send(907, slot=7, error=REJECTED)
         send(908, model=bytes([initial[0] ^ 1]) + changed[1:], error=REJECTED)
         self.assertEqual((roles_file.read_bytes(), store.path.read_bytes()), before)
 

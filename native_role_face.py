@@ -13,6 +13,7 @@ from native_item_cooldowns import ITEM_CD, build_item_cooldown
 from native_purchase_store import MAX_RECEIPTS, Offer, PurchaseError, RoleEditPending, commit_role_edit, purchase_save_guard, transaction_lock
 from native_role_store import encode_roles, load_roles
 from native_system_chat import build_system_chat
+import native_face_plan
 
 RESET = 0x11db
 RESULT = 0x11dc
@@ -50,9 +51,8 @@ def decode_request(inner, actor):
         raise ValueError('invalid appearance unlock count')
     unlocks = tuple(reader.number('i') for _ in range(count))
     slot = reader.number('i')
-    reader.string()  # The plan name belongs to the separate face-plan system.
-    reader.end()
-    return model, item, unlocks, slot
+    name = native_face_plan.read_plan_name(reader)
+    return model, item, unlocks, slot, name
 
 
 def result(error, model, slot):
@@ -121,6 +121,8 @@ class RoleFace:
         packets = [result(0, model, slot), *mall.snapshot_packets()]
         if mall.store.state.appearance_unlocks:
             packets.append(appearance_snapshot(mall.store.state, model))
+        if slot != -1:
+            packets.append(native_face_plan.sync_packet(role, self.path))
         return packets
 
     def poll(self, role, mall):
@@ -241,7 +243,7 @@ class RoleFace:
     def handle(self, inner, role, mall):
         actor = role['actor_id']
         try:
-            model, item, unlocks, slot = decode_request(inner, actor)
+            model, item, unlocks, slot, name = decode_request(inner, actor)
         except ValueError:
             return []
         store = mall.store
@@ -261,7 +263,9 @@ class RoleFace:
                 if item != PILL or model[:4] != old_model[:4]:
                     raise PurchaseError('请选择洗颜丸，并保留角色的原体型。')
                 if slot != -1:
-                    raise PurchaseError('请使用洗颜丸修改当前外观。捏脸方案栏位暂未开放。')
+                    plans = native_face_plan.load(self.path, actor)
+                    if slot not in plans['unlocked']:
+                        raise PurchaseError('所选脸型槽位尚未开放。')
                 proposed = deepcopy(store.state)
                 try:
                     store._consume_exchange_items(proposed, PILL, 1)
@@ -276,10 +280,19 @@ class RoleFace:
                 validate_skin_change(proposed, old_model, model)
                 updated = dict(current, model=model.hex(), face_request=token)
                 encoded = encode_roles([updated if row['actor_id'] == actor else row for row in roles])
+                plan_previous = None
+                if slot != -1:
+                    plan_previous = native_face_plan.raw(self.path, actor)
+                    native_face_plan.write(self.path, actor,
+                                           native_face_plan.with_plan(plans, slot, name, model))
                 try:
                     commit_role_edit(store, proposed, encoded)
                 except RoleEditPending:
                     self.delivery = updated, slot
+                    raise
+                except BaseException:
+                    if slot != -1:
+                        native_face_plan.restore(self.path, actor, plan_previous)
                     raise
                 return self._publish(role, updated, mall, slot)
             except RoleEditPending as error:
