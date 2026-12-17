@@ -63,7 +63,7 @@ def project(request,inner,actor,profile):
         or request['sequence_id']not in(0,sid)or request['interact_positions']
         or not math.isfinite(request['caster_direction'])
         or not((request['target_type']==3 and not request['target_raw'])
-            or(request['target_type']==0 and request['target_raw']=='33'))):
+            or(request['target_type']==0 and request['target_raw'] in ('33','34')))):
         raise ValueError('原飞行坐骑self请求形状不符')
     return dict(request,selected_target_id=0,observed_selected_target_id=request['selected_target_id'],effective_target_policy=POLICY)
 

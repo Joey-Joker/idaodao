@@ -118,7 +118,7 @@ def project_alternate(request,inner,actor,profile):
     children=ALTERNATE_STAGES if skill==ALTERNATE else ()
     if (not allowed or int.from_bytes(inner[16:24],'big')!=actor
         or result['sequence_id'] not in (0,skill,*children)
-        or result['target_type']!=0 or result['target_raw']!='33'
+        or result['target_type']!=0 or result['target_raw'] not in ('33','34')
         or result['interact_positions'] or not math.isfinite(result['caster_direction'])):
         raise ValueError('Unproved alternate Qinggong self request')
     result.update(observed_selected_target_id=result['selected_target_id'],selected_target_id=0,

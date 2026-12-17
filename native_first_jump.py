@@ -98,7 +98,7 @@ def prepare(runtime,packet,phase,context):
     cast=runtime.casts.get((skill,phase['flow']))
     if cast is None:raise ValueError('Missing first-jump preflight')
     request=cast['request']
-    if(request['selected_target_id']or request['target_type']!=0 or request['target_raw']!='33'
+    if(request['selected_target_id']or request['target_type']!=0 or request['target_raw'] not in ('33','34')
         or request['sequence_id']!=0):raise ValueError('First-jump effective self request changed')
     # Original2CC4629..4636 consumes only height in the audited45 body.
     return dict(pending=False,packet=soar_packet(packet,int(FIXED[skill][1][1])),issued_motion=False,

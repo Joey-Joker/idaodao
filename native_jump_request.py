@@ -23,7 +23,7 @@ def project_self_jump_request(request,inner,actor,profile):
             or result['sequence_id']not in(0,sid)or result['interact_positions']
             or not math.isfinite(result['caster_direction'])
             or not((result['target_type']==3 and not result['target_raw'])
-                or(result['target_type']==0 and result['target_raw']=='33'))):
+                or(result['target_type']==0 and result['target_raw'] in ('33','34')))):
             raise ValueError('Original mount cancel self request shape mismatch')
         return dict(result,selected_target_id=0,observed_selected_target_id=result['selected_target_id'],
             effective_target_policy=MOUNT_CANCEL_POLICY)
