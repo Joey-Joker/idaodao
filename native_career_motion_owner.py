@@ -867,7 +867,10 @@ class CareerMotionOwner:
                 from native_dungeon_units import target,position
                 node=target(self.owner,t.actor)
                 at=action_now(self.owner)
-                geometry=node is t.node and (same_walk(t.before,node,at) or point(position(node,at)[0])==t.physical)
+                if node is None and isinstance(t.node,dict) and (t.node.get('hp',1)<=0 or t.node.get('dead') or not t.node.get('alive',True)):
+                    geometry=True
+                else:
+                    geometry=node is t.node and (same_walk(t.before,node,at) or point(position(node,at)[0])==t.physical)
             else:
                 node=self.owner.state['mobs'].get(t.actor)
                 geometry=node is t.node and node.get('generation')==t.generation and point(node['physical_position'])==t.physical

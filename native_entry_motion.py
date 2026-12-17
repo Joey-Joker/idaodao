@@ -204,7 +204,8 @@ def prepare(r,packet,phase,context):
             s=sample(r,scope);answer=job['answer'];old=job['begin'];wire=s['position']
             drift=math.dist(s['physical_position'][:2],old['physical_position'][:2])
             airborne_path=job['geometry'] and job['geometry']['kind'] in ('air_rush','career_flight')
-            if wire[3]!=old['position'][3] or (drift>MAX_DRIFT and not (airborne_path and rush_origin_fits(job,s))):
+            smash_path=bool(job['geometry'] and job['geometry']['kind']=='smash')
+            if wire[3]!=old['position'][3] or (drift>MAX_DRIFT and not smash_path and not (airborne_path and rush_origin_fits(job,s))):
                 raise ValueError('motion_start_changed_during_query')
             if answer.get('scene')!=scope[2]or len(answer.get('points',()))!=len(job['points']):raise ValueError('motion_ground_scope_or_count')
             rows={p['key']:p for p in answer['points']}
