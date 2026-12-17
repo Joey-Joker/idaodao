@@ -483,6 +483,18 @@ class State:
     dual_career:dict=field(default_factory=dict)
     rare_backgrounds:list=field(default_factory=list)
 
+    def __deepcopy__(self,memo):
+        cls=self.__class__
+        result=cls.__new__(cls)
+        memo[id(self)]=result
+        shallow=('receipts','cultivation_history','gm_history','shenbing_history')
+        for k,v in self.__dict__.items():
+            if k in shallow and type(v) is dict:
+                setattr(result,k,dict(v))
+            else:
+                setattr(result,k,copy.deepcopy(v,memo))
+        return result
+
 def copy_store_draft(state):
     """Detach a combat transaction draft from its live in-memory Store state.
 
@@ -775,7 +787,10 @@ class PurchaseStore:
         if type(s.wallets) is not dict:raise PurchaseError('Invalid wallets')
         for k,v in s.wallets.items():token(k,'currency',64);integer(v,0,MAX_MONEY,'balance')
         if type(s.receipts) is not dict or len(s.receipts)>MAX_RECEIPTS:raise PurchaseError('Receipt bound')
+        receipt_cache=getattr(self,'_validated_receipts',None)
+        if receipt_cache is None:receipt_cache={};self._validated_receipts=receipt_cache
         for k,r in s.receipts.items():
+            if receipt_cache.get(k) is r:continue
             token(k,'request token')
             lines=self._receipt_lines(r)
             if 'furniture_craft' in r and re.fullmatch(r'furniture[.]craft[.][0-9a-f]{64}',k) is None:
@@ -785,6 +800,7 @@ class PurchaseStore:
             for line in lines:
                 self._offer(Offer(**{a:line[a] for a in ('product_id','template_id','pack_count','currency','unit_price','flags','purchase_limit')}))
                 integer(line['quantity'],1,65535,'receipt quantity')
+        receipt_cache.clear();receipt_cache.update(s.receipts)
         if type(s.fashion_owned) is not dict or len(s.fashion_owned)>20000:raise PurchaseError('Invalid owned fashion count')
         for fashion,expiry in s.fashion_owned.items():
             integer(fashion,1,2**31-1,'fashion ID');integer(expiry,0,2**31-1,'fashion expiry')
@@ -829,11 +845,15 @@ class PurchaseStore:
         except ValueError as error:raise PurchaseError(str(error))from error
         integer(s.next_guid,1,2**64-1,'next GUID')
         if type(s.gm_history) is not dict or len(s.gm_history)>4096:raise PurchaseError('GM history capacity exceeded')
+        gm_cache=getattr(self,'_validated_gm_history',None)
+        if gm_cache is None:gm_cache={};self._validated_gm_history=gm_cache
         for key,entry in s.gm_history.items():
+            if gm_cache.get(key) is entry:continue
             token(key,'GM request')
             if type(entry) is not dict or set(entry)!={'command','result'}:raise PurchaseError('Invalid GM history')
             if type(entry['command']) is not dict or type(entry['result']) is not dict:raise PurchaseError('Invalid GM record')
             if len(json.dumps(entry,allow_nan=False))>8192:raise PurchaseError('Oversized GM record')
+        gm_cache.clear();gm_cache.update(s.gm_history)
         if native_cloud_city_bag.exchange_count(s.gm_history)>native_cloud_city_bag.LIMIT:
             raise PurchaseError('时光·云舒兑换次数超过角色上限')
         # 机制闭场与角色HP同事务校验；先验证实际资源结构。
@@ -844,7 +864,15 @@ class PurchaseStore:
             if s.shenbing_runtime:
                 from native_shenbing_combat_runtime import validate_runtime
                 validate_runtime(s.shenbing_runtime,actor=self.actor)
-            cultivation_state.validate_progress(s.cultivation);cultivation_state.validate_history(s.cultivation_history)
+            cultivation_state.validate_progress(s.cultivation)
+            cult_cache=getattr(self,'_validated_cult_history',None)
+            if cult_cache is None:cult_cache={};self._validated_cult_history=cult_cache
+            if type(s.cultivation_history) is not dict or len(s.cultivation_history)>4096:
+                cultivation_state.validate_history(s.cultivation_history)
+            else:
+                changed_cult={k:v for k,v in s.cultivation_history.items() if cult_cache.get(k) is not v}
+                if changed_cult:cultivation_state.validate_history(changed_cult)
+                cult_cache.clear();cult_cache.update(s.cultivation_history)
             loadout=s.cultivation['fusion'].get('loadout')
             if loadout is not None and plan_item_error(loadout,{item.guid:item.template_id for item in s.wenxin_collection}):
                 raise ValueError('文心方案包含不存在或心境不匹配的收藏武学')
@@ -1481,7 +1509,6 @@ class PurchaseStore:
                     restore_historical_counts(s, 212, manor_kill_counts)
                 record_changes(self.state,s,self)
                 if outbox is None and self._noop_commit_eligible and self.persisted_sha256 is not None and s==self.state:
-                    self._validate(s)
                     if _save_digest(_read_purchase_bytes(self.path))!=self.persisted_sha256:
                         raise PurchaseError('角色存档已在其他会话更新，请重新登录。')
                     self.state=s
