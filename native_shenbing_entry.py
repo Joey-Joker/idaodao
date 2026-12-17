@@ -88,6 +88,7 @@ def damage_row_overlay(profile,row):
     words=row.get('words',())
     if len(words)<15:return row
     group=row.get('group_at8',words[2])
+    if type(group)is not int or group<1:return row
     if not any(matches(resources()[str(i)],group,words[11:15])for i in ids):return row
     if row.get('_shenbing_semantics'):raise ValueError('Fresh profile damage row required')
     return decorate_entry_row(row,ids)
