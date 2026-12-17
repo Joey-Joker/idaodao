@@ -2,8 +2,10 @@
 from hashlib import sha256
 
 from achievement_catalog import catalog
-from native_purchase_store import Offer
+from native_purchase_store import Offer, PurchaseError, transaction_lock
 from native_items import NormalItem, EquipmentItem
+
+MAIL_PREFIX = 0x7D << 48
 
 
 def rows(store):
@@ -46,3 +48,26 @@ def update(store, draft, row, now, claim, slot):
         record['claimed'] = record['taken'] == (1 << len(record['items']))-1
     record['read_at'] = record['read_at'] or max(now, record['sent'])
     return record, granted
+
+
+def delete(mailbox, ids):
+    import copy
+    import family_drunk_mail_protocol as wire
+
+    store = mailbox.store
+    with transaction_lock(store):
+        store.assert_current_save()
+        id_to_key = {row['id']: row['achievement'] for row in rows(store)}
+        draft = copy.deepcopy(store.state)
+        inbox = draft.achievements.get('mail', {})
+        for mail_id in ids:
+            key = id_to_key.get(mail_id)
+            if key is None or key not in inbox:
+                continue
+            if not inbox[key].get('claimed'):
+                raise PurchaseError('请先领取邮件中的附件。')
+            del inbox[key]
+        if draft != store.state:
+            store._commit(draft)
+            mailbox.unread_gifts.difference_update(ids)
+    return [wire.delete_result()]

@@ -368,9 +368,17 @@ class FamilyDrunkMail:
             except ValueError:
                 return []
             try:
-                if any(mid >> 48==native_auction.MAIL_PREFIX >> 48 for mid in ids):
-                    return native_auction.delete_mail(self,ids)
-                return personal_mail.delete(self, ids)
+                auction_ids = tuple(i for i in ids if i >> 48 == native_auction.MAIL_PREFIX >> 48)
+                achv_ids = tuple(i for i in ids if i >> 48 == achievement_mail.MAIL_PREFIX >> 48)
+                other_ids = tuple(i for i in ids if i not in auction_ids and i not in achv_ids)
+                replies = []
+                if auction_ids:
+                    replies = native_auction.delete_mail(self, auction_ids)
+                if achv_ids:
+                    replies = achievement_mail.delete(self, achv_ids)
+                if other_ids:
+                    replies = personal_mail.delete(self, other_ids)
+                return replies or [wire.delete_result()]
             except (OSError, PurchaseError) as error:
                 now = int(self.store.wall_clock())
                 message = '邮件存档暂时无法写入，请稍后重试。' if isinstance(error, OSError) else str(error)
@@ -386,6 +394,37 @@ class FamilyDrunkMail:
             except (ValueError, OSError) as error:
                 message = '邮件存档暂时无法写入，请稍后重试。' if isinstance(error, OSError) else str(error)
                 return [wire.write_result(0, LOCAL_REJECT), build_system_chat(message, server_time=now)]
+        if mid == wire.BATCH_CLAIM_REQ:
+            try:
+                entries = wire.decode_batch_claim_request(packet, self.mall.actor)
+            except ValueError:
+                return []
+            now = int(self.store.wall_clock())
+            replies = []
+            stopped_message = None
+            for mail_id, mode in entries:
+                row = next((r for r in self._rows(now) if r['id'] == mail_id), None)
+                if row is None or row.get('claimed'):
+                    continue
+                try:
+                    if row.get('personal'):
+                        replies.extend(personal_mail.update(self, row, now, mode, None))
+                    elif row.get('commodity_auction'):
+                        replies.extend(native_auction.update_mail(self, row, now, mode, None))
+                    elif row.get('legacy_land_refund'):
+                        replies.extend(housing_land_auction.update_refund(self, row, now, claim=True))
+                    elif row.get('villa_land_refund'):
+                        replies.extend(housing_villa_auction.update_refund(self, row, now, claim=True))
+                    elif not row.get('villa_union_notice'):
+                        replies.extend(self._update(row, now, claim=True, slot=None))
+                except (OSError, PurchaseError) as error:
+                    stopped_message = '背包空间不足，部分附件仍在邮件中。' if str(error) == 'Bag is full' else str(error)
+                    break
+            rows = sorted(self._rows(now), key=lambda row: (row['claimed'], -row['sent'], row['id']))
+            replies.append(wire.mail_list(rows[:wire.MAX_MAIL]))
+            if stopped_message:
+                replies.append(build_system_chat(stopped_message, server_time=now))
+            return replies
         if mid not in (wire.LIST_REQ, wire.READ_REQ, wire.CLAIM_REQ):
             return None
         try:

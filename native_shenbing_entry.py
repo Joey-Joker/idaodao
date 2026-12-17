@@ -62,6 +62,9 @@ def row_overlay(profile,row):
             raise ValueError('Fresh original Entry row required after Shenbing selection change')
         return copy.deepcopy(row)
     if not ids:return copy.deepcopy(row)
+    words=row.get('words',())
+    group=row.get('group_at8',words[2] if len(words)>2 else 0)
+    if type(group)is not int or group<1:return copy.deepcopy(row)
     out=decorate_entry_row(row,ids,allow_original_empty=True)
     out['_shenbing_entry_overlay']=dict(policy=POLICY,owned=list(ids))
     return out

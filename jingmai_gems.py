@@ -113,7 +113,7 @@ def upgrade_quote(role,progress,request,wall_now):
     bag_feed_types=(YULINGONG_MOTHER,) if seasonal else (0,1,2,3)
     item_feed_type=YULINGONG_MOTHER if seasonal else 3
     if int(row.get('m_nCostGem',0)):raise ValueError('此砭石额外培养费用尚未核验')
-    bounds=thresholds(target['group']);maximum=min(max(bounds),role['level']//10)
+    bounds=thresholds(target['group']);maximum=max(bounds) if role['level']>=110 else min(max(bounds),role['level']//10)
     if target['level']>=maximum:raise ValueError('砭石已达到当前角色等级允许的上限')
     old_exp=target.get('exp')
     if type(old_exp) is not int or old_exp<bounds[target['level']] or old_exp>=bounds[target['level']+1]:raise ValueError('砭石累计经验与等级不一致')
@@ -160,7 +160,7 @@ def upgrade_quote(role,progress,request,wall_now):
         bound|=bool(item.get('flags',0)&1)
     exp=old_exp+incoming
     if incoming<=0 or exp>0x7fffffff:raise ValueError('培养经验不在原生范围内')
-    if exp>bounds[maximum]:raise ValueError('所选材料超过当前等级上限，请减少数量以免浪费')
+    if exp>bounds[maximum]:exp=bounds[maximum]
     level=max(l for l,required in bounds.items() if l<=maximum and required<=exp)
     for n in range(target['level']+1,level+1):
         if role['level']<int(catalog()[target['group'],n].get('m_nLevelCond',0)):raise ValueError('所需角色等级不足')

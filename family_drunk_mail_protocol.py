@@ -9,6 +9,7 @@ LIST_REQ, LIST_RSP = 0x145c, 0x1465
 WRITE_REQ, WRITE_RSP = 0x13f8, 0x1401
 READ_REQ, READ_RSP = 0x140c, 0x1415
 CLAIM_REQ, CLAIM_RSP = 0x1420, 0x1429
+BATCH_CLAIM_REQ = 0x14e8
 DELETE_REQ, DELETE_RSP = 0x14de, 0x14e7
 NEW_MAIL = 0x14d3
 MAX_MAIL = 100
@@ -100,6 +101,22 @@ def decode_write_request(inner, actor):
                 title=title, text=text, money=money, charge=charge,
                 attachments=tuple(zip(positions[:count], guids[:count], strict=True)),
                 source=source, source_text=source_text)
+
+
+def decode_batch_claim_request(inner, actor):
+    raw = request_body(BATCH_CLAIM_REQ, inner)
+    if int.from_bytes(inner[16:24], 'big') != actor or len(raw) < 4:
+        raise ValueError('无效批量领取邮件请求')
+    count, = struct.unpack_from('>I', raw, 0)
+    if not 0 <= count <= MAX_MAIL or len(raw) != 4 + count * 24:
+        raise ValueError('无效批量领取邮件数量')
+    entries = []
+    for index in range(count):
+        source, server, mail_id, mode = struct.unpack_from('>iQQi', raw, 4 + index * 24)
+        if source not in (0, MAIL_SOURCE, 2) or server or not mail_id or mode not in (CLAIM_MONEY, CLAIM_ITEMS):
+            raise ValueError('无效批量领取邮件项')
+        entries.append((mail_id, mode))
+    return entries
 
 
 def decode_delete_request(inner, actor):
