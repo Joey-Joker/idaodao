@@ -49,9 +49,12 @@ def sources(progress,jingmai_progress):
         if not row:continue
         node_values=attributes_for_row(row)
         if node_values:result.append({'source':'current_nodes','slot':int(slot),'raw_attributes':node_values,'weight':weights[int(slot)]})
-        from xinfa_potential import primary_attributes
+        from xinfa_potential import common_attributes,primary_attributes
         primary=primary_attributes(row)
         if any(primary):result.append({'source':'cultivated_primary','slot':int(slot),'primary':list(primary),'weight':weights[int(slot)]})
+        # 522/523/525/526 潜修给的是多属性分组里的通用属性，不是五维数组。
+        common=[(name,value) for name,value in common_attributes(row) if value]
+        if common:result.append({'source':'cultivated_common','slot':int(slot),'common':common,'weight':weights[int(slot)]})
     return {'slot_weights':weights,'sources':result}
 def attributes(progress,jingmai_progress):
     """Primary-only normalized values for parent common composition.
@@ -69,7 +72,8 @@ def attributes(progress,jingmai_progress):
             for i,name in enumerate(names):total[i]+=Decimal(row['primary'].get(name,0))*weight
         elif 'primary' in source:
             for i,value in enumerate(source['primary']):total[i]+=Decimal(value)*weight
-        else:
+        elif 'raw_attributes' in source:
             for key,value in source['raw_attributes'].items():raw[key]=raw.get(key,Decimal(0))+Decimal(value)*weight
+        # cultivated_common 是通用属性(169 槽)，不属于本函数的主属性汇总。
     for i,name in enumerate(names):total[i]+=raw.pop('m_n'+name,Decimal(0))
     return {'primary':[str(v) for v in total],'raw_attributes':{k:str(v) for k,v in raw.items()},'source_plan':plan}

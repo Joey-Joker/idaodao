@@ -119,6 +119,37 @@ def normalize_node_attributes(attrs,*,source_key='cultivation_nodes',scale=1):
                              dict(key=source_key,kind='explicit_rating_adjustment',signed=True),
                              dict(key=source_key,kind='explicit_pve_rating_adjustment',signed=True)])
 
+def normalize_qianxiu(entries,*,scale=1,source_key='xinfa_potential'):
+    """XinFaAwakePeiyangNewTable groups: QianXiuAttrsType names to wire values.
+
+    The 潜修 enum ordinal is not the resource Id; only its ATTR members are
+    mapped here, by E_RES_ATTR_<suffix>. PrimeAttr members and rating slots are
+    emitted as primary by the owner. Values arrive already multiplied by the
+    saved rank, and scale follows3032BB0 float32 multiply then truncation.
+    """
+    if not entries:raise ValueError('新版潜修属性来源为空')
+    factor=f32(float(scale))
+    if not math.isfinite(factor) or not 0<=factor<=100:raise ValueError('Invalid qianxiu scale')
+    defs=definitions();fight=[0]*169;applied=[]
+    for name,value in entries:
+        if not name.startswith('ESU_QXT_ATTR_'):raise ValueError('未核验的新版潜修属性类型 '+name)
+        enum='E_RES_ATTR_'+name[len('ESU_QXT_ATTR_'):]
+        definition=defs.get(enum)
+        if definition is None:raise ValueError('Missing original attribute definition '+enum)
+        index=int(definition['Id'])-1;precision=float(wire_precision(index,definition['m_fPrecision']))
+        if not 0<=index<169 or precision<=0:raise ValueError('Invalid original attribute definition')
+        converted=f32(f32(f32(float(value))*factor)*f32(1/precision));wire=int(converted)
+        fight[index]+=wire
+        applied.append(dict(field=name,enum=enum,definition_id=int(definition['Id']),wire_index=index,
+                            precision=str(wire_precision(index,definition['m_fPrecision'])),
+                            resource_precision=definition['m_fPrecision'],scaled=value,wire_value=wire))
+    return dict(source_key=source_key,primary=[0]*6,fight=fight,explicit_rating=0,explicit_pve_rating=0,
+                fields={},field_sources=applied,unresolved_nonzero=[],policy=POLICY,
+                _rating_basis=dict(kind='qianxiu_groups_no_rating_slot',signed=True,scaled=0,
+                                   pve=dict(kind='qianxiu_groups_no_pve_slot',signed=True,scaled=0),
+                                   final_fight99_excluded=True,primary_secondary_rating_not_included=True),
+                source_plan=[dict(key=source_key,kind='direct_secondary_flat',derived_from_primary=False)])
+
 @lru_cache(maxsize=1)
 def metadata():return json.loads((DATA/'field_metadata.json').read_text(encoding='utf-8'))['fields']
 

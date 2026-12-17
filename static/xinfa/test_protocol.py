@@ -23,6 +23,21 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(c.read(OUTPUT+4+0x2a8+8,1),2)
         self.assertEqual(c.read(OUTPUT+4+0x2a8+0xa,4),11)
         self.assertEqual(c.read(OUTPUT+4+0x16a+4,2),3)
+    def test_new_group_potential_row_native(self):
+        row=dict(id=522,level=0,cycle=0,peiyang_value=5000,primary=[0]*8,
+                 primary_levels=[1,0,0,2,0,0,0,0],primary_exp=[0]*8)
+        c=self.decode(p.bag_update(0,row),0x398a5f0)
+        self.assertEqual(c.read(OUTPUT+2+0x6e,4),5)
+        self.assertEqual([c.read(OUTPUT+2+0x72+12*i+4,4) for i in range(5)],[1,0,0,2,0])
+        self.assertEqual(c.read(OUTPUT+2+0x72+12*4,4),4)
+        self.assertEqual(c.read(OUTPUT+2+0x72+8,4),0)
+        self.assertEqual(c.read(OUTPUT+2+0xae,4),0)
+        legacy=self.decode(p.bag_update(3,dict(id=501)),0x398a5f0)
+        self.assertEqual(legacy.read(OUTPUT+2+0x6e,4),0)
+        self.assertEqual(len(p.bag_update(0,row)),12+2+122+12*5+4)
+        c=self.decode(p.info({'bag':{'0':row}}),0x39897c0)
+        self.assertEqual(c.read(OUTPUT+4+0x2a8+0x6e,4),5)
+        self.assertEqual(c.read(OUTPUT+4+0x2a8+0x72+12*3+4,4),2)
     def test_notifications_and_acks_native(self):
         ordinary=self.decode(p.bag_update(3,{'id':401},0),0x398a5f0)
         self.assertEqual(ordinary.read(OUTPUT+0x437,4),0)

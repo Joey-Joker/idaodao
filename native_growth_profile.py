@@ -10,7 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 from functools import lru_cache
 from native_attribute_units import wire_precision
-from additional_attributes import normalize,level_primary_source,normalize_node_attributes
+from additional_attributes import normalize,level_primary_source,normalize_node_attributes,normalize_qianxiu
 from native_shenbing_profile import compose_profile as shenbing_profile,resources,PRIMES
 
 ROOT=Path(__file__).resolve().parent/'static'
@@ -50,6 +50,7 @@ def cultivation_sources(progress,equipped=(),xinfa_fragments=(),*,career):
         weight=source['weight']
         if 'attr_id' in source:sources.append(normalize(source['attr_id'],scale=weight,source_kind='xinfa_'+source['source']))
         elif 'raw_attributes' in source:sources.append(normalize_node_attributes(source['raw_attributes'],scale=weight,source_key='xinfa_nodes:'+str(source['slot'])))
+        elif 'common' in source:sources.append(normalize_qianxiu(source['common'],scale=weight,source_key='xinfa_potential:'+str(source['slot'])))
         else:
             p=source['primary'];sources.append(dict(primary=[int(Decimal(str(v))*Decimal(weight)) for v in p[:6]],fight=[0]*169,explicit_rating=int(Decimal(str(p[6]))*Decimal(weight))))
     from native_canpian import attribute_sources as canpian_sources

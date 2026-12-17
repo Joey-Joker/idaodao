@@ -58,6 +58,74 @@ def cultivation_limits(sid,cycle):
     """
     source=cycle_row(sid,cycle)
     return [integer(source,'m_n'+key) for key in ('Lidao','Gengu','Qijin','Shenfa','Dongcha','Renjin','Gongli','Jianxin')]
+
+# static/attr_qxt_enum_registration.txt enumerates QianXiuAttrsType: ordinal0..7
+# are the PrimeAttr enum and match the wire primary slot order. The four new
+# books (522/523/525/526) keep their five axis ranks in primary_levels/exp[0..4]
+# and additionally mirror them onto the wire attr_positions array.
+QIANXIU_PRIME={name:slot for slot,name in enumerate(('LIDAO','GENGU','YUANQI','SHENFA','DONGCHA','RENJIN','GONGLI','JIANXIN'))}
+def potential_row(sid,awake_level):
+    """New multi-attribute-group potential row; None for legacy five-axis books."""
+    found=[r for r in rows('XinFaAwakePeiyangNewTable')
+           if integer(r,'m_nXinFaID')==sid and integer(r,'m_nAwakeLevel')==awake_level]
+    if len(found)>1:raise ValueError('新版潜修配置不唯一')
+    return found[0] if found else None
+def potential_groups(sid,awake_level):
+    """Five QianXiuAttrsType groups with their per-rank values, or None."""
+    source=potential_row(sid,awake_level)
+    if source is None:return None
+    result=[]
+    for axis in range(5):
+        names=[entry['v'] for entry in source.get(f'm_eQianXiuAttrTypeGroup{axis}Array',[])]
+        values=[f32(float(entry['v'])) for entry in source.get(f'm_fQianXiuAttrValueNum{axis}Array',[])]
+        if not names or len(names)!=len(values):raise ValueError('新版潜修属性分组无效')
+        result.append(list(zip(names,values)))
+    return result
+def potential_limits(sid,cycle):
+    """XinFaAwakePeiyangLevelLimitNewTable rank caps of the five positions."""
+    found=[r for r in rows('XinFaAwakePeiyangLevelLimitNewTable')
+           if integer(r,'m_nID')==sid and integer(r,'m_nCycle')==cycle]
+    if len(found)!=1:raise ValueError('没有该心法新版潜修层数上限')
+    return [integer(found[0],f'm_nPos{axis}') for axis in range(5)]
+def potential_rank_exp(axis,level):
+    """XinFaAwakePeiyangExpNewTable cost of one position's next rank."""
+    found=[r for r in rows('XinFaAwakePeiyangExpNewTable')
+           if integer(r,'m_nPos')==axis and integer(r,'m_nXinfaLevel')==level]
+    if len(found)!=1:raise ValueError('新版潜修费用不存在或不唯一')
+    return integer(found[0],'m_nExp')
+def potential_positions(row):
+    """old_row attr_positions: the five iPos/iLevel/iExp rows of the new books.
+
+    Decoder3983510 reads at most five 12-byte rows and printer39830B0 names
+    their fields iPos/iLevel/iExp. Legacy books leave this array empty and
+    send the same five ranks inside primary_levels/primary_exp.
+    """
+    if potential_row(row['id'],row.get('awake_level',0)) is None:return []
+    ranks,partial=row.get('primary_levels',[0]*8),row.get('primary_exp',[0]*8)
+    if len(ranks)!=8 or len(partial)!=8:raise ValueError('心法潜修等级/经验数组无效')
+    return [{'position':axis,'level':ranks[axis],'exp':partial[axis]} for axis in range(5)]
+def potential_contributions(row):
+    """(primary[8], [(QianXiuAttrsType, value)]) of the new groups at saved ranks."""
+    groups=potential_groups(row['id'],row.get('awake_level',0))
+    if groups is None:return None
+    ranks,partial=row.get('primary_levels',[0]*8),row.get('primary_exp',[0]*8)
+    if len(ranks)!=8 or len(partial)!=8 or any(ranks[5:]) or any(partial[5:]):
+        raise ValueError('新版潜修只使用前五项属性位置')
+    primary=[0]*8;common={}
+    for axis,group in enumerate(groups):
+        rank=ranks[axis]
+        if type(rank) is not int or rank<0:raise ValueError('心法潜修等级数组无效')
+        for name,per_rank in group:
+            value=per_rank*rank
+            if not value:continue
+            if name.startswith('ESU_QXT_PRIME_ATTR_'):
+                slot=QIANXIU_PRIME.get(name[len('ESU_QXT_PRIME_ATTR_'):])
+                if slot is None:raise ValueError('未核验的新版潜修主属性 '+name)
+                primary[slot]=f32(primary[slot]+value)
+            elif name.startswith('ESU_QXT_ATTR_'):
+                common[name]=common.get(name,0)+value
+            else:raise ValueError('未核验的新版潜修属性类型 '+name)
+    return primary,[(name,f32(value)) for name,value in sorted(common.items())]
 def old_upgrade(row,amount):
     if type(amount) is not int or amount<=0:raise ValueError('心法修为投入须为正整数')
     sid=row['id'];level=row.get('level',0);cap=old_cap(row);remaining=remaining_to_cap(row)
@@ -167,7 +235,7 @@ def effect_ids(progress):
     Slot weights must be applied by the shared composition engine, never treat
     every equipped book as a full-strength main heart. IDs are not primary enums.
     """
-    result={'collection':[],'equipped':{},'primary_by_slot':{}}
+    result={'collection':[],'equipped':{},'primary_by_slot':{},'common_by_slot':{}}
     for row in progress.get('bag',{}).values():
         attr=integer(cycle_row(row['id'],row.get('cycle',0)),'m_nHoldAttrID')
         if attr:result['collection'].append(attr)
@@ -185,8 +253,9 @@ def effect_ids(progress):
         result['equipped'][str(slot)]=[attr for attr in attrs if attr]
         # Native303E3F0/3037EF5: fixed base comes from the original
         # XinFaAwakePeiyangTable, NOT the wire row's cached primary array.
-        from xinfa_potential import primary_attributes
+        from xinfa_potential import common_attributes,primary_attributes
         result['primary_by_slot'][str(slot)]=primary_attributes(row)
+        result['common_by_slot'][str(slot)]=common_attributes(row)
     for slot,pos in progress.get('pages_new',{}).get(page,{}).items():
         row=progress.get('new_bag',{}).get(str(pos))
         if not row:continue

@@ -42,10 +42,36 @@ def decode_request(mid,inner,actor):
     if len(body)!=struct.calcsize(fmt):raise ValueError('Xinfa request size')
     return dict(mid=mid,**dict(zip(fields,struct.unpack(fmt,body))))
 
-def old_row(row):
-    """Only audited base arrays; optional activated nodes/skills stay explicit."""
-    if any(row.get(k) for k in ('attr_positions','common')):raise ValueError('optional Xinfa row not implemented')
-    active=row.get('active',[])
+def old_row(row,pos=None):
+    """Only audited base arrays; optional activated nodes/skills stay explicit.
+
+    attr_positions carries the new multi-attribute-group potential ranks of
+    522/523/525/526: decoder3983510 reads up to five 12-byte rows that
+    printer39830b0 names astAttr_pos[iPos,iLevel,iExp], and the client
+    multiplies those ranks by XinFaAwakePeiyangNewTable per-rank values. An
+    empty array leaves it reading uninitialised rank/exp slots. attr_common_base
+    is the second optional array; it stays empty until every QianXiuAttrsType
+    ordinal is audited (attr_qxt_enum_registration.txt lacks
+    ESU_QXT_ATTR_PVP_EXTRA_CRIT_RATE), so rows carrying it are rejected.
+    """
+    if row.get('common'):raise ValueError('新版潜修通用属性缓存尚未核验属性枚举值')
+    positions=row.get('attr_positions')
+    if positions is None:
+        from xinfa_catalog import potential_positions
+        positions=potential_positions(row)
+    if len(positions)>5:raise ValueError('Xinfa attr position limit')
+    if any(type(r[k]) is not int or not 0<=r[k]<2**31 for r in positions for k in ('position','level','exp')):
+        raise ValueError('Xinfa attr position value bounds')
+    if 'node_levels' in row and pos is not None:
+        try:
+            from xinfa_nodes import selected_topology
+            tid=selected_topology(row)
+            active=[{'channel':pos,'position':int(k.split(':')[1]),'level':v}
+                    for k,v in sorted(row['node_levels'].items()) if int(k.split(':')[0])==tid and v]
+        except Exception:
+            active=row.get('active',[])
+    else:
+        active=row.get('active',[])
     if len(active)>25 or len({r['position'] for r in active})!=len(active):raise ValueError('Xinfa active node limit/duplicate')
     if any(type(r[k]) is not int or not 0<=r[k]<256 for r in active for k in ('channel','position','level')):raise ValueError('Xinfa active node byte bounds')
     skills=row.get('skills',[])
@@ -54,10 +80,11 @@ def old_row(row):
     if any(len(a)!=8 for a in (prime,levels,exp)):raise ValueError('Xinfa8 native primary slots')
     result=struct.pack('>iiBB',row['id'],row.get('exp',0),row.get('level',1),row.get('cycle',0))
     result+=struct.pack('>8ii8i8i',*prime,row.get('peiyang_value',0),*levels,*exp)
-    result+=struct.pack('>iiB',0,0,len(active))+b''.join(struct.pack('>BBB',r['channel'],r['position'],r['level']) for r in active)
+    result+=struct.pack('>i',len(positions))+b''.join(struct.pack('>3i',r['position'],r['level'],r['exp']) for r in positions)
+    result+=struct.pack('>iB',0,len(active))+b''.join(struct.pack('>BBB',r['channel'],r['position'],r['level']) for r in active)
     result+=bytes([len(skills)])+struct.pack('>'+str(len(skills))+'i',*skills)
     result+=struct.pack('>BB',row.get('awake_level',0),row.get('is_awake',0))
-    assert len(result)==122+4*len(skills)+3*len(active)
+    assert len(result)==122+12*len(positions)+4*len(skills)+3*len(active)
     return result
 
 def new_row(row):
@@ -105,7 +132,7 @@ def info(progress):
     body+=struct.pack('>iQi',progress.get('reset_cd',0),progress.get('reset_xiuwei',0),len(bag))
     for pos,row in sorted(bag.items(),key=lambda item:int(item[0])):
         if not 0<=int(pos)<100:raise ValueError('Xinfa bag position')
-        body+=struct.pack('>H',int(pos))+old_row(row)
+        body+=struct.pack('>H',int(pos))+old_row(row,int(pos))
     new_bag=progress.get('new_bag',{})
     if len(new_bag)>500 or sorted(map(int,new_bag))!=list(range(len(new_bag))):raise ValueError('Xinfa2 bag indexes must be dense')
     body+=struct.pack('>Bi',progress.get('hide',0),len(new_bag))
@@ -122,7 +149,7 @@ def combine_scroll_response(item_id,count,error=0):
 
 
 def bag_update(position,row,update_type=0):
-    return response(0x459a,struct.pack('>H',position)+old_row(row)+struct.pack('>i',update_type))
+    return response(0x459a,struct.pack('>H',position)+old_row(row,position)+struct.pack('>i',update_type))
 
 def place_response(position,slot,source,error=0):return response(0x45b0,struct.pack('>iHBB',error,position,slot,source))
 def take_response(slot,source,error=0):return response(0x45b2,struct.pack('>iBB',error,slot,source))

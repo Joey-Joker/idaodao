@@ -4,7 +4,10 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 import native_xinfa
 import xinfa_catalog as c
-from xinfa_potential import primary_per_rank,primary_attributes
+import xinfa_protocol as p
+from additional_attributes import normalize_qianxiu
+from xinfa_potential import (common_attributes,primary_attributes,primary_per_rank,
+                             quote_reset,total_standard_potential)
 
 class PotentialTests(unittest.TestCase):
     def state(self):
@@ -25,9 +28,71 @@ class PotentialTests(unittest.TestCase):
     def test_caps_new_groups_and_unknown_reject(self):
         for changes,axis in [({'primary_levels':[10,0,0,0,0,0,0,0]},0),
                              ({'primary_exp':[1,0,0,0,0,0,0,0]},0),
-                             ({'id':522},0),({'awake_level':1},0),({},7)]:
+                             ({'id':599},0),({'awake_level':1},0),({},7)]:
             state=self.state();state['bag']['2'].update(changes);before=copy.deepcopy(state)
             with self.assertRaises(ValueError):native_xinfa.quote({'level':130},state,{'mid':0x45a5,'position':2,'attribute':axis},0)
             self.assertEqual(state,before)
+
+class GroupedPotentialTests(unittest.TestCase):
+    """522/523/525/526: XinFaAwakePeiyangNewTable five multi-attribute groups."""
+    def state(self,**changes):
+        row={'id':522,'level':0,'exp':0,'cycle':0,'awake_level':0,'is_awake':0,'peiyang_value':5000,
+             'primary':[0]*8,'primary_levels':[0]*8,'primary_exp':[0]*8}
+        row.update(changes)
+        return {'bag':{'0':row},'pages':{'0':{'0':0}}}
+    def quote(self,state,axis):
+        return native_xinfa.quote({'level':130},state,{'mid':0x45a5,'position':0,'attribute':axis},0)
+    def test_group_cost_rank_attributes_and_wire_positions(self):
+        state=self.state();before=copy.deepcopy(state)
+        self.assertEqual(c.potential_limits(522,0),[15]*5)
+        self.assertEqual([c.potential_rank_exp(0,level) for level in (1,2,3)],[40,120,200])
+        with self.assertRaises(ValueError):primary_per_rank(state['bag']['0'])
+        plan=self.quote(state,0);row=plan['progress']['bag']['0']
+        self.assertEqual(state,before)
+        self.assertEqual((row['primary_levels'],row['peiyang_value']),([1,0,0,0,0,0,0,0],4960))
+        self.assertEqual(primary_attributes(row),[0]*8)
+        self.assertEqual(common_attributes(row),[('ESU_QXT_ATTR_WAIGONG_ATK_MAX',12.0),
+            ('ESU_QXT_ATTR_WAIGONG_ATK_MIN',12.0),('ESU_QXT_ATTR_WAIGONG_DEF',10.0)])
+        plan2=self.quote(plan['progress'],3);row2=plan2['progress']['bag']['0']
+        self.assertEqual((row2['primary_levels'],row2['peiyang_value']),([1,0,0,1,0,0,0,0],4920))
+        self.assertEqual(primary_attributes(row2),[0,0,0,0,0,90.0,0,0])
+        # old_row mirrors the five saved ranks onto astAttr_pos[iPos,iLevel,iExp].
+        self.assertEqual(c.potential_positions(row2),[{'position':axis,'level':level,'exp':0}
+            for axis,level in enumerate([1,0,0,1,0])])
+        self.assertEqual(len(p.old_row(row2)),122+12*5)
+        self.assertEqual(c.potential_positions(dict(id=501)),[])
+    def test_group_caps_partial_exp_and_rejections(self):
+        for changes,axis in [({'primary_levels':[15,0,0,0,0,0,0,0]},0),
+                             ({'primary_exp':[1,0,0,0,0,0,0,0]},0),
+                             ({'primary_levels':[0,0,0,0,0,1,0,0]},0),
+                             ({'primary_exp':[0,0,0,0,0,1,0,0]},0),
+                             ({'peiyang_value':39},0),
+                             ({'id':599},0),({'id':522,'awake_level':2},0)]:
+            state=self.state();state['bag']['0'].update(changes);before=copy.deepcopy(state)
+            with self.assertRaises(ValueError):self.quote(state,axis)
+            self.assertEqual(state,before)
+        row=dict(id=522,cycle=0,primary_levels=[1,0,2,0,0,0,0,0],primary_exp=[0]*8,peiyang_value=100)
+        self.assertEqual(total_standard_potential(row),40+40+120+100)
+        with self.assertRaises(ValueError):quote_reset({'bag_slots':68},{'bag':{'0':row}},{'position':0})
+    def test_group_attributes_aggregate_into_fight_values(self):
+        state=self.state(primary_levels=[1,0,1,1,0,0,0,0])
+        row=state['bag']['0']
+        effects=c.effect_ids(state)
+        self.assertEqual(effects['primary_by_slot']['0'],[0,0,0,0,0,90.0,0,0])
+        self.assertEqual([name for name,_ in effects['common_by_slot']['0']],
+            ['ESU_QXT_ATTR_CRIT_RATE','ESU_QXT_ATTR_EVADE_RATE','ESU_QXT_ATTR_HIT_RATE',
+             'ESU_QXT_ATTR_WAIGONG_ATK_MAX','ESU_QXT_ATTR_WAIGONG_ATK_MIN','ESU_QXT_ATTR_WAIGONG_DEF'])
+        common=common_attributes(row)
+        # 37/38/39 are the verified 0.001 rate cache fields;截断后 0.018->18、0.009->9.
+        fight={index:value for index,value in enumerate(normalize_qianxiu(common,scale=1)['fight']) if value}
+        self.assertEqual(fight,{7:12,8:12,10:10,37:18,38:18,39:9})
+        self.assertEqual({i:v for i,v in enumerate(normalize_qianxiu(common,scale='0.7')['fight']) if v},
+                         {7:8,8:8,10:7,37:12,38:12,39:6})
+        from xinfa_attributes import attributes, sources
+        self.assertEqual([source['source'] for source in sources(state,{})['sources']],
+                         ['collection','cultivated_primary','cultivated_common'])
+        self.assertEqual(attributes(state,{})['primary'],['0','0','0','0','0','90','0','0'])
+        self.assertEqual(c.effect_ids(dict(state,bag={'0':dict(row,id=501,cycle=0,primary_levels=[1]+[0]*7)}))
+                         ['common_by_slot'],{'0':[]})
 
 if __name__=='__main__':unittest.main()

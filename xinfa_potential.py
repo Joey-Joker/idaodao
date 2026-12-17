@@ -4,6 +4,12 @@
 3037ED0 displays its fixed values times saved rank. This is NOT old_row.primary.
 30379E0 looks up XinFaPeiYangTable[attr,next_rank] and mulss PeiYangRate.
 Complete ranks use each stage's original five-axis multiplier.
+
+522/523/525/526 are absent from that legacy table: they use
+XinFaAwakePeiyangNewTable's five multi-attribute groups, with per-rank costs in
+XinFaAwakePeiyangExpNewTable and caps in XinFaAwakePeiyangLevelLimitNewTable.
+Both schemas keep the five axis ranks in primary_levels/primary_exp[0..4]; the
+new books also mirror them onto old_row attr_positions (see xinfa_catalog).
 """
 import copy
 import xinfa_catalog as catalog
@@ -13,21 +19,41 @@ def row_definition(row):
     found=[r for r in catalog.rows('XinFaAwakePeiyangTable')
            if catalog.integer(r,'m_nXinFaID')==row['id']
            and catalog.integer(r,'m_nAwakeLevel')==row.get('awake_level',0)]
-    if len(found)!=1:raise ValueError('此心法潜修使用尚待恢复的新属性分组')
-    return found[0]
+    if len(found)>1:raise ValueError('心法潜修配置不唯一')
+    if found:return found[0]
+    grouped=catalog.potential_row(row['id'],row.get('awake_level',0))
+    if grouped is None:raise ValueError('此心法没有已核验的潜修配置')
+    return grouped
+
+def groups(row):
+    """Five (QianXiuAttrsType, per-rank value) groups, or None for old hearts."""
+    return catalog.potential_groups(row['id'],row.get('awake_level',0))
+
+def axis_arrays(row):
+    ranks=row.get('primary_levels',[0]*8);partial=row.get('primary_exp',[0]*8)
+    if len(ranks)!=8 or len(partial)!=8 or any(type(n) is not int or n<0 for n in ranks+partial):
+        raise ValueError('心法潜修等级/经验数组无效')
+    if groups(row) is None:return ranks,partial
+    if any(ranks[5:]) or any(partial[5:]):raise ValueError('新版潜修只使用前五项属性位置')
+    return ranks,partial
 
 def primary_per_rank(row):
+    if groups(row) is not None:raise ValueError('新版多属性分组没有五维逐级固定值')
     source=row_definition(row)
     # Formal native APA order, rather than table XML display order.
     return [catalog.integer(source,'m_nPY'+name) for name in
             ('Lidao','Gengu','Qijin','Shenfa','Dongcha','Renjin','Gongli','Jianxin')]
 
 def primary_attributes(row):
-    ranks=row.get('primary_levels',[0]*8)
-    if len(ranks)!=8 or any(type(rank) is not int or rank<0 for rank in ranks):
-        raise ValueError('心法潜修等级数组无效')
+    ranks,_=axis_arrays(row)
+    if groups(row) is not None:return catalog.potential_contributions(row)[0]
     if not any(ranks):return [0]*8
     return [base*rank for base,rank in zip(primary_per_rank(row),ranks)]
+
+def common_attributes(row):
+    """General attributes of the new groups at the saved ranks."""
+    if groups(row) is None:return []
+    return catalog.potential_contributions(row)[1]
 
 def quote(role,progress,request,wall_now):
     new=copy.deepcopy(progress);position=request['position'];axis=request['attribute']
@@ -40,20 +66,24 @@ def quote(role,progress,request,wall_now):
         stage=catalog.awakening_row(row['id'],level=row['awake_level'])
         if stage is None or catalog.integer(stage,'m_nCycle')>row.get('cycle',0):
             raise ValueError('已保存的觉醒层数与突破重数不一致')
-    source=row_definition(row);base=primary_per_rank(row)
-    if base[axis]<=0:raise ValueError('该心法没有此项潜修加成')
-    ranks=list(row.get('primary_levels',[0]*8));exp=list(row.get('primary_exp',[0]*8))
-    if len(ranks)!=8 or len(exp)!=8 or any(type(n) is not int or n<0 for n in ranks+exp):
-        raise ValueError('心法潜修等级/经验数组无效')
+    source=row_definition(row);grouped=groups(row)
+    ranks,exp=axis_arrays(row)
+    if grouped is None:
+        if primary_per_rank(row)[axis]<=0:raise ValueError('该心法没有此项潜修加成')
+        limit=catalog.cultivation_limits(row['id'],row.get('cycle',0))[axis]
+    else:
+        limit=catalog.potential_limits(row['id'],row.get('cycle',0))[axis]
     rank=ranks[axis]
-    if rank>=catalog.cultivation_limits(row['id'],row.get('cycle',0))[axis]:
-        raise ValueError('此属性已到当前层数潜修上限')
+    if rank>=limit:raise ValueError('此属性已到当前层数潜修上限')
     if exp[axis]:raise ValueError('已有部分潜修经验的迁移规则尚待核验')
-    entries=[r for r in catalog.rows('XinFaPeiYangTable')
-             if catalog.integer(r,'m_nAttrType')==axis and catalog.integer(r,'m_nLevel')==rank+1]
-    if len(entries)!=1:raise ValueError('原潜修费用不存在或不唯一')
-    target=int(catalog.f32(catalog.f32(catalog.integer(entries[0],'m_nExp'))*
-                           catalog.f32(source['m_fPeiYangRate'])))
+    if grouped is None:
+        entries=[r for r in catalog.rows('XinFaPeiYangTable')
+                 if catalog.integer(r,'m_nAttrType')==axis and catalog.integer(r,'m_nLevel')==rank+1]
+        if len(entries)!=1:raise ValueError('原潜修费用不存在或不唯一')
+        raw=catalog.integer(entries[0],'m_nExp')
+    else:
+        raw=catalog.potential_rank_exp(axis,rank+1)
+    target=int(catalog.f32(catalog.f32(raw)*catalog.f32(source['m_fPeiYangRate'])))
     if target<=0:raise ValueError('原潜修费用无效')
     pool=row.get('peiyang_value',0)
     if type(pool) is not int or pool<target:raise ValueError('潜修值不足以完成下一等级')
@@ -66,23 +96,26 @@ def quote(role,progress,request,wall_now):
 
 def total_standard_potential(row):
     """3028470 and 302819E sum spent standard ranks and current potential."""
-    ranks = row.get('primary_levels', [0] * 8)
-    partial = row.get('primary_exp', [0] * 8)
+    ranks,partial=axis_arrays(row)
     available = row.get('peiyang_value', 0)
-    if (len(ranks) != 8 or len(partial) != 8 or any(ranks[5:]) or any(partial[5:])
-            or any(type(amount) is not int or amount < 0 for amount in [*ranks, *partial, available])):
+    if (any(ranks[5:]) or any(partial[5:])
+            or type(available) is not int or available < 0):
         raise ValueError('已存心法潜修数据超出已核验的五维规则')
     if not any(ranks) and not any(partial):
         if available > 2**31 - 1:raise ValueError('心法潜修总值超出原生范围')
         return available
     multiplier = catalog.f32(row_definition(row)['m_fPeiYangRate'])
+    legacy = groups(row) is None
     costs = {(catalog.integer(r, 'm_nAttrType'), catalog.integer(r, 'm_nLevel')): catalog.integer(r, 'm_nExp')
-             for r in catalog.rows('XinFaPeiYangTable')}
+             for r in catalog.rows('XinFaPeiYangTable')} if legacy else {}
     spent = sum(partial)
     for axis, rank in enumerate(ranks[:5]):
-        if rank > 0 and (axis, rank) not in costs:
-            raise ValueError('已存心法潜修等级超出原表')
-        axis_cost = sum(costs[axis, level] for level in range(1, rank + 1))
+        if legacy:
+            if rank > 0 and (axis, rank) not in costs:
+                raise ValueError('已存心法潜修等级超出原表')
+            axis_cost = sum(costs[axis, level] for level in range(1, rank + 1))
+        else:
+            axis_cost = sum(catalog.potential_rank_exp(axis, level) for level in range(1, rank + 1))
         spent += int(catalog.f32(catalog.f32(axis_cost) * multiplier))
     total = spent + available
     if total > 2**31 - 1:
