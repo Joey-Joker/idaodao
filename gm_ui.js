@@ -50,7 +50,7 @@ function commandLabel(c,names){
  if(c.action==='set_level')return `设置等级 ${c.level}`;
  if(c.action==='complete_partner_story')return `晋升剧情离线完成 · 伙伴${c.partner_id}`;
  if(c.action==='restore_resources')return {dingli:'补满定力',career:'补满职业资源',kill_intent:'补满杀意',all:'补满全部资源'}[c.scope];
- return {restore:'恢复气血 / 内息',clear_item_cooldowns:'清除道具冷却',sort_bag:'整理背包',resync_skills:'重新同步职业技能'}[c.action]||c.action;
+ return {restore:'恢复气血 / 内息',clear_item_cooldowns:'清除道具冷却',sort_bag:'整理背包',clear_bag:'一键清空背包',resync_skills:'重新同步职业技能'}[c.action]||c.action;
 }
 function showTab(name){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id===name))}
 function disabled(button,value){if(!button.dataset.busy)button.disabled=value}
@@ -634,6 +634,7 @@ document.querySelectorAll('[data-growth-operation]').forEach(button=>button.oncl
 $('set-level').onclick=()=>{const level=Number($('level-input').value);if(!Number.isInteger(level)||level<1||level>200){toast('等级须为1至200的整数',true);return}submit({action:'set_level',level},$('set-level'))};
 if($('complete-partner-story'))$('complete-partner-story').onclick=()=>submit({action:'complete_partner_story',partner_id:Number($('promotion-partner').value)},$('complete-partner-story'));
 for(const [id,command] of Object.entries({'send-restore':{action:'restore'},'restore-dingli':{action:'restore_resources',scope:'dingli'},'restore-career':{action:'restore_resources',scope:'career'},'restore-all':{action:'restore_resources',scope:'all'},'resync-skills':{action:'resync_skills'},'sort-bag':{action:'sort_bag'},'send-cooldowns':{action:'clear_item_cooldowns'}}))$(id).onclick=()=>submit(command,$(id));
+if($('clear-bag'))$('clear-bag').onclick=()=>{if(!confirm('确定要清空该角色背包中的全部物品吗？\n\n此操作不影响已穿戴装备、扩展背包、货币与养成进度，且执行前会自动备份存档。'))return;submit({action:'clear_bag'},$('clear-bag'))};
 $('history').onclick=async e=>{const b=e.target.closest('.cancel');if(b)try{await api('/api/cancel',{request_id:b.dataset.id});refresh()}catch(error){toast(error.message,true)}};
 $('quit').onclick=async()=>{try{await api('/api/shutdown',{});clearInterval(pollTimer);$('server-status').textContent='GM已关闭';$('server-dot').className='dot';toast('GM服务已关闭，可以关闭本页')}catch(e){toast(e.message,true)}};
 refresh();search();const pollTimer=setInterval(refresh,2000);

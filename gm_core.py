@@ -28,7 +28,7 @@ WALLETS={'points':'点券','bound_points':'绑定点券','score':'积分','silve
 # Original MoneyLimitInfo +C8/+E8, identical at levels 1–200.
 WALLET_LIMITS={'qingmei_tokens':1000000,'langwen_smelt_points':10000000}
 POWER_LABELS={0:'气血',1:'内息',3:'定力',4:'杀意',9:'职业资源1',10:'职业资源2',11:'职业资源3',12:'职业资源4'}
-ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','sort_bag','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
+ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','sort_bag','clear_bag','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
 
 def validate_grant(row,policies):
     if type(row) is not dict or set(row)!={'template_id','count','bound'}:raise ValueError('批量道具字段错误')
@@ -53,7 +53,7 @@ def validate_command(command,policies):
             'set_mentor':{'action','master_name','master_id'},
             'cloud_city_exchange':{'action'},
             'open_zongxiang':{'action','item_guid'},
-            'restore_resources':{'action','scope'},'sort_bag':{'action'},'resync_skills':{'action'},
+            'restore_resources':{'action','scope'},'sort_bag':{'action'},'clear_bag':{'action'},'resync_skills':{'action'},
             'wallet':{'action','currency','amount'},'restore':{'action'},
             'clear_item_cooldowns':{'action'},'complete_partner_story':{'action','partner_id'},
             'yulingong_fire':{'action','operation','instance_id'},
@@ -344,6 +344,10 @@ def _execute(mall,command,request_id,profile,role,coordinator=None):
         before=len(proposed.items);proposed.items=sorted_bag(proposed.items,store.policies,proposed.bag_slots)
         ordinary=sum(i.position<proposed.bag_slots for i in proposed.items);special=len(proposed.items)-ordinary
         result={'message':f'背包已按编号整理，普通区{ordinary}/{proposed.bag_slots}格，食物作物区{special}/300格（原{before}组）'}
+    elif action=='clear_bag':
+        if proposed.cultivation['lingshi'].get('pending_refine'):raise ValueError('请先保留或放弃待确认的淬灵结果，再清空背包')
+        before=len(proposed.items);proposed.items=[]
+        result={'message':f'背包已清空，共删除{before}组物品（已保留当前装备、扩展背包与货币，执行前已自动备份）'}
     elif action=='resync_skills':
         if not profile:raise ValueError('缺少角色职业配置')
         result={'message':f'已同步本职业{len(profile["skills"])}项已配置技能，保留快捷栏'}
@@ -378,7 +382,7 @@ def sync_packets(mall,command,*,profile=None,coordinator=None):
         if coordinator is not None:updates.extend(coordinator.sync_shenbing_profile(profile))
         return updates
     if action in ('complete_partner_story','set_mentor'):return []
-    if action in ('grant','grant_batch','sort_bag','open_zongxiang'):return mall.snapshot_packets()
+    if action in ('grant','grant_batch','sort_bag','clear_bag','open_zongxiang'):return mall.snapshot_packets()
     if action=='wallet':
         if command['currency']=='xiuwei':
             from jingmai_protocol import build_xiuwei_sync

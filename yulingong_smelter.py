@@ -55,27 +55,45 @@ def forge_level(score):
 @cache
 def _catalog():
     root = Path(__file__).resolve().parent
-    tables = json.loads((root / 'tmp/yulingong_tables.json').read_text(encoding='utf8'))
-    war_rows = next(t['rows'] for t in tables if t['table_class'] == 'YulingongZhanpaiTable')
-    attr_rows = next(t['rows'] for t in tables if t['table_class'] == 'YulingongZhanpaiAttrTable')
     items = json.loads((root / 'static/mall/item_catalog.json').read_text(encoding='utf8'))['items']
-    attributes = {int(r['attr']['iZhanpaiAttrId']):
-                  tuple(int(v) for v in r['attr']['iAddAttrId'].split(';'))
-                  for r in attr_rows}
+    tables_path = root / 'tmp/yulingong_tables.json'
+    if tables_path.exists():
+        tables = json.loads(tables_path.read_text(encoding='utf8'))
+        war_rows = next(t['rows'] for t in tables if t['table_class'] == 'YulingongZhanpaiTable')
+        attr_rows = next(t['rows'] for t in tables if t['table_class'] == 'YulingongZhanpaiAttrTable')
+        attributes = {int(r['attr']['iZhanpaiAttrId']):
+                      tuple(int(v) for v in r['attr']['iAddAttrId'].split(';'))
+                      for r in attr_rows}
+        templates = {}
+        for record in war_rows:
+            row = record['attr']
+            tid = int(row['iZhanpaiId'])
+            if tid in templates or items[str(tid)]['kind'] != 'equipment':
+                raise ValueError('本地冶炼战牌模板身份错误')
+            attrs = tuple(int(v) for v in row['iForgeCommonAttrId'].split(';'))
+            weights = tuple(int(v) for v in row['iForgeCommonAttrIdWeight'].split(';'))
+            if (len(attrs) != len(weights) or not any(weights)
+                    or any(w < 0 for w in weights)
+                    or any(len(attributes[a]) != MAX_VALUE for a in attrs)):
+                raise ValueError('本地冶炼属性配置错误')
+            templates[tid] = dict(name=items[str(tid)]['name'],
+                                  slot=int(row['eZhanpaiSlotType'].rsplit('_', 1)[1]),
+                                  attrs=attrs, weights=weights)
+        return templates, attributes
+    gear = json.loads((root / 'static/yulingong/gear_catalog.json').read_text(encoding='utf8'))
+    attributes = {int(k): tuple(int(v) for v in vals) for k, vals in gear['attribute_groups'].items()}
     templates = {}
-    for record in war_rows:
-        row = record['attr']
-        tid = int(row['iZhanpaiId'])
+    for key, card in gear['cards'].items():
+        tid = int(key)
         if tid in templates or items[str(tid)]['kind'] != 'equipment':
             raise ValueError('本地冶炼战牌模板身份错误')
-        attrs = tuple(int(v) for v in row['iForgeCommonAttrId'].split(';'))
-        weights = tuple(int(v) for v in row['iForgeCommonAttrIdWeight'].split(';'))
+        attrs = tuple(int(a) for a, _ in card['base'])
+        weights = tuple(int(w) for _, w in card['base'])
         if (len(attrs) != len(weights) or not any(weights)
                 or any(w < 0 for w in weights)
                 or any(len(attributes[a]) != MAX_VALUE for a in attrs)):
             raise ValueError('本地冶炼属性配置错误')
-        templates[tid] = dict(name=items[str(tid)]['name'],
-                              slot=int(row['eZhanpaiSlotType'].rsplit('_', 1)[1]),
+        templates[tid] = dict(name=items[str(tid)]['name'], slot=int(card['slot']),
                               attrs=attrs, weights=weights)
     return templates, attributes
 
