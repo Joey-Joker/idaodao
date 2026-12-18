@@ -19,6 +19,7 @@ def configuration():
         rows = [catalog['lucky_draw'][str(i)] for i in (point,bound)]
         configs = [catalog['configs'][str(row['nOneSSRId'])] for row in rows]
         seasons.append(dict(season=index+1,task=TASKS[index],pair=[point,bound],
+                            shop=rows[0]['nExchangeShopId'],
                             # 保留原 S6/S7 数组项位置，历史项追加，默认仍选 S7。
                             lua_index=(index+2 if index<5 else index-5),
                             rare=[c['nGuaranteeArray'][0] for c in configs],

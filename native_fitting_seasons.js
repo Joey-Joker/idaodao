@@ -19,7 +19,8 @@
  function choose(season,manager,ui){
   selected=season;
   built=null;
-  // 原配置构造函数也读取 manager+14，提供同一期兑换商店与碎片字段。
+  // 原配置构造函数读取 manager+14，兑换商店面板读取 manager+10（shopId）。
+  manager.add(0x10).writeS32(season.shop);
   manager.add(0x14).writeS32(season.pair[0]);
   remove(ui,mainClass);
   if(!lookup(ui,mainClass).isNull())throw Error('original fitting panel removal left registered panel');
@@ -65,7 +66,10 @@
    choose(season,this.context.rcx,ui);
    // 保留原 E8 调用，让原路径创建、载入和显示面板。
   }}));
-  listeners.push(Interceptor.attach(at(0x2daeda0),{onEnter(args){args[0].add(0x14).writeS32(selected.pair[0]);}}));
+  listeners.push(Interceptor.attach(at(0x2daeda0),{onEnter(args){
+   args[0].add(0x10).writeS32(selected.shop);
+   args[0].add(0x14).writeS32(selected.pair[0]);
+  }}));
   // 仅改这个函数原始 cmp 的操作数；R15D 是正在遍历的零基 LuaCfg 索引。
   // 原指令仍处理字符串日期、选项拷贝、GFx 生命周期，时钟/表内日期保持原值。
   listeners.push(Interceptor.attach(at(0x2daf53e),{onEnter(){

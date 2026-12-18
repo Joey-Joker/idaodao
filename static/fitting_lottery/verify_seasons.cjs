@@ -80,7 +80,7 @@ for(const season of config.seasons.slice(0,6)){
  memory.set(0x1130,-1);registeredBook=0x1000;nativeCalls.length=0;now+=1000;
  click(season.season-1);assert.deepEqual(nativeCalls,[]);
  context.__offlineNpcTerrainTick();assert.deepEqual(nativeCalls,['lookup_book','remove_book','remove','lookup','open']);
- assert.equal(memory.get(0x3014),season.pair[0]);assert.deepEqual(selectedIndices(),[season.lua_index]);
+ assert.equal(memory.get(0x3010),season.shop);assert.equal(memory.get(0x3014),season.pair[0]);assert.deepEqual(selectedIndices(),[season.lua_index]);
 }
 // S7 初始化事件不自动关闭神明册；排队后切回 S7 会取消历史期入口。
 nativeCalls.length=0;registeredBook=0x1000;click(6);context.__offlineNpcTerrainTick();assert.deepEqual(nativeCalls,[]);
@@ -92,7 +92,7 @@ assert.equal(memory.get(0x3014),22);
 assert.throws(()=>click(7),/array\/index mismatch/);
 assert.throws(()=>thumb.call({context:{rbx:new Pointer(0x1000),rdx:new Pointer(0),rdi:new Pointer(6)}}),/array\/index mismatch/);
 assert.throws(()=>callbacks.get(0x2dbfda5).onEnter.call({context:{rbx:new Pointer(0x2000)}}),/before original selected index/);
-assert(writes.every(([address])=>address===0x3014),'no date, clock, card or draw-ID patching');
+assert(writes.every(([address])=>address===0x3010||address===0x3014),'no date, clock, card or draw-ID patching');
 assert.equal(reports.filter(r=>r.kind==='fitting_season_panel_built').length,7);
 // 第三个inline attach失败时前两个必须回滚，之后不重试或留下半安装。
 let attachAttempts=0,detaches=0;const rollbackCallbacks=new Map(),rollbackReports=[];
