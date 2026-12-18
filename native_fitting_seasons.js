@@ -1,4 +1,4 @@
-// 原神明册入口 -> 原生销毁/重建；局部选择 LuaCfg，不改任何活动日期或时钟。
+// 原神明册缩略图浏览七期；按住 Ctrl/Shift 单击或原「前往神池」按钮才销毁重建切期抽奖。
 (() => {'use strict';
  const config=__FITTING_SEASONS_CONFIG__;
  if(config.exe_sha256!=='e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063')throw Error('fitting seasons executable contract');
@@ -13,10 +13,17 @@
   [0x2dbfd2a,'488d8b10010000e87a1899fd488bd0'],[0x2befef0,'40574883ec4048c7442420feffffff'],
   [0x2db74fc,'e8ef89e3ff'],[0x2db558f,'e85ca9e3ff'],[0x2dbe7d0,'488d05299fb203c3']];
  let selected=config.seasons[6],installed=false,failed=false,lastGuard='',pending=null,built=null;
- let lookup,remove,open;
+ let lookup,remove,open,keyState;
  let bookChoice=null;
  const mainClass=at(0x68e8480),bookClass=at(0x68e8700);
- function choose(season,manager,ui){
+ // 原 FittingLotteryUnlockPanel.Refresh(method223) 只在 reward==null 时显示 Reward2 的「前往神池」
+ // 按钮；S1..S6 有解锁奖励，只显示 Reward 领取面板并隐藏 Reward2，S7 才显示原抽奖按钮。
+ // 故历史期抽奖入口取「按住 Ctrl/Shift 单击该期缩略图」，普通单击完全走原浏览与升阶。
+ function shortcutHeld(){
+  if(!keyState)keyState=new NativeFunction(Module.getExportByName('user32.dll','GetAsyncKeyState'),'int',['int']);
+  return (keyState(0x11)&0x8000)!==0||(keyState(0x10)&0x8000)!==0;
+ }
+ function choose(season,manager,ui,route){
   selected=season;
   built=null;
   // 原配置构造函数读取 manager+14，兑换商店面板读取 manager+10（shopId）。
@@ -25,7 +32,7 @@
   remove(ui,mainClass);
   if(!lookup(ui,mainClass).isNull())throw Error('original fitting panel removal left registered panel');
   send({kind:'fitting_season_selected',season:season.season,task:season.task,lucky_draw_ids:season.pair,
-   route:'original_book_entry_destroy_then_original_open'});
+   route});
  }
  const previous=globalThis.__offlineNpcTerrainTick;
  globalThis.__offlineNpcTerrainTick=function(){
@@ -37,7 +44,9 @@
     const ui=at(0x67f0dd8).readPointer(),manager=at(0x67f0b38).readPointer();
     // 点击事件已返回 Flash 后才销毁神明册，避免在其自身回调中析构。
     if(!ui.isNull()&&!manager.isNull()&&lookup(ui,bookClass).equals(request.book)){
-     remove(ui,bookClass);choose(request.season,manager,ui);open(manager);
+     remove(ui,bookClass);
+     choose(request.season,manager,ui,'modifier_click_book_thumb_destroy_then_original_open');
+     open(manager);
     }
    }
    return;
@@ -63,7 +72,7 @@
    const season=bookChoice.season;
    const ui=at(0x67f0dd8).readPointer();
    if(ui.isNull())throw Error('fitting book entry without UI manager');
-   choose(season,this.context.rcx,ui);
+   choose(season,this.context.rcx,ui,'original_book_goto_button_destroy_then_original_open');
    // 保留原 E8 调用，让原路径创建、载入和显示面板。
   }}));
   listeners.push(Interceptor.attach(at(0x2daeda0),{onEnter(args){
@@ -92,12 +101,15 @@
    const season=config.seasons[index];
    if(count!==config.seasons.length||!season)throw Error('fitting original book array/index mismatch: '+count+'/'+index);
    bookChoice={book,season};
-   // 原 ButtonGroup 对已选项不再发第二次 CLICK，不能用双击作为入口。
-   // S7 是打开神明册时自动选中的项，继续保留它原有的「前往神池」按钮。
-   pending=index<6?{book,season}:null;
-   if(pending){
-    send({kind:'fitting_season_book_click',season:season.season,selected_index:index});
-   }
+   // 原 ButtonGroup 对已选项不再发第二次 CLICK，双击不可用；打开神明册的原初始化事件同样经过这里
+   // （原 configUI 先选中 mCfg 最后一项 S7），所以历史期抽奖入口只认按住 Ctrl/Shift 的单击，
+   // 其余单击一律放行原路径：原代码拷贝所选项后照常调用原 Refresh(0x2dc0740) 显示该期装扮、
+   // 坐骑、解锁奖励与「升阶」入口，不再销毁神明册，也不改写 manager+10/+14。
+   // S7 打开时即自动选中，继续保留它原有的「前往神池」按钮作为抽奖入口。
+   const draw=index<config.seasons.length-1&&shortcutHeld();
+   pending=draw?{book,season}:null;
+   send({kind:'fitting_season_book_click',season:season.season,selected_index:index,
+    route:draw?'modifier_click_opens_season_lottery':'browse_original_book'});
   }}));
   // 只放行本面板原显示/抽取的两个精确caller；其他活动的原判定保持。
   listeners.push(Interceptor.attach(at(0x2befef0),{onLeave(result){
@@ -111,7 +123,9 @@
    result.replace(ptr(1));
   }}));
   installed=true;
-  send({kind:'fitting_seasons_installed',default_season:7,entry:'click_original_historical_shenmingce_season_thumb',
+  send({kind:'fitting_seasons_installed',default_season:7,
+   entry:'click_shenmingce_thumb_browses_original_season',
+   draw_entry:'ctrl_or_shift_click_thumb_or_original_s7_goto_button',
    original_dates_unchanged:true,clock_unchanged:true});
   }catch(error){
    failed=true;

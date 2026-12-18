@@ -61,11 +61,22 @@ def saddle_recipes():
     return result
 
 
+@cache
+def shenchi_mount_recipes():
+    from native_fashion_shenchi_upgrade import recipes as shenchi_recipes
+    result = {}
+    for source, row in shenchi_recipes().items():
+        if not row['source_is_set']:
+            result[source] = dict(material=row['material'], count=row['count'],
+                                  target=row['target'], maximum=0, probabilities=())
+    return result
+
+
 def validate(progress):
     if type(progress) is not dict:
         raise ValueError('Invalid mount upgrade history')
     if progress:
-        rules = recipes() | saddle_recipes()
+        rules = recipes() | saddle_recipes() | shenchi_mount_recipes()
         for source, attempts in progress.items():
             if (source not in rules or type(attempts) is not list or not attempts
                     or len(attempts) > rules[source]['maximum']+1):
@@ -87,7 +98,7 @@ def handle(fashion, inner):
         fashion.emit('mount_upgrade_rejected', reason=str(error))
         return []
     store = fashion.mall.store
-    recipe = recipes().get(source) or saddle_recipes().get(source)
+    recipe = recipes().get(source) or saddle_recipes().get(source) or shenchi_mount_recipes().get(source)
     with transaction_lock(store):
         state = store.state
         attempts = state.fashion_upgrades.get(source, [])
@@ -121,7 +132,7 @@ def handle(fashion, inner):
                         raise PurchaseError('double_saddle_requires_unequipped_source')
 
             proposed = deepcopy(state)
-            store._consume_exchange_items(proposed, recipe['material'], 1)
+            store._consume_exchange_items(proposed, recipe['material'], recipe.get('count', 1))
             # A full original luck meter guarantees the following attempt.
             succeeded = progress == maximum or randbelow(ROLL_SCALE) < recipe['probabilities'][progress]
             proposed.fashion_upgrades[source] = [*attempts, [key, succeeded]]

@@ -1,6 +1,13 @@
 神池兑换商店与神明册七期抽奖（2026-11-11，用户确认旧期可进入抽奖）
 
 最新进展：
+- 2026-12-18 神明册切期交互改造（仅改 native_fitting_seasons.js）：单击 S1..S7 缩略图只浏览该期
+  装扮/坐骑、解锁奖励与升阶；按住 Ctrl 或 Shift 再单击 S1..S6 缩略图才销毁神明册并进入该期抽奖
+  面板（同步 manager+10=season.shop、manager+14=season.pair[0]）；S7 仍用原「前往神池」按钮。
+  原因：原 Refresh(method223) 只在 reward==null 才显示 Reward2 的抽奖按钮，S1..S6 有解锁奖励，
+  置空 reward 会连带丢掉 Reward 奖励展示与领取，故不动原按钮逻辑。见 SEVEN_SEASONS_FINDINGS.txt。
+  verify_seasons.py / verify_seasons.cjs / test_shared_lookup_guard.cjs 已通过；真实界面待主任务验收。
+  以下为改造前的记录。
 - 兑换闪退根因是原37DE/action7只有iReserved一个i32，被误读为行数组。
   已按真实33B请求修正；用户确认兑换后不再闪退。奇珍令1个、扣问影令6个的交易已保存，未补发重复奖励。
 - 神池83种纯AddGoods礼盒缺少128种目标装备的原绑定定义，导致unknown_reward_binding。

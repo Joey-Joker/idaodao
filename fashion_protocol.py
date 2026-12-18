@@ -119,6 +119,7 @@ def build_equip_result(set_index,client_data=0,error=0):
 ADVANCE, ADVANCE_INFO = 9, 10
 UPGRADE, UPGRADE_INFO = 7, 8
 RENEW = 12
+SET_UPGRADE = 17
 
 
 def decode_upgrade_request(inner, actor):
@@ -153,6 +154,28 @@ def decode_renew_request(inner, actor):
 
 def build_renew_result(fashion_id, callback, *, error=0):
     return response(0x48b, struct.pack('>iBiii', error, RENEW, fashion_id, 0, callback))
+
+
+def decode_set_upgrade_request(inner, actor):
+    """48A action 17 stReq_fashion_set_upgrade: iFashion_set_id and client data."""
+    if len(inner) != 37 or struct.unpack_from('>II', inner) != (37, 0x48a):
+        raise ValueError('fashion set upgrade envelope')
+    if struct.unpack_from('>QI', inner, 16) != (actor, 0x48a):
+        raise ValueError('fashion set upgrade actor')
+    action, fashion_set_id, client_data = struct.unpack_from('>Bii', inner, 28)
+    if action != SET_UPGRADE:
+        raise ValueError('fashion set upgrade action')
+    return dict(action=action, fashion_set_id=fashion_set_id, client_data=client_data)
+
+
+def build_set_upgrade_result(fashion_set_id, upgrade_fashion_set_id, client_data, *, error=0):
+    """48B action 17 stRsp_fashion_set_upgrade: iFashion_set_id,iUpgrade_fashion_set_id."""
+    for value, name in ((fashion_set_id, 'fashion set id'), (upgrade_fashion_set_id, 'upgrade fashion set id'),
+                        (client_data, 'client data'), (error, 'error')):
+        if type(value) is not int or not -2**31 <= value < 2**31:
+            raise ValueError(name)
+    return response(0x48b, struct.pack('>iBiii', error, SET_UPGRADE, fashion_set_id,
+                                       upgrade_fashion_set_id, client_data))
 
 
 def decode_advance_request(inner, actor):

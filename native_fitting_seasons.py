@@ -1,4 +1,5 @@
-"""神明册原入口按所选期重建神池面板；源处理器须先于共享编译器注册。"""
+"""神明册缩略图默认只浏览；按住 Ctrl/Shift 单击 S1..S6 或原 S7「前往神池」按钮才按所选期重建神池面板。
+源处理器须先于共享编译器注册。"""
 import hashlib
 import json
 from pathlib import Path

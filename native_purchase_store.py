@@ -110,6 +110,8 @@ import native_cloud_city_bag
 VERSION=max(VERSION,native_cloud_city_bag.SAVE_VERSION)
 DUAL_CAREER_SAVE_VERSION=296
 VERSION=max(VERSION,DUAL_CAREER_SAVE_VERSION)
+FASHION_SET_UPGRADE_SAVE_VERSION=297
+VERSION=max(VERSION,FASHION_SET_UPGRADE_SAVE_VERSION)
 MAX_BYTES=16*1024*1024;MAX_RECEIPTS=4096
 MAX_LINES=450  # Native cart50: up to7 main grants + first-price split + first bonus.
 RANKING_MONEY={'MONEY_BANGYIN':'bound_silver','MONEY_BANGYUAN':'bound_points'}
@@ -454,6 +456,7 @@ class State:
     fashion_advance:dict=field(default_factory=dict)
     fashion_upgrades:dict=field(default_factory=dict)
     fashion_renews:dict=field(default_factory=dict)
+    fashion_set_upgrades:dict=field(default_factory=dict)
     gift_pity:dict=field(default_factory=dict)
     firework_ashes:dict=field(default_factory=dict)
     fashion_tie_dyes:dict=field(default_factory=dict)
@@ -855,6 +858,9 @@ class PurchaseStore:
         from native_fashion_renew import validate as validate_fashion_renews
         try:validate_fashion_renews(s.fashion_renews)
         except ValueError as error:raise PurchaseError(str(error))from error
+        from native_fashion_shenchi_upgrade import validate as validate_fashion_set_upgrades
+        try:validate_fashion_set_upgrades(s.fashion_set_upgrades)
+        except ValueError as error:raise PurchaseError(str(error))from error
         from gift_pity_rules import validate as validate_gift_pity
         try:validate_gift_pity(s.gift_pity)
         except ValueError as error:raise PurchaseError(str(error))from error
@@ -1147,6 +1153,7 @@ class PurchaseStore:
         if d['version']>=151 and 'fashion_lot' in d:expected.add('fashion_lot')
         if d['version']>=152 and 'fashion_upgrades' in d:expected.add('fashion_upgrades')
         if d['version']>=152 and 'fashion_renews' in d:expected.add('fashion_renews')
+        if d['version']>=FASHION_SET_UPGRADE_SAVE_VERSION and 'fashion_set_upgrades' in d:expected.add('fashion_set_upgrades')
         if d['version']>=155 and 'avatar_frame' in d:expected.add('avatar_frame')
         if d['version']>=168 and 'card_background' in d:expected.add('card_background')
         if d['version']>=176 and 'activity_ticket_mail' in d:expected.add('activity_ticket_mail')
@@ -1248,6 +1255,7 @@ class PurchaseStore:
                      fashion_advance=self._integer_map(d.get('fashion_advance',{}),'wardrobe growth'),
                      fashion_upgrades=self._integer_map(d.get('fashion_upgrades',{}),'mount upgrade'),
                      fashion_renews=self._integer_map(d.get('fashion_renews',{}),'wardrobe renewal'),
+                     fashion_set_upgrades=self._integer_map(d.get('fashion_set_upgrades',{}),'wardrobe set upgrade'),
                      gift_pity=d.get('gift_pity',{}),
                      gift_generic=d.get('gift_generic',{}),
                      gift_local_controls=d.get('gift_local_controls',{}),
@@ -1381,6 +1389,8 @@ class PurchaseStore:
             doc['fashion_upgrades']={str(fid):attempts for fid,attempts in sorted(s.fashion_upgrades.items())}
         if s.fashion_renews:
             doc['fashion_renews']={str(rid):key for rid,key in sorted(s.fashion_renews.items())}
+        if s.fashion_set_upgrades:
+            doc['fashion_set_upgrades']={str(fid):key for fid,key in sorted(s.fashion_set_upgrades.items())}
         if s.gift_pity:doc['gift_pity']=s.gift_pity
         if s.gift_generic:doc['gift_generic']=s.gift_generic
         if s.gift_local_controls:doc['gift_local_controls']=s.gift_local_controls

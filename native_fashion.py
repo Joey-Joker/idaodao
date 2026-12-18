@@ -4,7 +4,7 @@ import hashlib,json,struct
 from pathlib import Path
 from fashion_protocol import (decode_fashion_request,build_collect_result,build_set_result,
                               build_equip_result,build_set_wire,build_wardrobe_info,
-                              ADVANCE,ADVANCE_INFO,UPGRADE,UPGRADE_INFO,RENEW)
+                              ADVANCE,ADVANCE_INFO,UPGRADE,UPGRADE_INFO,RENEW,SET_UPGRADE)
 from native_items import NormalItem,EquipmentItem
 from fashion_expiry import effective_set_wire
 from timed_fashion_catalog import aliases
@@ -172,6 +172,9 @@ class Fashion:
             return handle(self,inner)
         if len(inner)>28 and inner[28] in (ADVANCE,ADVANCE_INFO):
             from native_fashion_advance import handle
+            return handle(self,inner)
+        if len(inner)>28 and inner[28]==SET_UPGRADE:
+            from native_fashion_shenchi_upgrade import handle
             return handle(self,inner)
         if len(inner)>28 and inner[28]==5:
             from native_fashion_dye import handle
