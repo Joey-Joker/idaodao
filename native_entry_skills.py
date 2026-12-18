@@ -1122,9 +1122,10 @@ class EntrySkills:
             from native_taibai_current_source import install_feiyan
             install_feiyan(self,plan,now)
         if spell==18101001:
-            # 连招手感：重复输入只做同帧防抖，原组 0 公共调息不再锁住下一段。
-            from native_career_cast_bridge import REPEAT_DEBOUNCE
-            self._dafa_repeat_at=now+REPEAT_DEBOUNCE
+            stage,=plan['stages']
+            row=stage['row']
+            group=row['gcdGroups']['values'].index(0)
+            self._dafa_repeat_at=now+row['gcdLengths']['values'][group]/1000.
         from fashion_weather_skills import installed as install_weather
         install_weather(self,plan)
         from fashion_peach_skills import installed as install_peach
