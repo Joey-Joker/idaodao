@@ -75,7 +75,7 @@ class FrameReader:
         self.allow_actor_info_echo=allow_actor_info_echo
         self.allow_mode_info_echo=allow_mode_info_echo
         self.allow_rank_info_echo=allow_rank_info_echo
-        self.recent_sent_echoes=deque(maxlen=32)
+        self.recent_sent_echoes=deque(maxlen=64)
 
     def note_response(self,inner):
         # Observed on the retained69aa session: a native NPC-stop response was
@@ -141,6 +141,9 @@ class FrameReader:
 
         # 30bc7c69 returned from Donghai with the prefix of the empty ranking reply.
         if self.allow_rank_info_echo and inner==struct.pack('>IIIII',20,0x38b6,0x38b6,0,0):
+            self.recent_sent_echoes.append(bytes(inner))
+        # 49d48cef echoed a bare 24-byte 1b6d quest reply during a burst after career transfer.
+        if len(inner)==24 and struct.unpack_from('>III',inner)==(24,0x1b6d,0x1b6d):
             self.recent_sent_echoes.append(bytes(inner))
 
     def feed(self, chunk):
