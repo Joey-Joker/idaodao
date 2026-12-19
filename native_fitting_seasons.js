@@ -20,7 +20,10 @@
  // 按钮；S1..S6 有解锁奖励，只显示 Reward 领取面板并隐藏 Reward2，S7 才显示原抽奖按钮。
  // 故历史期抽奖入口取「按住 Ctrl/Shift 单击该期缩略图」，普通单击完全走原浏览与升阶。
  function shortcutHeld(){
-  if(!keyState)keyState=new NativeFunction(Module.getExportByName('user32.dll','GetAsyncKeyState'),'int',['int']);
+  if(!keyState){
+   const user32=Process.getModuleByName('user32.dll');
+   keyState=new NativeFunction(user32.getExportByName('GetAsyncKeyState'),'int',['int']);
+  }
   return (keyState(0x11)&0x8000)!==0||(keyState(0x10)&0x8000)!==0;
  }
  function choose(season,manager,ui,route){

@@ -55,8 +55,11 @@ function NativeFunction(address,result,types){
   nativeCalls.push(klass.n===0x68e8480?'lookup':'lookup_book');return new Pointer(klass.n===0x68e8480?registeredPanel:registeredBook);
  };
 }
-const context={Process:{getModuleByName:()=>({base:new Pointer(0x400000)})},NativeFunction,
- Module:{getExportByName:(module,name)=>{assert.equal(module,'user32.dll');assert.equal(name,'GetAsyncKeyState');return new Pointer(GET_ASYNC_KEY_STATE);}},
+const context={Process:{getModuleByName:name=>{
+  if(name==='WuXia_Client_dx12.exe')return{base:new Pointer(0x400000)};
+  assert.equal(name,'user32.dll');
+  return{getExportByName:fn=>{assert.equal(fn,'GetAsyncKeyState');return new Pointer(GET_ASYNC_KEY_STATE);}};
+ }},NativeFunction,
  Interceptor:{attach:(at,cb)=>{assert(!callbacks.has(at.n));callbacks.set(at.n,cb);return{detach:()=>callbacks.delete(at.n)};}},
  Date:{now:()=>now},ptr:n=>new Pointer(n),send:r=>reports.push(r),Uint8Array,__offlineNpcTerrainTick:()=>previousCalls++};
 vm.createContext(context);vm.runInContext(source,context);
