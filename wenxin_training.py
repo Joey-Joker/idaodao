@@ -77,15 +77,49 @@ def breakthrough_chance(rule,attempts):
     return min(10000,rule['tupo_prob']+rule['tupo_increment']*attempts)
 
 
+@cache
+def extract_rules():
+    row=common()
+    return dict(level=int(row['open_actor_level']),rate=int(row['wuxing_extract_cost_xiuwei_rate']),
+                step=int(row['wuxing_inc_val']),interval=int(row['wuxing_inc_time']),cap=int(row['wuxing_acc_max_val']))
+
+
+def extractable(training,now):
+    """3621B50 resolves llWuxing_cap_val/iWuxing_cap_update_time exactly this way."""
+    rules=extract_rules()
+    return min(rules['cap'],rules['step']*(max(0,now-training.get('pool_at',0))//rules['interval']))
+
+
+def quote_extract(role,progress,state,now):
+    """1B35 长按领悟 extracts the accrued insight for the original xiuwei cost."""
+    now=int(now)
+    rules=extract_rules()
+    if role['level']<rules['level']:
+        return dict(progress=progress,response=[wire.extract_result(-7822701)])
+    training=state.get('training')
+    amount=0 if training is None else extractable(training,now)
+    if not amount:
+        return dict(progress=progress,response=[wire.extract_result(-7822719)])
+    cost=amount*rules['rate']
+    if role['wallets'].get('xiuwei',0)<cost:
+        return dict(progress=progress,response=[wire.extract_result(-7822723)])
+    training['wuxing']+=amount
+    training['pool_at']=now
+    return dict(progress=state,costs={'xiuwei':cost},
+                response=[wire.extract_result(gained=amount,balance=training['wuxing'],refresh_time=now)])
+
+
 def empty():
     return dict(wuxing=0,nodes={})
 
 
 def validate(state):
-    if type(state) is not dict or set(state)-{'breakthroughs','tree'}!={'wuxing','nodes'}:
+    if type(state) is not dict or set(state)-{'breakthroughs','tree','pool_at'}!={'wuxing','nodes'}:
         raise ValueError('Invalid 文心修习 progress')
     if type(state['wuxing']) is not int or not 0<=state['wuxing']<2**63:
         raise ValueError('Invalid 文心悟性 balance')
+    if 'pool_at' in state and (type(state['pool_at']) is not int or not 0<=state['pool_at']<2**31):
+        raise ValueError('Invalid 文心悟性 extractable refresh time')
     rules={str(tid):row for tid,row in nodes().items()}
     progress=state['nodes']
     if type(progress) is not dict or not progress.keys()<=rules.keys():

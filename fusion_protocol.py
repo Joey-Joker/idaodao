@@ -1,7 +1,7 @@
 """Original native Wenxin query, identification, spell fusion, decomposition and plans."""
 import struct
 from skill_protocol import request_body,response
-REQUESTS=frozenset((0x1b31,0x1b33,0x1b37,0x1b39,0x1b3b,0x1b3d,0x1b3f,0x1b41))
+REQUESTS=frozenset((0x1b31,0x1b33,0x1b35,0x1b37,0x1b39,0x1b3b,0x1b3d,0x1b3f,0x1b41))
 MAX_PAGES=8
 MAX_SLOTS=9
 MAX_LABEL_WIRE_BYTES=32
@@ -18,6 +18,10 @@ def decode_request(mid,raw,actor):
         if len(body)!=12:raise ValueError('Original Wenxin training requires three i32 fields')
         realm,node,count=struct.unpack('>iii',body)
         return dict(action='train',realm=realm,node=node,count=count)
+    if mid==0x1b35:
+        # 39F74B0 names stWuxing_extract_req.b_reserve; 3CBD4EF reads one byte.
+        if len(body)!=1:raise ValueError('Original Wenxin insight extraction requires1byte')
+        return dict(action='extract',reserve=body[0])
     if mid==0x1b37:
         if len(body)!=9:raise ValueError('Original Wenxin breakthrough requires two i32 and a byte')
         realm,node,stable=struct.unpack('>iiB',body)
@@ -66,6 +70,15 @@ def loadout_result(error=0):
 
 def training_result(error=0,points=0,node=0):
     return response(0x1b34,struct.pack('>iii',error,points,node))
+
+def extract_result(error=0,gained=0,balance=0,refresh_time=0):
+    # 3CBC520 names stWuxing_extract_rsp: iRet, llWuxing_val(本次获得),
+    # llCur_wuxing_val(当前余额), iLast_refresh_time. 39724C0 decodes 4+8+8+4.
+    if (type(error)is not int or not -2**31<=error<2**31
+            or type(refresh_time)is not int or not 0<=refresh_time<2**31
+            or any(type(value)is not int or not 0<=value<2**63 for value in (gained,balance))):
+        raise ValueError('Original Wenxin insight extraction response fields')
+    return response(0x1b36,struct.pack('>iqqi',error,gained,balance,refresh_time))
 
 def reset_training_result(error=0):
     return response(0x1b3a,struct.pack('>i',error))
@@ -120,7 +133,7 @@ def encode_loadout(loadout):
         body+=struct.pack('>I',len(label))+label+struct.pack(f'>B{len(guids)}Q',len(guids),*guids)
     return bytes(body)
 
-def snapshot(serial=0,source_skills=(),loadout=None,*,wuxing=0,realms=None,from_buff=0):
+def snapshot(serial=0,source_skills=(),loadout=None,*,wuxing=0,realms=None,from_buff=0,extract_refresh=0):
     """3B2B100 query reply with independent spell and equipment selections."""
     if type(serial)is not int or not 0<=serial<=28:raise ValueError('Original fusion serial bounds')
     if serial:
@@ -131,9 +144,11 @@ def snapshot(serial=0,source_skills=(),loadout=None,*,wuxing=0,realms=None,from_
         fusion=bytes(4)
     plans=bytes(2) if loadout is None else encode_loadout(loadout)
     records=() if realms is None else realms.items()
-    # stWenxin_common_info, then stWenxin_xinjing_info. Advance only the
-    # spendable insight and base training fields supported by this server.
-    training=bytearray(struct.pack('>qqiBii',wuxing,0,0,0,from_buff,len(records)))
+    # stWenxin_common_info, then stWenxin_xinjing_info. 3B291C0 names the25byte
+    # prefix: llWuxing_val, llWuxing_cap_val, iWuxing_cap_update_time,
+    # bExtracted, iWuxing_val_from_buff. The offline extract always settles the
+    # whole accrued amount, so only the original refresh time moves.
+    training=bytearray(struct.pack('>qqiBii',wuxing,0,extract_refresh,0,from_buff,len(records)))
     for realm,(nodes,spent_wuxing) in records:
         training+=struct.pack('>ii',realm,len(nodes))
         for node in nodes:training+=struct.pack('>iiBii',*node)

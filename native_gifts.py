@@ -208,7 +208,7 @@ class Gifts:
         if 'achievement_item' in replay_rule:
             from achievement_item_catalog import packets as achievement_packets
             extra.extend(achievement_packets(self,replay_rule['achievement_item']))
-        if 'avatar_frame' in replay_rule or 'card_background' in replay_rule:
+        if 'avatar_frame' in replay_rule or 'card_background' in replay_rule or 'head_image' in replay_rule:
             from native_avatar_frame import initial as avatar_frame_sync
             extra.extend(avatar_frame_sync(store.state,store.wall_clock()))
         if 'wallpaper' in replay_rule:
@@ -346,7 +346,7 @@ class Gifts:
         weighted=row is not None and row.get('mode') in WEIGHTED_MODES
         cached=row is not None and row.get('mode')in('native_cached_random','offline_original_reward_program')
         nonrepeat=row is not None and row.get('mode')in ('native_nonrepeat_fashion','native_nonrepeat_reward')
-        state_reward=row is not None and any(key in row for key in ('head_print','avatar_frame','card_background','wallpaper','child_skill','medal','photo_weather','footprint','bliss_flower','timed_appearance','hair_palette','villa_template','villa_furniture','tie_dye_pattern','rare_collection_theme','rare_background','rare_unlock_options','sumeru_gift','charm_unlock','achievement_item','effigy','story_quick','quick_events','identity_exp_amount','consumable_buffs','offline_activity_stat','context_use','social_item_skill'))
+        state_reward=row is not None and any(key in row for key in ('head_print','avatar_frame','card_background','head_image','wallpaper','child_skill','medal','photo_weather','footprint','bliss_flower','timed_appearance','hair_palette','villa_template','villa_furniture','tie_dye_pattern','rare_collection_theme','rare_background','rare_unlock_options','sumeru_gift','charm_unlock','achievement_item','effigy','story_quick','quick_events','identity_exp_amount','consumable_buffs','offline_activity_stat','context_use','social_item_skill'))
         local_control=row is not None and row.get('mode')==gift_local_control_rules.MODE
         supports_batch=is_select or simple or weighted or nonrepeat or progressive or local_control or (cached and row.get('cached_batch'))
         batch=request['batch'] or 1
@@ -506,6 +506,9 @@ class Gifts:
             if 'avatar_frame' in row:
                 from native_avatar_frame import unlock
                 unlock(proposed)
+            if 'head_image' in row:
+                from native_avatar_frame import unlock_head_image
+                unlock_head_image(proposed,row['head_image'],row['head_image_seconds'],store.wall_clock(),row['head_image_duplicate'])
             if 'wallpaper' in row:
                 from housing_wallpaper import unlock as unlock_wallpaper
                 unlock_wallpaper(proposed,row['wallpaper'])
@@ -819,7 +822,7 @@ class Gifts:
                 from native_system_chat import build_system_chat
                 return [build_system_chat('你已获得本礼包的全部奖励，礼包未消耗。',server_time=int(store.wall_clock())),
                     build_result(request['action'],-120008,source.template_id,request['callback'])]
-            if 'item_skill'in row or 'consumable_buffs'in row or any(key in row for key in ('avatar_frame','card_background','wallpaper','child_skill','medal','photo_weather','footprint','bliss_flower','timed_appearance','hair_palette','villa_template','villa_furniture','tie_dye_pattern','effigy')):
+            if 'item_skill'in row or 'consumable_buffs'in row or any(key in row for key in ('avatar_frame','card_background','head_image','wallpaper','child_skill','medal','photo_weather','footprint','bliss_flower','timed_appearance','hair_palette','villa_template','villa_furniture','tie_dye_pattern','effigy')):
                 from native_system_chat import build_system_chat
                 return [build_system_chat(str(error),server_time=int(store.wall_clock())),
                         build_result(request['action'],-120008,source.template_id,request['callback'])]
@@ -902,12 +905,13 @@ class Gifts:
             extra.extend(head_print_sync(store.state,now))
             if row['head_print_notice']:
                 extra.append(build_system_chat(row['head_print_notice'],server_time=int(now)))
-        if 'avatar_frame' in row or 'card_background' in row:
+        if 'avatar_frame' in row or 'card_background' in row or 'head_image' in row:
             from native_avatar_frame import BACKGROUND_NOTICE, NOTICE, initial as avatar_frame_sync
             from native_system_chat import build_system_chat
             now=store.wall_clock()
             extra.extend(avatar_frame_sync(store.state,now))
-            extra.append(build_system_chat(BACKGROUND_NOTICE if 'card_background' in row else NOTICE,server_time=int(now)))
+            notice = row['head_image_notice'] if 'head_image' in row else (BACKGROUND_NOTICE if 'card_background' in row else NOTICE)
+            extra.append(build_system_chat(notice,server_time=int(now)))
         if consumable_plan is not None:
             extra.extend(self.consumable_buffs.install(consumable_plan))
         if social_plan is not None:

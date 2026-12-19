@@ -240,7 +240,7 @@ class Cultivation:
                 # An old successful merge/separate ACK would roll the native
                 # selection cache back after a newer operation. Replay only
                 # the currently committed absolute snapshot.
-                reply=[bytes.fromhex(raw) for raw in previous['response']] if command['action'] in ('decompose','collection_transfer','save_loadout','reset_training') else []
+                reply=[bytes.fromhex(raw) for raw in previous['response']] if command['action'] in ('decompose','collection_transfer','save_loadout','reset_training','extract') else []
                 if command['action']=='identify':
                     from fusion_protocol import replay_identify
                     owned={item.guid for item in [*store.state.items,*store.state.wenxin_collection]}

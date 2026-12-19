@@ -189,5 +189,29 @@ class GuixuanGatherTests(unittest.TestCase):
    if armor:self.assertEqual(sum(k=='dungeon_player_hit'for k,v in f.events),5)
   self.assertEqual(first_damage[True],(2*first_damage[False][0],first_damage[False][1]))
 
+ def test_walking_npc_keeps_all_five_qisha_gathers_and_damage(self):
+  # 原行走路径的推进（含同一结算写入的中间位）不属于外部位移；聚怪不得因此取消，
+  # 否则移动剑气每道 499cm 会把未聚拢的怪留在原地，后续段落全部 actions=0。
+  for dx,dy,duration in ((30.0,10.0,1.0),(120.0,0.0,1.0),(60.0,20.0,0.5)):
+   with self.subTest(dx=dx,dy=dy,duration=duration):
+    p=copy.deepcopy(self.profiles[0]);p['_description_semantics_enabled']=True
+    p['_knack_deco_groups']=[18112200];p['deco_ids']=expand_groups([18112200])
+    f=fixture.RouteCase(p);self.addCleanup(f.close)
+    r=f.r;e=f.skills.entry_skills
+    from native_zhenwu_shadow import CareerPuppet
+    f.c.shadow=CareerPuppet(dict(actor_id=e.actor,career=0,model='00000000'),lambda *a,**k:None)
+    f.c.shadow.on_ground_sample(f.movement)
+    node=r.boss;start=tuple(node['physical']);end=(start[0]+dx,start[1]+dy,start[2],start[3])
+    node['step']=dict(start=start,end=end,wire_end=(round(end[0]),round(end[1]),round(start[2]/2),start[3]),
+                      begin=f.clock(),end_at=f.clock()+duration)
+    audit.route(f,18112101,2750);audit.pump(f)
+    hits=[v for k,v in f.events if k=='dungeon_player_hit']
+    gathers=[v for k,v in f.events if k=='career_target_motion_committed']
+    self.assertEqual([v['resolved']for v in hits],[18112201]*5)
+    self.assertTrue(all(v['damage']>0 and v['spell']==18112101 for v in hits))
+    self.assertEqual(len(gathers),5)
+    self.assertTrue(all(not v['cancelled']for v in gathers))
+    self.assertTrue(all(len(v['handled'])==1 for v in gathers))
+
 
 if __name__=='__main__':unittest.main()

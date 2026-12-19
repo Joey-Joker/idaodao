@@ -1573,6 +1573,9 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
             if mid==0x7081 and self.role is not None:
                 from native_head_print import set_display
                 return set_display(self.active[2].store,inner)
+            if mid==0x70aa and self.role is not None:
+                from native_avatar_frame import set_head_image
+                return set_head_image(self.active[2].store,inner)
             if mid==0x70ac and self.role is not None:
                 from native_avatar_frame import set_display
                 return set_display(self.active[2].store,inner)

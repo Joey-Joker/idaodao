@@ -112,6 +112,8 @@ DUAL_CAREER_SAVE_VERSION=296
 VERSION=max(VERSION,DUAL_CAREER_SAVE_VERSION)
 FASHION_SET_UPGRADE_SAVE_VERSION=297
 VERSION=max(VERSION,FASHION_SET_UPGRADE_SAVE_VERSION)
+HEAD_IMAGE_SAVE_VERSION=298
+VERSION=max(VERSION,HEAD_IMAGE_SAVE_VERSION)
 MAX_BYTES=16*1024*1024;MAX_RECEIPTS=4096
 MAX_LINES=450  # Native cart50: up to7 main grants + first-price split + first bonus.
 RANKING_MONEY={'MONEY_BANGYIN':'bound_silver','MONEY_BANGYUAN':'bound_points'}
@@ -464,6 +466,7 @@ class State:
     fashion_lot:dict=field(default_factory=dict)
     avatar_frame:int|None=None
     card_background:dict=field(default_factory=dict)
+    head_images:dict=field(default_factory=dict)
     activity_ticket_mail:list=field(default_factory=list)
     meridian_compensation_mail:list=field(default_factory=list)
     achievements:dict=field(default_factory=dict)
@@ -991,6 +994,9 @@ class PurchaseStore:
             if s.card_background!={}:
                 from native_avatar_frame import validate_background
                 validate_background(s.card_background)
+            if s.head_images!={}:
+                from native_avatar_frame import validate_head_images
+                validate_head_images(s.head_images)
             from activity_ticket_recycling import validate as validate_ticket_mail
             validate_ticket_mail(s.activity_ticket_mail)
             from meridian_item_compensation import validate as validate_meridian_compensation_mail
@@ -1156,6 +1162,7 @@ class PurchaseStore:
         if d['version']>=FASHION_SET_UPGRADE_SAVE_VERSION and 'fashion_set_upgrades' in d:expected.add('fashion_set_upgrades')
         if d['version']>=155 and 'avatar_frame' in d:expected.add('avatar_frame')
         if d['version']>=168 and 'card_background' in d:expected.add('card_background')
+        if d['version']>=HEAD_IMAGE_SAVE_VERSION and 'head_images' in d:expected.add('head_images')
         if d['version']>=176 and 'activity_ticket_mail' in d:expected.add('activity_ticket_mail')
         if d['version']>=206 and 'meridian_compensation_mail' in d:expected.add('meridian_compensation_mail')
         if set(d)!=expected:raise PurchaseError('Invalid purchase schema fields')
@@ -1276,6 +1283,7 @@ class PurchaseStore:
                      fashion_tie_dyes=self._integer_map(d.get('fashion_tie_dyes',{}),'pattern dyes'),
                      fashion_tie_patterns=d.get('fashion_tie_patterns',[]),fashion_lot=d.get('fashion_lot',{}),
                      avatar_frame=d.get('avatar_frame'),card_background=d.get('card_background',{}),
+                     head_images=d.get('head_images',{}),
                      activity_ticket_mail=d.get('activity_ticket_mail',[]),
                      meridian_compensation_mail=d.get('meridian_compensation_mail',[]))
         if d['version'] < 221:
@@ -1339,6 +1347,8 @@ class PurchaseStore:
             doc['avatar_frame']=s.avatar_frame
         if s.card_background:
             doc['card_background']=s.card_background
+        if s.head_images:
+            doc['head_images']=s.head_images
         if s.activity_ticket_mail:
             doc['activity_ticket_mail']=s.activity_ticket_mail
         if s.meridian_compensation_mail:

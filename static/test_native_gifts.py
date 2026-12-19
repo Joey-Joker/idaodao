@@ -374,6 +374,14 @@ class GiftTests(unittest.TestCase):
                     (BACKGROUND_ITEM,BACKGROUND,
                      f"LuaActorAddPersonaliseData({BACKGROUND},{BACKGROUND_SECONDS}) LuaSendNotice('{BACKGROUND_NOTICE}')",[]))
                 grants=row['grants']
+            elif row.get('mode')=='native_head_image':
+                self.assertEqual(row['script'],
+                    f"LuaActorAddPersonaliseData({row['head_image']},{row['head_image_seconds']}) LuaSendNotice('{row['head_image_notice']}')")
+                self.assertIn('头像',row['head_image_notice'])
+                self.assertNotIn('头像框',row['head_image_notice'])
+                self.assertIn('头像',row['head_image_duplicate'])
+                self.assertEqual(row['grants'],[])
+                grants=row['grants']
             elif row.get('mode')=='native_wallpaper':
                 self.assertEqual(row['id'],240000+row['wallpaper'])
                 self.assertEqual(row['grants'],[])

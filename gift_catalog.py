@@ -169,6 +169,8 @@ def load_catalog(path=None):
         from native_avatar_frame import apply_background_gift_rule, apply_gift_rule as apply_avatar_frame_gift
         apply_avatar_frame_gift(doc)
         apply_background_gift_rule(doc)
+        from native_avatar_frame import apply_head_image_gift_rules
+        apply_head_image_gift_rules(doc)
         from housing_wallpaper import apply_gift_rules as apply_wallpaper_gifts
         apply_wallpaper_gifts(doc)
         from child_skill_books import apply_gift_rules as apply_child_skill_books

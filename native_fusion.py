@@ -166,12 +166,15 @@ def project_hotbar(payload,progress,*,career,level):
             if b['slot']<len(slots)and slots[b['slot']][0]==0:slots[b['slot']]=(b['skill_id'],b['kind'])
     return build_config_payload(parsed['global_keys'],bars,parsed['trailer'])
 
-def quote(role,profile,progress,command,*,hotbar_payload=None,policy=POLICY):
+def quote(role,profile,progress,command,*,hotbar_payload=None,policy=POLICY,now=0):
     if role['career']!=profile['id']or role['level']!=profile['level']:raise ValueError('Fusion role/profile scope mismatch')
     action=command['action']
     if action=='decompose':
         return quote_decompose(role,progress,command)
     state=normalize(progress,role['career'])
+    if action=='extract':
+        from wenxin_training import quote_extract
+        return quote_extract(role,progress,state,now)
     if action=='train':
         from wenxin_training import empty,nodes
         node=command['node'];realm=command['realm'];count=command['count'];rule=nodes().get(node)
@@ -228,16 +231,17 @@ def quote(role,profile,progress,command,*,hotbar_payload=None,policy=POLICY):
         effective=state['selected_serial']if role['level']>=155 else 0;r=binding(effective,role['career'])if effective else None
         training=state.get('training')
         from_buff=0
-        if training is None:wuxing=0;realms=None
+        if training is None:wuxing=0;realms=None;refresh=0
         else:
             from wenxin_training import realm_records
             wuxing=training['wuxing'];realms=realm_records(training,role['level'])
+            refresh=training.get('pool_at',0)
             run=training.get('tree',{}).get('run')
             if run is not None:from_buff=run['gained']
         # Query must not turn the legacy/migrated empty{} into a persisted
         # canonical selection. Only an explicit mutation creates that state.
         return dict(progress=copy.deepcopy(progress),response=[wire.snapshot(effective,r['source_skills']if r else(),
-            state.get('loadout'),wuxing=wuxing,realms=realms,from_buff=from_buff)])
+            state.get('loadout'),wuxing=wuxing,realms=realms,from_buff=from_buff,extract_refresh=refresh)])
     base=_base(profile)
     r=binding(command['serial'],role['career'])
     if action=='merge':
@@ -400,7 +404,7 @@ def adapter(role,*,profile_provider,hotbar_provider=lambda:None):
         if actor!=role['actor_id']:raise ValueError('Foreign fusion snapshot actor')
         return quote(role,profile_provider(),progress,dict(action='info',query=0))['response']
     def quotation(current_role,progress,command,now):
-        return quote(current_role,profile_provider(),progress,command,hotbar_payload=hotbar_provider())
+        return quote(current_role,profile_provider(),progress,command,hotbar_payload=hotbar_provider(),now=now)
     def failure(command,error):
         if command['action']=='info':return []
         if command['action']=='decompose':
@@ -409,6 +413,8 @@ def adapter(role,*,profile_provider,hotbar_provider=lambda:None):
             return [wire.identify_result(-7822725 if error=='Bag is full' else -7822708)]
         if command['action']=='train':
             return [wire.training_result(-7822708,node=command['node'])]
+        if command['action']=='extract':
+            return [wire.extract_result(-7822708)]
         if command['action']=='breakthrough':
             return [wire.breakthrough_result(-7822708,node=command['node'])]
         if command['action']=='reset_training':

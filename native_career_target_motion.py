@@ -328,6 +328,40 @@ def _partial_guixuan_gather(job):
  return (len(job.requests)>1 and _guixuan_gather(job)
          and all(type(request.target)is Target for request in job.requests))
 
+def _same_walk_step(node,before,now):
+ """目标仍在自身已提交的原行走段上（或该段已自然走完）。"""
+ step=before.get('step')if type(before)is dict else None
+ if type(step)is not dict or type(node)is not dict:return False
+ current=node.get('step')
+ if current is not None:return current==step
+ end_at=step.get('end_at')
+ return type(end_at)in(int,float)and now>=end_at
+
+def _own_walk_progress(node,before):
+ """目标姿态只是自身原行走路径上的推进，未被其他持有者改动。
+
+ 原行走插值随动作边界时间前进；同一结算写入的中间位也落在这段原路径上。
+ 归玄聚怪以报价位置和原地形为准，不因此取消。
+ """
+ step=before.get('step')if type(before)is dict else None
+ if type(step)is not dict or type(node)is not dict or 'physical'not in node or 'wire'not in node:return False
+ current=node.get('step')
+ if current is not None and current!=step:return False
+ start=step.get('start');end=step.get('end')
+ if type(start)not in(tuple,list)or type(end)not in(tuple,list):return False
+ if any(type(v)not in(int,float)for v in (*start[:3],*end[:3])):return False
+ delta=tuple(end[i]-start[i]for i in range(3));length2=sum(v*v for v in delta)
+ if length2<=0:return False
+ p=point(node['physical']);fraction=sum((p[i]-start[i])*delta[i]for i in range(3))/length2
+ if not -1e-9<=fraction<=1+1e-9:return False
+ fraction=max(0.,min(1.,fraction))
+ if any(abs(p[i]-(start[i]+delta[i]*fraction))>1e-6 for i in range(3)):return False
+ u=step.get('wire_start',before.get('wire'));v=step.get('wire_end')
+ if type(u)in(tuple,list)and type(v)in(tuple,list)and len(u)>=3 and len(v)>=3:
+  w=point(node['wire'])
+  if any(abs(w[i]-(u[i]+(v[i]-u[i])*fraction))>1 for i in range(3)):return False
+ return True
+
 def ground_points(origin,delta,serial,target):
  return tuple(dict(key=f'career-npc:{serial}:{target}:{i}',x=round(origin[0]+delta[0]*i/3),
   y=round(origin[1]+delta[1]*i/3),layer=origin[3])for i in range(4))
@@ -400,6 +434,13 @@ class TargetMotionOwner:
   output_suppressed=suppresses_control_output(state,self.controller.actor,authority.scope,now)
   terrain=self.owner.terrain
   partial_rebind=_geometry is not None and _partial_guixuan_gather(_geometry)
+  if _geometry is not None and _guixuan_gather(_geometry):
+   # 目标自身行走的推进不属于外部位移；归玄聚怪继续沿用原报价位置与已查地形。
+   for actor,(target,action,operation)in list(admitted.items()):
+    old=next((r for r in _geometry.requests if r.target.actor==actor),None)
+    if (operation!='gather' or old is None or type(old.target)is not Target
+        or(old.target.physical,old.target.wire)==(target.physical,target.wire)):continue
+    if _own_walk_progress(target.node,old.target.before):admitted[actor]=(old.target,action,operation)
   for index,(actor,(target,action,operation))in enumerate(sorted(admitted.items())):
    reason='';node=target.before
    if type(authority)is EffectAuthority and actor in authority.resisted_targets:reason='original_effect_owner_control_resisted'
@@ -567,6 +608,7 @@ class TargetMotionOwner:
         raise TargetMotionRejected('Fresh quote target/action/pose differs from cached geometry')
        if position(node,now)!=(target.physical,target.wire):
         if partial:continue
+        if _same_walk_step(node,target.before,now)or _own_walk_progress(node,target.before):stable.append(request);continue
         raise TargetMotionRejected('Fresh quote target/action/pose differs from cached geometry')
        stable.append(request)
       requests=stable
@@ -720,7 +762,10 @@ class TargetMotionOwner:
    if tuple(node['hp'])!=path.expected_hp:raise TargetMotionRejected('Same-Store NPC HP was not installed by the original combat owner')
    if path.reason or node['hp'][0]==0 or node.get('alive',True)is not True:rows.append((path,node,path.reason or'target_no_longer_alive'));continue
    if output_suppressed:rows.append((path,node,'source_control_output_suppressed'));continue
-   if point(node['physical'if job.registry.private else'physical_position'])!=path.target.physical or point(node['wire'if job.registry.private else'wire_position'])!=path.target.wire:raise TargetMotionRejected('NPC motion pre-install pose changed')
+   if point(node['physical'if job.registry.private else'physical_position'])!=path.target.physical or point(node['wire'if job.registry.private else'wire_position'])!=path.target.wire:
+    if not(job.registry.private and _guixuan_gather(job)
+           and _own_walk_progress(node,path.target.before)):
+     raise TargetMotionRejected('NPC motion pre-install pose changed')
    from native_dungeon_heart_sword_fire import blocks_control as heart_sword_blocks_control
    if node.get('control_immune')is True or node.get('super_armor')is True or node.get('superarmor')is True or action_now(self.owner)<node.get('super_armor_until',0)or heart_sword_blocks_control(node,self.controller.actor,action_now(self.owner)):rows.append((path,node,'latest_explicit_immunity'));continue
    rows.append((path,node,''))

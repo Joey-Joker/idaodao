@@ -69,6 +69,12 @@ def commit_confirmed(store, role, command, now, base_profile_for):
         prepare_story(proposed, target, now)
         prepare_skills(proposed, role['career'], target['career'])
         prepare_honors(proposed, role['career'], target['career'])
+        zp_slots = proposed.cultivation.get('zhenpai', {}).get('slots')
+        if zp_slots:
+            from native_zhenpai import base as zhenpai_base
+            for pos_key, row in zp_slots.items():
+                if int(pos_key) in (0, 1):
+                    row['group'] = zhenpai_base(target['career'], int(pos_key), row['level'])['group']
         profile = compose_profile(base_profile_for(target), proposed, fashion_now=now)
         # 重登时也会校验当前诀要的同步数据，必须在扣丹前检查。
         try:
