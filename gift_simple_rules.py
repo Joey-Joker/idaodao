@@ -849,3 +849,50 @@ def apply_simple_rules(doc):
         # each child's existing compiler and rule mode.
         if key not in ORIGINAL_FIXED_BUNDLES:
             pending.update(str(g['template_id'])for g in reward_grants(rule))
+
+
+_CONDITIONAL_XIUWEI_PATTERNS = (
+    re.compile(r'^\s*if\s+CheckActorMinLevel\(GetServerLevel\(\)-5\)\s+then\s+return\s+LuaAddActorXiuwei\((\d+)(\*GetItemBatchUseCount\(\))?\)\s+else\s+return\s+LuaAddActorExp\(\1\2\)\s+end\s*$'),
+    re.compile(r'^\s*if\s+CheckActorMaxLevel\(\d+\)\s+and\s+LuaCanAddActorExp\((\d+)\)\s+then\s+return\s+LuaAddActorExp\(\1\)\s+elseif\s+LuaCanAddActorXiuwei\(\1\)\s+then\s+return\s+LuaAddActorXiuwei\(\1\)\s+end\s*$'),
+)
+
+
+def apply_conditional_xiuwei_rules(doc):
+    """Support Exp-or-Xiuwei conditional potions (e.g. 沐雨·天降 150022, 沐雨·新晴 150001..150025)."""
+    rows = json.loads((ROOT / 'static/gifts/item_gift_rows.json').read_bytes())['items']
+    items = json.loads((ROOT / 'static/mall/item_catalog.json').read_bytes())['items']
+    policies = json.loads((ROOT / 'static/mall/general_item_resources_20261112/all_item_policies_39654.json').read_bytes())
+    growth = json.loads(XIUWEI_LIMIT_SOURCE.read_bytes())['tables']['xiuwei_limits']
+    caps = {r['maximum'] for r in growth}
+    if [r['level'] for r in growth] != list(range(1, 201)) or len(caps) != 1 or min(caps) <= 0:
+        raise ValueError('unsupported_original_xiuwei_limits')
+    maximum = next(iter(caps))
+    for key, row in rows.items():
+        if key in doc['items']:
+            continue
+        eff = row.get('other_effect') or ''
+        match = None
+        for pat in _CONDITIONAL_XIUWEI_PATTERNS:
+            match = pat.fullmatch(eff)
+            if match is not None:
+                break
+        if match is None:
+            continue
+        if key not in items or key not in policies:
+            continue
+        count = int(match.group(1))
+        batch = bool(match.lastindex and match.lastindex >= 2 and match.group(2))
+        bindings = {row['id']: policies[key]['binding']}
+        rule = compile_row(dict(row, other_effect=f'AddGoods({row["id"]},1,true)', condition=''), items, bindings)
+        rule.update(
+            script=eff,
+            grants=[],
+            mode='native_simple_rewards',
+            batch_max=row['batch_max'] if batch else 1,
+            wallet_grants=[dict(currency='xiuwei', count=count)],
+            wallet_capacity_checks=[dict(currency='xiuwei', required=0, maximum=maximum, min_level=1, max_level=200)],
+        )
+        if row.get('condition'):
+            rule['condition'] = row['condition']
+        doc['items'][key] = rule
+        doc['unsupported'].pop(key, None)

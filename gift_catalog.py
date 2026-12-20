@@ -309,4 +309,6 @@ def load_catalog(path=None):
         apply_equipment_affixes(doc)
         from gift_composite_use_rules import apply_rules as apply_composite_uses
         apply_composite_uses(doc)
+        from gift_simple_rules import apply_conditional_xiuwei_rules
+        apply_conditional_xiuwei_rules(doc)
     return doc
