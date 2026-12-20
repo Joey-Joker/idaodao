@@ -162,9 +162,11 @@ class FrameReader:
         # 30bc7c69 returned from Donghai with the prefix of the empty ranking reply.
         if self.allow_rank_info_echo and inner==struct.pack('>IIIII',20,0x38b6,0x38b6,0,0):
             self.recent_sent_echoes.append(bytes(inner))
-        # 49d48cef echoed a bare 24-byte 1b6d quest reply during a burst after career transfer.
-        if len(inner)==24 and struct.unpack_from('>III',inner)==(24,0x1b6d,0x1b6d):
-            self.recent_sent_echoes.append(bytes(inner))
+        # 49d48cef / 3f0ad6d6 echoed exact sent S2C replies (e.g. 0x1b6d, 0x37dd) during bursts.
+        if 12<=len(inner)<=262144 and struct.unpack_from('>III',inner)==(len(inner),struct.unpack_from('>I',inner,4)[0],struct.unpack_from('>I',inner,4)[0]):
+            mid=struct.unpack_from('>I',inner,4)[0]
+            if mid not in (0xb,0x1bd,0x3a6a,0x5fb,0x72cf,0x7304,0x72c0,0x6b0a,0x1966,0x1d6c):
+                self.recent_sent_echoes.append(bytes(inner))
 
     def feed(self, chunk):
         self.pending.extend(chunk)

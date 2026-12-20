@@ -111,13 +111,13 @@ impl RustFrameReader {
             recent_calendar_info_echoes: VecDeque::with_capacity(32),
             recent_knack_info_echoes: VecDeque::with_capacity(32),
             recent_statistics_echoes: VecDeque::with_capacity(32),
-            recent_sent_echoes: VecDeque::with_capacity(64),
+            recent_sent_echoes: VecDeque::with_capacity(128),
         }
     }
 
     fn note_response(&mut self, inner: &[u8]) {
         let len = inner.len();
-        if len < 12 {
+        if len < 12 || len > MAX_FRAME {
             return;
         }
         let h0 = read_be_u32(inner, 0) as usize;
@@ -144,9 +144,6 @@ impl RustFrameReader {
             0x72c0 if self.allow_instance_entry_echo && len == 61 => {
                 push_bounded(&mut self.recent_instance_entry_echoes, 32, inner.to_vec());
             }
-            0x0da3 if self.allow_instance_entry_echo && len == 36 => {
-                push_bounded(&mut self.recent_sent_echoes, 64, inner.to_vec());
-            }
             0x6b0a
                 if self.allow_calendar_info_echo && len == 16 && read_be_u32(inner, 12) == 0 =>
             {
@@ -158,30 +155,14 @@ impl RustFrameReader {
             0x1d6c if self.allow_statistics_echo && len == 24 => {
                 push_bounded(&mut self.recent_statistics_echoes, 32, inner.to_vec());
             }
-            0x03fa if self.allow_login_3fa_echo && len == 280 => {
-                push_bounded(&mut self.recent_sent_echoes, 64, inner.to_vec());
+            // Any other exact S2C reply sent on this connection (e.g. 0x37dd limits,
+            // 0x1b6d quests, 0x0da3, 0x03fa, 0x5018, 0x5369, 0x0492, 0x38b6) earns one
+            // exact byte-identical echo credit, while unknown/unmatched payloads still fail closed.
+            _ => {
+                if len <= 262_144 {
+                    push_bounded(&mut self.recent_sent_echoes, 128, inner.to_vec());
+                }
             }
-            0x5018 if self.allow_manor_info_echo && len == 186 => {
-                push_bounded(&mut self.recent_sent_echoes, 64, inner.to_vec());
-            }
-            0x5369 if self.allow_actor_info_echo && len == 28 => {
-                push_bounded(&mut self.recent_sent_echoes, 64, inner.to_vec());
-            }
-            0x0492 if self.allow_mode_info_echo && len == 29 => {
-                push_bounded(&mut self.recent_sent_echoes, 64, inner.to_vec());
-            }
-            0x38b6
-                if self.allow_rank_info_echo
-                    && len == 20
-                    && read_be_u32(inner, 12) == 0
-                    && read_be_u32(inner, 16) == 0 =>
-            {
-                push_bounded(&mut self.recent_sent_echoes, 64, inner.to_vec());
-            }
-            0x1b6d if len == 24 => {
-                push_bounded(&mut self.recent_sent_echoes, 64, inner.to_vec());
-            }
-            _ => {}
         }
     }
 
