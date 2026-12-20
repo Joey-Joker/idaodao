@@ -64,14 +64,17 @@ class FrameReader:
                 allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,
                 allow_mode_info_echo=False,allow_rank_info_echo=False,allow_any_s2c_echo_resync=False,on_echo=None):
         if cls is FrameReader and _RustFrameReader is not None:
-            return _RustFrameReader(
-                allow_npc_stop_echo=allow_npc_stop_echo,allow_attribute_echo=allow_attribute_echo,
-                allow_instance_entry_echo=allow_instance_entry_echo,allow_calendar_info_echo=allow_calendar_info_echo,
-                allow_knack_info_echo=allow_knack_info_echo,allow_statistics_echo=allow_statistics_echo,
-                allow_login_3fa_echo=allow_login_3fa_echo,allow_manor_info_echo=allow_manor_info_echo,
-                allow_actor_info_echo=allow_actor_info_echo,allow_mode_info_echo=allow_mode_info_echo,
-                allow_rank_info_echo=allow_rank_info_echo,allow_any_s2c_echo_resync=allow_any_s2c_echo_resync,
-                on_echo=on_echo)
+            try:
+                return _RustFrameReader(
+                    allow_npc_stop_echo=allow_npc_stop_echo,allow_attribute_echo=allow_attribute_echo,
+                    allow_instance_entry_echo=allow_instance_entry_echo,allow_calendar_info_echo=allow_calendar_info_echo,
+                    allow_knack_info_echo=allow_knack_info_echo,allow_statistics_echo=allow_statistics_echo,
+                    allow_login_3fa_echo=allow_login_3fa_echo,allow_manor_info_echo=allow_manor_info_echo,
+                    allow_actor_info_echo=allow_actor_info_echo,allow_mode_info_echo=allow_mode_info_echo,
+                    allow_rank_info_echo=allow_rank_info_echo,allow_any_s2c_echo_resync=allow_any_s2c_echo_resync,
+                    on_echo=on_echo)
+            except TypeError:
+                pass
         return super().__new__(cls)
 
     def __init__(self,*,allow_npc_stop_echo=False,allow_attribute_echo=False,allow_instance_entry_echo=False,
