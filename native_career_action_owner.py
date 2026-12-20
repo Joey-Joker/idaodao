@@ -187,6 +187,11 @@ def _snapshot_equal(left,right):
         return vars(left)==vars(right)
     return left==right
 
+try:
+    from td_native_rs import hash_py_graph as _rs_hash_py_graph
+except ImportError:
+    _rs_hash_py_graph = None
+
 def _snapshots_digest(snapshots):
     # 内容相同的快照只序列化一次：空闲 tick 的 before_store/store_patch_base/
     # after_store_state 内容一致，逐项序列化会重复编码同一份 1.5MB Store。
@@ -198,6 +203,8 @@ def _snapshots_digest(snapshots):
                 order.append(index);break
         else:
             order.append(len(unique));unique.append(item)
+    if _rs_hash_py_graph is not None:
+        return _rs_hash_py_graph((unique,tuple(order)))
     return hashlib.sha256(pickle.dumps((unique,tuple(order)),protocol=5)).hexdigest()
 
 def _payload_fields(p):

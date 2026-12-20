@@ -1,0 +1,19 @@
+[package]
+name = "td_native_rs"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "td_native_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+itoa = "1.0"
+pyo3 = { version = "0.24", features = ["extension-module", "abi3-py310"] }
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

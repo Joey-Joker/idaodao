@@ -105,7 +105,15 @@ def migrate_progress(progress,version):
     validate_progress(progress)
     return _restore_jingmai_selections(progress)
 
+try:
+    from td_native_rs import validate_json_value as _rs_validate_json
+except ImportError:
+    _rs_validate_json = None
+
 def validate_json(value,*,depth=0,budget=None):
+    if depth==0 and budget is None and _rs_validate_json is not None:
+        _rs_validate_json(value)
+        return
     if budget is None:budget=[100000]
     budget[0]-=1
     if budget[0]<0 or depth>14:raise ValueError('Cultivation state exceeds bounds')

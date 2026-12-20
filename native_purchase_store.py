@@ -503,8 +503,16 @@ class State:
 
 _ATOMIC=(int,float,str,bool,type(None),bytes)
 
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain, fast_json_dumps_pretty_bytes as _rs_json_dumps_pretty_bytes
+except ImportError:
+    _rs_clone_plain = None
+    _rs_json_dumps_pretty_bytes = None
+
 def _clone_plain(value,memo):
     """State 字段的分离副本：不可变标量共享，容器逐层重建。"""
+    if _rs_clone_plain is not None:
+        return _rs_clone_plain(value)
     kind=type(value)
     if kind in _ATOMIC:return value
     if kind is dict:
@@ -1523,7 +1531,10 @@ class PurchaseStore:
             doc['charm']=s.charm
         if s.wardrobe_title_slot is not None:
             doc['wardrobe_title_slot']=s.wardrobe_title_slot
-        data=(json.dumps(doc,ensure_ascii=False,allow_nan=False,indent=2)+'\n').encode('utf-8')
+        if _rs_json_dumps_pretty_bytes is not None:
+            data=_rs_json_dumps_pretty_bytes(doc)
+        else:
+            data=(json.dumps(doc,ensure_ascii=False,allow_nan=False,indent=2)+'\n').encode('utf-8')
         if len(data)>MAX_BYTES:raise PurchaseError('Purchase save exceeds size bound')
         return data
 

@@ -196,17 +196,27 @@ def node_from_profile(profile,skill):
     return nodes[key]
 
 
-def _catalog_bytes(profile):
-    data=copy.deepcopy(original_catalog())
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain, hash_py_graph as _rs_hash_py_graph
+except ImportError:
+    _rs_clone_plain = None
+    _rs_hash_py_graph = None
+
+def _build_catalog(profile):
+    data=_rs_clone_plain(original_catalog()) if _rs_clone_plain is not None else copy.deepcopy(original_catalog())
     if profile:
         for row in profile.get('resources',{}).get('rows',[]):
             _install_profile_node(data['nodes'],profile,row)
+    return data
+
+def _catalog_bytes(profile):
     # Cache only bytes constructed here from the captured plain-data catalog.
     # Unpickling them detaches every mutable node without repeatedly walking
     # the full catalog in Python for each target and phase.
-    return pickle.dumps(data,protocol=5)
+    return pickle.dumps(_build_catalog(profile),protocol=5)
 
 _CATALOG_CACHE=OrderedDict()
+_CATALOG_OBJ_CACHE=OrderedDict()
 
 def _cached_catalog(profile_data,profile=None):
     cached=_CATALOG_CACHE.get(profile_data)
@@ -225,6 +235,15 @@ def _profile_catalog(profile_data):
 def catalog_from_profile(profile=None):
     # The complete input is the cache key, including mutable original rows
     # and owned Shenbing overlays. Callers still receive detached catalogs.
+    if _rs_hash_py_graph is not None and _rs_clone_plain is not None:
+        key=_rs_hash_py_graph(profile)
+        cached=_CATALOG_OBJ_CACHE.get(key)
+        if cached is None:
+            cached=_build_catalog(profile)
+            _CATALOG_OBJ_CACHE[key]=cached
+            while len(_CATALOG_OBJ_CACHE)>8:_CATALOG_OBJ_CACHE.popitem(last=False)
+        else:_CATALOG_OBJ_CACHE.move_to_end(key)
+        return _rs_clone_plain(cached)
     return pickle.loads(_cached_catalog(pickle.dumps(profile,protocol=5),profile))
 
 def player_from_profile(profile,actor,hp=None,dingli=None,position=(0,0,0,0)):

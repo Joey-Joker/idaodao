@@ -52,7 +52,27 @@ def wire(inner):
     return struct.pack('<I', len(inner)) + inner
 
 
+try:
+    from td_native_rs import RustFrameReader as _RustFrameReader
+except ImportError:
+    _RustFrameReader = None
+
+
 class FrameReader:
+    def __new__(cls,*,allow_npc_stop_echo=False,allow_attribute_echo=False,allow_instance_entry_echo=False,
+                allow_calendar_info_echo=False,allow_knack_info_echo=False,allow_statistics_echo=False,
+                allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,
+                allow_mode_info_echo=False,allow_rank_info_echo=False,on_echo=None):
+        if cls is FrameReader and _RustFrameReader is not None:
+            return _RustFrameReader(
+                allow_npc_stop_echo=allow_npc_stop_echo,allow_attribute_echo=allow_attribute_echo,
+                allow_instance_entry_echo=allow_instance_entry_echo,allow_calendar_info_echo=allow_calendar_info_echo,
+                allow_knack_info_echo=allow_knack_info_echo,allow_statistics_echo=allow_statistics_echo,
+                allow_login_3fa_echo=allow_login_3fa_echo,allow_manor_info_echo=allow_manor_info_echo,
+                allow_actor_info_echo=allow_actor_info_echo,allow_mode_info_echo=allow_mode_info_echo,
+                allow_rank_info_echo=allow_rank_info_echo,on_echo=on_echo)
+        return super().__new__(cls)
+
     def __init__(self,*,allow_npc_stop_echo=False,allow_attribute_echo=False,allow_instance_entry_echo=False,
                  allow_calendar_info_echo=False,allow_knack_info_echo=False,allow_statistics_echo=False,
                  allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,
