@@ -82,6 +82,7 @@ class EntrySkills:
         self._battle_sync_state=None
         self._battle_rest_state=None
         self._dafa_repeat_at=0.
+        self._yuntai_repeat_at=0.
         self._row_profile_revision=0;self._row_projection_scopes=[]
         self._refresh_resources()
         self.authority=None;self.effect=None;self.state=None;self.scope=None;self.serial=0x45530000
@@ -315,6 +316,7 @@ class EntrySkills:
             interrupt(self.state)
     def reset(self):
         self._dafa_repeat_at=0.
+        self._yuntai_repeat_at=0.
         from battle_state_protocol import sync_owned_combat
         self._career_cleanup=getattr(self,'_career_cleanup',[])+sync_owned_combat(self,False,{})
         from fashion_weather_skills import cleanup as cleanup_weather
@@ -1121,11 +1123,13 @@ class EntrySkills:
         if feiyan_timing:
             from native_taibai_current_source import install_feiyan
             install_feiyan(self,plan,now)
-        if spell==18101001:
+        if spell in (18101001,16105001):
             stage,=plan['stages']
             row=stage['row']
             group=row['gcdGroups']['values'].index(0)
-            self._dafa_repeat_at=now+row['gcdLengths']['values'][group]/1000.
+            until=now+row['gcdLengths']['values'][group]/1000.
+            if spell==18101001:self._dafa_repeat_at=until
+            else:self._yuntai_repeat_at=until
         from fashion_weather_skills import installed as install_weather
         install_weather(self,plan)
         from fashion_peach_skills import installed as install_peach

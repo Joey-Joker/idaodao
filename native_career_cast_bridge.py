@@ -55,6 +55,8 @@ def check_release_hold(e,owner,root,*,recast=False):
     if root in ROLLS or root in INTERRUPT_ROOTS:return
     from native_career_action_read import now as action_now
     if root==18101001:check_dafa_repeat(e)
+    if root==16105001 and action_now(e)+1e-6<getattr(e,'_yuntai_repeat_at',0.):
+        raise ValueError('offline_action_hold')
     pending=e.pending
     if recast or not pending or pending['plan']['spell']!=root:return
     from native_basic_attacks import DIRECT_ONLY,completed_segment

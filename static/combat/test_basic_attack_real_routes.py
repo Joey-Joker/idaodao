@@ -102,8 +102,9 @@ class BasicPrivateRouteTests(unittest.TestCase):
         c=RouteCase(self.profiles[career]);self.addCleanup(c.close);return c
     def one(self,c,root,flow,expected):
         if root==18101001:
-            # 道法天地重复输入只做同帧防抖，不再等待原组 0 公共调息。
             c.clock.now=max(c.clock.now,c.skills.entry_skills._dafa_repeat_at)
+        elif root==16105001:
+            c.clock.now=max(c.clock.now,c.skills.entry_skills._yuntai_repeat_at)
         before=c.r.boss['hp'][0];start=c.route(root,flow)
         self.assertTrue(c.skills.entry_skills.last_result['accepted'],c.skills.entry_skills.last_result)
         roots=[decode_visual(p)for p in start if int.from_bytes(p[4:8],'big')==0x15f and int.from_bytes(p[12:16],'big')==root]
@@ -130,19 +131,30 @@ class BasicPrivateRouteTests(unittest.TestCase):
         pending=c.skills.entry_skills.pending;self.assertIsNotNone(pending)
         self.assertLess(c.clock(),pending['next_at'],'test must stay inside generic fallback hold')
         self.one(c,17100001,112,17100201)
-    def test_zhenwu_repeat_only_debounces_same_frame_inputs(self):
-        from native_career_cast_bridge import REPEAT_DEBOUNCE
+    def test_zhenwu_repeat_respects_group_zero_gcd(self):
         c=self.case(0);entry=c.skills.entry_skills;root=18101001
         started=c.clock()
         self.one(c,root,113,18101101)
-        self.assertAlmostEqual(entry._dafa_repeat_at,started+REPEAT_DEBOUNCE)
-        c.clock.now=started+REPEAT_DEBOUNCE-.00001
+        self.assertAlmostEqual(entry._dafa_repeat_at,started+.7)
+        c.clock.now=started+.7-.00001
         hp=c.r.boss['hp'][0]
         self.assertFalse(positive_feedback(c.route(root,114)))
         self.assertEqual(entry.last_result['reason'],'offline_action_hold')
         self.assertEqual(c.r.boss['hp'][0],hp)
-        c.clock.now=started+REPEAT_DEBOUNCE
+        c.clock.now=started+.7
         self.one(c,root,115,18101301)
+    def test_taibai_yuntai_repeat_respects_group_zero_gcd(self):
+        c=self.case(1);entry=c.skills.entry_skills;root=16105001
+        for flow,child,gcd in((213,16105101,.6),(214,16105201,.66),(215,16105301,.8)):
+            started=c.clock()
+            self.one(c,root,flow,child)
+            self.assertAlmostEqual(entry._yuntai_repeat_at,started+gcd)
+            c.clock.now=started+gcd-.00001
+            hp=c.r.boss['hp'][0]
+            self.assertFalse(positive_feedback(c.route(root,flow+10)))
+            self.assertEqual(entry.last_result['reason'],'offline_action_hold')
+            self.assertEqual(c.r.boss['hp'][0],hp)
+            c.clock.now=started+gcd
     def test_fresh_flow_cannot_replace_an_issued_but_unconsumed_default(self):
         c=self.case();before=c.r.boss['hp'][0]
         self.assertFalse(positive_feedback(c.route(17100001,115)))
@@ -260,6 +272,7 @@ class AllSourceBasicRouteTests(unittest.TestCase):
     def test_taibai_third_segment_native_postpone_chant_waits_300ms_before_default_damage(self):
         c=self.case(1);root=16105001
         self.one(c,root,241,16105101);self.one(c,root,242,16105201)
+        c.clock.now=max(c.clock.now,c.skills.entry_skills._yuntai_repeat_at)
         before=c.r.boss['hp'][0];start=c.route(root,243)
         self.assertTrue(c.skills.entry_skills.last_result['accepted'],c.skills.entry_skills.last_result)
         self.assertFalse(positive_feedback(start));p=c.skills.entry_skills.pending
