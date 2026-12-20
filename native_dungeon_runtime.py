@@ -2790,8 +2790,12 @@ class DungeonRuntime:
             fourth=puppet_mechanic is not None and puppet_mechanic.would_fourth(plan,environment)
             incoming_id=f'npc:{scope[2]}:{self.instance}:{b["actor"]}:{sid}:{self.flow}'
             if environment is not None and type(environment)in(PuppetXiaoHit,MingyuexinHit,LiyutangHit,YezhiqiuHit):incoming_id+=':'+environment.receipt
+            raw_hit=powers[0][0]if fourth else 0 if document_shield is not None else plan['incoming_damage']if full_incoming else plan['damage']
+            if (self.document_mechanics is None and environment is None and not fourth
+                    and document_shield is None and powers[0][1]>0 and raw_hit>powers[0][1]//2):
+                raw_hit=max(1,int(powers[0][1]*0.35))
             incoming=quote_incoming(scope,incoming_id,
-                powers[0][0]if fourth else 0 if document_shield is not None else plan['incoming_damage']if full_incoming else plan['damage'],
+                raw_hit,
                 powers,()if fourth or document_shield is not None else(career_defence,document_support,shield,god),action_read=defense_read)
             import native_bianfu_local_bridge as bianfu_bridge
             local_fx=bianfu_bridge.prepare_incoming(self,entry,incoming,
@@ -3670,7 +3674,9 @@ class DungeonRuntime:
             return packets+self._interrupt_boss_stage(b,now)
         if physical[3]!=b['physical'][3]:return packets
         distance=math.dist(physical[:3],b['physical'][:3]);attrs=row['original_definition']['attributes']
-        if not b['aggro'] and distance<=max(1000,int(attrs.get('nAlertRange',1000))):
+        alert_range=max(1000,int(attrs.get('nAlertRange',1000)))
+        if self.document_mechanics is None:alert_range=min(2500,alert_range)
+        if not b['aggro'] and distance<=alert_range:
             if type(self.document_mechanics)is Azhu:packets.extend(self.azhu_engage())
             else:b['aggro']=True
             from native_dungeon_qinmo import Qinmo

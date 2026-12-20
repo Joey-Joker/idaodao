@@ -1804,6 +1804,21 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                     return handle_land_teleport(self,mid,inner)
                 result=self.housing.room_request(mid,inner,self.travel)
                 if result is not None:return result
+                if (mid==0x4e25 and self.instances is not None and self.instances.context is not None
+                        and 'drunk_visit' not in self.instances.context
+                        and not self.active[2].store.state.travel.get('pending')):
+                    from travel_protocol import decode_teleport, teleport_response
+                    from native_travel import route as travel_route
+                    try:
+                        cmd=decode_teleport(inner,self.travel.actor)
+                        target=travel_route(cmd['teleport_id'])
+                        if not self.instances._seen(inner,exiting=True):
+                            return self.instances._leave(inner,[teleport_response(cmd['teleport_id'],error=0,skip_cd=0)],
+                                destination=target['location'],voluntary=True)
+                        return []
+                    except ValueError as err:
+                        self.emit('travel_rejected',actor=self.travel.actor,teleport_id=0,error=str(err))
+                        return [teleport_response(0,error=-1,skip_cd=0)]
                 result=self.travel.handle_request(mid,inner)
                 if result is not None:return result
             if self.yulingong:
