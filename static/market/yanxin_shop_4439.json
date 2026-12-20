@@ -1,0 +1,1059 @@
+{
+  "schema": "original-yanxin-shop-4439-v1",
+  "shops": {
+    "4439": {
+      "shop_id": 4439,
+      "attributes": {
+        "dwShopID": "4439",
+        "dwShopIDName": "SHOP_XinFa_YanXin",
+        "szName": "衍心商店",
+        "szDesc": "衍心商店",
+        "eShopType": "RES_SHOP_NORMAL",
+        "bCarryOn": "SHOP_CARRY_ON_TYPE_PERSON",
+        "bRepairAble": "FALSE",
+        "enShopCurrencyShowType": "SHOP_COST_RES_NONE",
+        "bInShopGroup": "FALSE",
+        "nSortOrder": "174"
+      },
+      "shelf_ids": [
+        42796,
+        42797,
+        42798,
+        42799,
+        42800,
+        42801,
+        42802,
+        42803,
+        42830
+      ]
+    }
+  },
+  "shelves": {
+    "42796": {
+      "shelf_id": 42796,
+      "item_id": 151203,
+      "item_name": "镇派·衍心卷残页",
+      "quantity_per_unit": 1,
+      "shop_ids": [
+        4439
+      ],
+      "costs": [
+        {
+          "money_type": 3,
+          "cost_param1": 300,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        }
+      ],
+      "source": {
+        "show_condition": "",
+        "buy_condition": "if CheckActorMinLevel(150) then return true else LuaSendNotice(\"150级以上才能购买\") return false end",
+        "time_limit_condition": 0,
+        "buy_condition_tips": "",
+        "confirm_condition": "",
+        "confirm_description": "",
+        "bound": 1,
+        "default_buy_num": 0,
+        "max_buy_num": 0,
+        "limited": 0,
+        "refresh_start": "",
+        "refresh_end": "",
+        "refresh_mode": 3,
+        "refresh_parameter": "1-00:01",
+        "init_num": 0,
+        "refresh_min": 0,
+        "refresh_max": 0,
+        "inventory_max": 0,
+        "personal_limit": 1,
+        "personal_limit_levels": [],
+        "combine_limit": 0,
+        "combine_limit_cfg": 0,
+        "personal_inventory_max": 0,
+        "inventory_start": "",
+        "group_id": 0,
+        "random_weight": 0.0,
+        "reference_price": 0,
+        "pack_num": 1,
+        "family_stock": [],
+        "suit_subitems": [],
+        "bond_price": [],
+        "labels": [],
+        "sort_order": 10,
+        "name": "镇派·衍心卷残页",
+        "discount_tip": "",
+        "levelup_tip": "",
+        "sale_end": "",
+        "add_stock_money_type": 0,
+        "add_stock_cost_param1": 0,
+        "filter_type": 1,
+        "shelf_id": 42796,
+        "item_id": 151203,
+        "shop_ids": [
+          4439
+        ],
+        "costs": [
+          {
+            "money_type": 3,
+            "cost_param1": 300,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          }
+        ],
+        "teji": [
+          0,
+          0
+        ]
+      },
+      "condition_blockers": [
+        "buy_condition"
+      ],
+      "minimum_level": 150
+    },
+    "42797": {
+      "shelf_id": 42797,
+      "item_id": 151103,
+      "item_name": "绝品·衍心卷残页",
+      "quantity_per_unit": 1,
+      "shop_ids": [
+        4439
+      ],
+      "costs": [
+        {
+          "money_type": 3,
+          "cost_param1": 60,
+          "price_param1": [
+            60,
+            240,
+            480
+          ],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        }
+      ],
+      "source": {
+        "show_condition": "",
+        "buy_condition": "if CheckActorMinLevel(150) then return true else LuaSendNotice(\"150级以上才能购买\") return false end",
+        "time_limit_condition": 0,
+        "buy_condition_tips": "",
+        "confirm_condition": "",
+        "confirm_description": "",
+        "bound": 1,
+        "default_buy_num": 0,
+        "max_buy_num": 0,
+        "limited": 0,
+        "refresh_start": "",
+        "refresh_end": "",
+        "refresh_mode": 3,
+        "refresh_parameter": "1-00:01",
+        "init_num": 0,
+        "refresh_min": 0,
+        "refresh_max": 0,
+        "inventory_max": 0,
+        "personal_limit": 300,
+        "personal_limit_levels": [
+          10,
+          100,
+          300
+        ],
+        "combine_limit": 0,
+        "combine_limit_cfg": 0,
+        "personal_inventory_max": 0,
+        "inventory_start": "",
+        "group_id": 0,
+        "random_weight": 0.0,
+        "reference_price": 0,
+        "pack_num": 1,
+        "family_stock": [],
+        "suit_subitems": [],
+        "bond_price": [],
+        "labels": [],
+        "sort_order": 9,
+        "name": "绝品·衍心卷残页",
+        "discount_tip": "",
+        "levelup_tip": "",
+        "sale_end": "",
+        "add_stock_money_type": 0,
+        "add_stock_cost_param1": 0,
+        "filter_type": 1,
+        "shelf_id": 42797,
+        "item_id": 151103,
+        "shop_ids": [
+          4439
+        ],
+        "costs": [
+          {
+            "money_type": 3,
+            "cost_param1": 60,
+            "price_param1": [
+              60,
+              240,
+              480
+            ],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          }
+        ],
+        "teji": [
+          0,
+          0
+        ]
+      },
+      "condition_blockers": [
+        "buy_condition"
+      ],
+      "minimum_level": 150
+    },
+    "42798": {
+      "shelf_id": 42798,
+      "item_id": 151302,
+      "item_name": "研习·明",
+      "quantity_per_unit": 1,
+      "shop_ids": [
+        4439
+      ],
+      "costs": [
+        {
+          "money_type": 3,
+          "cost_param1": 500,
+          "price_param1": [
+            500,
+            1500,
+            4500
+          ],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        }
+      ],
+      "source": {
+        "show_condition": "",
+        "buy_condition": "if CheckActorMinLevel(150) then return true else LuaSendNotice(\"150级以上才能购买\") return false end",
+        "time_limit_condition": 0,
+        "buy_condition_tips": "",
+        "confirm_condition": "",
+        "confirm_description": "",
+        "bound": 1,
+        "default_buy_num": 0,
+        "max_buy_num": 0,
+        "limited": 0,
+        "refresh_start": "",
+        "refresh_end": "",
+        "refresh_mode": 3,
+        "refresh_parameter": "1-00:01",
+        "init_num": 0,
+        "refresh_min": 0,
+        "refresh_max": 0,
+        "inventory_max": 0,
+        "personal_limit": 10,
+        "personal_limit_levels": [
+          1,
+          4,
+          10
+        ],
+        "combine_limit": 0,
+        "combine_limit_cfg": 0,
+        "personal_inventory_max": 0,
+        "inventory_start": "",
+        "group_id": 0,
+        "random_weight": 0.0,
+        "reference_price": 0,
+        "pack_num": 1,
+        "family_stock": [],
+        "suit_subitems": [],
+        "bond_price": [],
+        "labels": [],
+        "sort_order": 8,
+        "name": "研习·明",
+        "discount_tip": "",
+        "levelup_tip": "",
+        "sale_end": "",
+        "add_stock_money_type": 0,
+        "add_stock_cost_param1": 0,
+        "filter_type": 1,
+        "shelf_id": 42798,
+        "item_id": 151302,
+        "shop_ids": [
+          4439
+        ],
+        "costs": [
+          {
+            "money_type": 3,
+            "cost_param1": 500,
+            "price_param1": [
+              500,
+              1500,
+              4500
+            ],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          }
+        ],
+        "teji": [
+          0,
+          0
+        ]
+      },
+      "condition_blockers": [
+        "buy_condition"
+      ],
+      "minimum_level": 150
+    },
+    "42799": {
+      "shelf_id": 42799,
+      "item_id": 151301,
+      "item_name": "研习·观",
+      "quantity_per_unit": 1,
+      "shop_ids": [
+        4439
+      ],
+      "costs": [
+        {
+          "money_type": 3,
+          "cost_param1": 100,
+          "price_param1": [
+            100,
+            300,
+            900
+          ],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        }
+      ],
+      "source": {
+        "show_condition": "",
+        "buy_condition": "if CheckActorMinLevel(150) then return true else LuaSendNotice(\"150级以上才能购买\") return false end",
+        "time_limit_condition": 0,
+        "buy_condition_tips": "",
+        "confirm_condition": "",
+        "confirm_description": "",
+        "bound": 1,
+        "default_buy_num": 0,
+        "max_buy_num": 0,
+        "limited": 0,
+        "refresh_start": "",
+        "refresh_end": "",
+        "refresh_mode": 3,
+        "refresh_parameter": "1-00:01",
+        "init_num": 0,
+        "refresh_min": 0,
+        "refresh_max": 0,
+        "inventory_max": 0,
+        "personal_limit": 50,
+        "personal_limit_levels": [
+          5,
+          20,
+          50
+        ],
+        "combine_limit": 0,
+        "combine_limit_cfg": 0,
+        "personal_inventory_max": 0,
+        "inventory_start": "",
+        "group_id": 0,
+        "random_weight": 0.0,
+        "reference_price": 0,
+        "pack_num": 1,
+        "family_stock": [],
+        "suit_subitems": [],
+        "bond_price": [],
+        "labels": [],
+        "sort_order": 7,
+        "name": "研习·观",
+        "discount_tip": "",
+        "levelup_tip": "",
+        "sale_end": "",
+        "add_stock_money_type": 0,
+        "add_stock_cost_param1": 0,
+        "filter_type": 1,
+        "shelf_id": 42799,
+        "item_id": 151301,
+        "shop_ids": [
+          4439
+        ],
+        "costs": [
+          {
+            "money_type": 3,
+            "cost_param1": 100,
+            "price_param1": [
+              100,
+              300,
+              900
+            ],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          }
+        ],
+        "teji": [
+          0,
+          0
+        ]
+      },
+      "condition_blockers": [
+        "buy_condition"
+      ],
+      "minimum_level": 150
+    },
+    "42800": {
+      "shelf_id": 42800,
+      "item_id": 151203,
+      "item_name": "镇派·衍心卷残页",
+      "quantity_per_unit": 1,
+      "shop_ids": [
+        4439
+      ],
+      "costs": [
+        {
+          "money_type": 6,
+          "cost_param1": 360,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        }
+      ],
+      "source": {
+        "show_condition": "",
+        "buy_condition": "if CheckActorMinLevel(150) then return true else LuaSendNotice(\"150级以上才能购买\") return false end",
+        "time_limit_condition": 0,
+        "buy_condition_tips": "",
+        "confirm_condition": "",
+        "confirm_description": "",
+        "bound": 1,
+        "default_buy_num": 0,
+        "max_buy_num": 0,
+        "limited": 0,
+        "refresh_start": "",
+        "refresh_end": "",
+        "refresh_mode": 3,
+        "refresh_parameter": "1-00:01",
+        "init_num": 0,
+        "refresh_min": 0,
+        "refresh_max": 0,
+        "inventory_max": 0,
+        "personal_limit": 100000,
+        "personal_limit_levels": [],
+        "combine_limit": 0,
+        "combine_limit_cfg": 0,
+        "personal_inventory_max": 0,
+        "inventory_start": "",
+        "group_id": 0,
+        "random_weight": 0.0,
+        "reference_price": 0,
+        "pack_num": 1,
+        "family_stock": [],
+        "suit_subitems": [],
+        "bond_price": [],
+        "labels": [],
+        "sort_order": 4,
+        "name": "镇派·衍心卷残页",
+        "discount_tip": "",
+        "levelup_tip": "",
+        "sale_end": "",
+        "add_stock_money_type": 0,
+        "add_stock_cost_param1": 0,
+        "filter_type": 1,
+        "shelf_id": 42800,
+        "item_id": 151203,
+        "shop_ids": [
+          4439
+        ],
+        "costs": [
+          {
+            "money_type": 6,
+            "cost_param1": 360,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          }
+        ],
+        "teji": [
+          0,
+          0
+        ]
+      },
+      "condition_blockers": [
+        "buy_condition"
+      ],
+      "minimum_level": 150
+    },
+    "42801": {
+      "shelf_id": 42801,
+      "item_id": 151103,
+      "item_name": "绝品·衍心卷残页",
+      "quantity_per_unit": 1,
+      "shop_ids": [
+        4439
+      ],
+      "costs": [
+        {
+          "money_type": 6,
+          "cost_param1": 60,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        }
+      ],
+      "source": {
+        "show_condition": "",
+        "buy_condition": "if CheckActorMinLevel(150) then return true else LuaSendNotice(\"150级以上才能购买\") return false end",
+        "time_limit_condition": 0,
+        "buy_condition_tips": "",
+        "confirm_condition": "",
+        "confirm_description": "",
+        "bound": 1,
+        "default_buy_num": 0,
+        "max_buy_num": 0,
+        "limited": 0,
+        "refresh_start": "",
+        "refresh_end": "",
+        "refresh_mode": 3,
+        "refresh_parameter": "1-00:01",
+        "init_num": 0,
+        "refresh_min": 0,
+        "refresh_max": 0,
+        "inventory_max": 0,
+        "personal_limit": 100000,
+        "personal_limit_levels": [],
+        "combine_limit": 0,
+        "combine_limit_cfg": 0,
+        "personal_inventory_max": 0,
+        "inventory_start": "",
+        "group_id": 0,
+        "random_weight": 0.0,
+        "reference_price": 0,
+        "pack_num": 1,
+        "family_stock": [],
+        "suit_subitems": [],
+        "bond_price": [],
+        "labels": [],
+        "sort_order": 3,
+        "name": "绝品·衍心卷残页",
+        "discount_tip": "",
+        "levelup_tip": "",
+        "sale_end": "",
+        "add_stock_money_type": 0,
+        "add_stock_cost_param1": 0,
+        "filter_type": 1,
+        "shelf_id": 42801,
+        "item_id": 151103,
+        "shop_ids": [
+          4439
+        ],
+        "costs": [
+          {
+            "money_type": 6,
+            "cost_param1": 60,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          }
+        ],
+        "teji": [
+          0,
+          0
+        ]
+      },
+      "condition_blockers": [
+        "buy_condition"
+      ],
+      "minimum_level": 150
+    },
+    "42802": {
+      "shelf_id": 42802,
+      "item_id": 151302,
+      "item_name": "研习·明",
+      "quantity_per_unit": 1,
+      "shop_ids": [
+        4439
+      ],
+      "costs": [
+        {
+          "money_type": 6,
+          "cost_param1": 600,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        }
+      ],
+      "source": {
+        "show_condition": "",
+        "buy_condition": "if CheckActorMinLevel(150) then return true else LuaSendNotice(\"150级以上才能购买\") return false end",
+        "time_limit_condition": 0,
+        "buy_condition_tips": "",
+        "confirm_condition": "",
+        "confirm_description": "",
+        "bound": 1,
+        "default_buy_num": 0,
+        "max_buy_num": 0,
+        "limited": 0,
+        "refresh_start": "",
+        "refresh_end": "",
+        "refresh_mode": 3,
+        "refresh_parameter": "1-00:01",
+        "init_num": 0,
+        "refresh_min": 0,
+        "refresh_max": 0,
+        "inventory_max": 0,
+        "personal_limit": 100,
+        "personal_limit_levels": [],
+        "combine_limit": 0,
+        "combine_limit_cfg": 0,
+        "personal_inventory_max": 0,
+        "inventory_start": "",
+        "group_id": 0,
+        "random_weight": 0.0,
+        "reference_price": 0,
+        "pack_num": 1,
+        "family_stock": [],
+        "suit_subitems": [],
+        "bond_price": [],
+        "labels": [],
+        "sort_order": 2,
+        "name": "研习·明",
+        "discount_tip": "",
+        "levelup_tip": "",
+        "sale_end": "",
+        "add_stock_money_type": 0,
+        "add_stock_cost_param1": 0,
+        "filter_type": 1,
+        "shelf_id": 42802,
+        "item_id": 151302,
+        "shop_ids": [
+          4439
+        ],
+        "costs": [
+          {
+            "money_type": 6,
+            "cost_param1": 600,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          }
+        ],
+        "teji": [
+          0,
+          0
+        ]
+      },
+      "condition_blockers": [
+        "buy_condition"
+      ],
+      "minimum_level": 150
+    },
+    "42803": {
+      "shelf_id": 42803,
+      "item_id": 151301,
+      "item_name": "研习·观",
+      "quantity_per_unit": 1,
+      "shop_ids": [
+        4439
+      ],
+      "costs": [
+        {
+          "money_type": 6,
+          "cost_param1": 120,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        }
+      ],
+      "source": {
+        "show_condition": "",
+        "buy_condition": "if CheckActorMinLevel(150) then return true else LuaSendNotice(\"150级以上才能购买\") return false end",
+        "time_limit_condition": 0,
+        "buy_condition_tips": "",
+        "confirm_condition": "",
+        "confirm_description": "",
+        "bound": 1,
+        "default_buy_num": 0,
+        "max_buy_num": 0,
+        "limited": 0,
+        "refresh_start": "",
+        "refresh_end": "",
+        "refresh_mode": 3,
+        "refresh_parameter": "1-00:01",
+        "init_num": 0,
+        "refresh_min": 0,
+        "refresh_max": 0,
+        "inventory_max": 0,
+        "personal_limit": 500,
+        "personal_limit_levels": [],
+        "combine_limit": 0,
+        "combine_limit_cfg": 0,
+        "personal_inventory_max": 0,
+        "inventory_start": "",
+        "group_id": 0,
+        "random_weight": 0.0,
+        "reference_price": 0,
+        "pack_num": 1,
+        "family_stock": [],
+        "suit_subitems": [],
+        "bond_price": [],
+        "labels": [],
+        "sort_order": 1,
+        "name": "研习·观",
+        "discount_tip": "",
+        "levelup_tip": "",
+        "sale_end": "",
+        "add_stock_money_type": 0,
+        "add_stock_cost_param1": 0,
+        "filter_type": 1,
+        "shelf_id": 42803,
+        "item_id": 151301,
+        "shop_ids": [
+          4439
+        ],
+        "costs": [
+          {
+            "money_type": 6,
+            "cost_param1": 120,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          }
+        ],
+        "teji": [
+          0,
+          0
+        ]
+      },
+      "condition_blockers": [
+        "buy_condition"
+      ],
+      "minimum_level": 150
+    },
+    "42830": {
+      "shelf_id": 42830,
+      "item_id": 151203,
+      "item_name": "镇派·衍心卷残页",
+      "quantity_per_unit": 1,
+      "shop_ids": [
+        4439
+      ],
+      "costs": [
+        {
+          "money_type": 6,
+          "cost_param1": 300,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        },
+        {
+          "money_type": 0,
+          "cost_param1": 0,
+          "price_param1": [],
+          "cost_range": 0,
+          "cost_param2": []
+        }
+      ],
+      "source": {
+        "show_condition": "",
+        "buy_condition": "if CheckActorMinLevel(150) then return true else LuaSendNotice(\"150级以上才能购买\") return false end",
+        "time_limit_condition": 0,
+        "buy_condition_tips": "",
+        "confirm_condition": "",
+        "confirm_description": "",
+        "bound": 1,
+        "default_buy_num": 0,
+        "max_buy_num": 0,
+        "limited": 0,
+        "refresh_start": "",
+        "refresh_end": "",
+        "refresh_mode": 3,
+        "refresh_parameter": "1-00:01",
+        "init_num": 0,
+        "refresh_min": 0,
+        "refresh_max": 0,
+        "inventory_max": 0,
+        "personal_limit": 99,
+        "personal_limit_levels": [],
+        "combine_limit": 0,
+        "combine_limit_cfg": 0,
+        "personal_inventory_max": 0,
+        "inventory_start": "",
+        "group_id": 0,
+        "random_weight": 0.0,
+        "reference_price": 0,
+        "pack_num": 1,
+        "family_stock": [],
+        "suit_subitems": [],
+        "bond_price": [],
+        "labels": [],
+        "sort_order": 6,
+        "name": "镇派·衍心卷残页",
+        "discount_tip": "",
+        "levelup_tip": "",
+        "sale_end": "",
+        "add_stock_money_type": 0,
+        "add_stock_cost_param1": 0,
+        "filter_type": 1,
+        "shelf_id": 42830,
+        "item_id": 151203,
+        "shop_ids": [
+          4439
+        ],
+        "costs": [
+          {
+            "money_type": 6,
+            "cost_param1": 300,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          },
+          {
+            "money_type": 0,
+            "cost_param1": 0,
+            "price_param1": [],
+            "cost_range": 0,
+            "cost_param2": []
+          }
+        ],
+        "teji": [
+          0,
+          0
+        ]
+      },
+      "condition_blockers": [
+        "buy_condition"
+      ],
+      "minimum_level": 150
+    }
+  }
+}
