@@ -28,7 +28,7 @@ WALLETS={'points':'点券','bound_points':'绑定点券','score':'积分','silve
 # Original MoneyLimitInfo +C8/+E8, identical at levels 1–200.
 WALLET_LIMITS={'qingmei_tokens':1000000,'langwen_smelt_points':10000000}
 POWER_LABELS={0:'气血',1:'内息',3:'定力',4:'杀意',9:'职业资源1',10:'职业资源2',11:'职业资源3',12:'职业资源4'}
-ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','sort_bag','clear_bag','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
+ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','sort_bag','clear_bag','max_base_xinfa','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
 
 def validate_grant(row,policies):
     if type(row) is not dict or set(row)!={'template_id','count','bound'}:raise ValueError('批量道具字段错误')
@@ -53,7 +53,7 @@ def validate_command(command,policies):
             'set_mentor':{'action','master_name','master_id'},
             'cloud_city_exchange':{'action'},
             'open_zongxiang':{'action','item_guid'},
-            'restore_resources':{'action','scope'},'sort_bag':{'action'},'clear_bag':{'action'},'resync_skills':{'action'},
+            'restore_resources':{'action','scope'},'sort_bag':{'action'},'clear_bag':{'action'},'max_base_xinfa':{'action'},'resync_skills':{'action'},
             'wallet':{'action','currency','amount'},'restore':{'action'},
             'clear_item_cooldowns':{'action'},'complete_partner_story':{'action','partner_id'},
             'yulingong_fire':{'action','operation','instance_id'},
@@ -348,6 +348,9 @@ def _execute(mall,command,request_id,profile,role,coordinator=None):
         if proposed.cultivation['lingshi'].get('pending_refine'):raise ValueError('请先保留或放弃待确认的淬灵结果，再清空背包')
         before=len(proposed.items);proposed.items=[]
         result={'message':f'背包已清空，共删除{before}组物品（已保留当前装备、扩展背包与货币，执行前已自动备份）'}
+    elif action=='max_base_xinfa':
+        updated_books,maxed_nodes,maxed_skills=_max_base_xinfa(proposed.cultivation['xinfa'],role['level'] if role else 200)
+        result={'message':f'已将{updated_books}本非衍心基础心法点满至最高重数（最高九重）、穴位{maxed_nodes}个、心法技能{maxed_skills}项（未改动衍心新心法，执行前已自动备份）'}
     elif action=='resync_skills':
         if not profile:raise ValueError('缺少角色职业配置')
         result={'message':f'已同步本职业{len(profile["skills"])}项已配置技能，保留快捷栏'}
@@ -355,7 +358,7 @@ def _execute(mall,command,request_id,profile,role,coordinator=None):
         proposed.ready_at={}
         result={'message':'已清除已支持的道具冷却'}
     proposed.gm_history[request_id]={'command':copy.deepcopy(command),'result':result}
-    if action=='cloud_city_exchange':
+    if action in ('cloud_city_exchange','max_base_xinfa'):
         if coordinator is None:
             from career_profiles import load_profiles
             from native_growth_profile import compose_profile
@@ -374,10 +377,83 @@ def _execute(mall,command,request_id,profile,role,coordinator=None):
     mall.items.bag.effect_handler.powers.update(extras)
     return result,sync_packets(mall,command,profile=profile,coordinator=coordinator)
 
+def _max_base_xinfa(progress,actor_level):
+    from xinfa_catalog import rows,integer,cycle_row
+    from xinfa_nodes import topology,selected_topology
+    from jingmai_catalog import node_tables
+    from xinfa_skills import metadata,cost_rows
+    bag=progress.get('bag',{})
+    if not bag:raise ValueError('角色心法背包中还没有非衍心基础心法')
+    levels=node_tables()[0]
+    topo=topology()
+    meta=metadata()
+    costs=cost_rows()
+    awake_rows=rows('XinFaAwakeTable')
+    skill_rows=rows('XinFaSkillTable')
+    max_level_by_group={}
+    for g,lv in levels:
+        if lv>max_level_by_group.get(g,0):max_level_by_group[g]=lv
+    nodes_by_tid={}
+    for (t,node),place in topo.items():
+        if place.get('m_eTopologyType')=='AcupointTopology_Normal':
+            nodes_by_tid.setdefault(t,[]).append((node,place))
+    updated_books=0;maxed_nodes=0;maxed_skills=0
+    for pos_key,row in sorted(bag.items(),key=lambda kv:int(kv[0])):
+        pos=int(pos_key);xfid=row['id']
+        max_cycle=row.get('cycle',0)
+        for c in range(max_cycle,10):
+            try:
+                cycle_row(xfid,c)
+                max_cycle=c
+            except ValueError:
+                break
+        row['cycle']=max_cycle
+        row['is_awake']=0
+        aw_lv=row.get('awake_level',0)
+        for aw in awake_rows:
+            if integer(aw,'m_nXinFaID')==xfid and integer(aw,'m_nCycle')<=max_cycle:
+                aw_lv=max(aw_lv,integer(aw,'m_nAwakeLevel'))
+        row['awake_level']=aw_lv
+        tid=selected_topology(row)
+        saved=row.setdefault('node_levels',{})
+        for node,place in nodes_by_tid.get(tid,()):
+            group=integer(place,'m_nAcupointGroup')
+            mx=max_level_by_group.get(group,0)
+            if mx>0:
+                saved[f'{tid}:{node}']=mx
+                maxed_nodes+=1
+        row['active']=[{'channel':pos,'position':int(k.split(':')[1]),'level':v}
+            for k,v in sorted(saved.items()) if int(k.split(':')[0])==tid and v]
+        best_by_group={}
+        for sid in row.get('skills',[]):
+            ent=meta.get(sid)
+            if ent is not None:
+                prev=best_by_group.get(ent.group_id)
+                if prev is None or ent.level>prev[0]:best_by_group[ent.group_id]=(ent.level,sid)
+        for sr in skill_rows:
+            if integer(sr,'m_nXinFaID')!=xfid:continue
+            sid=integer(sr,'m_nSkillID')
+            if integer(sr,'m_nXinFaCycle')>max_cycle or integer(sr,'m_nAwakeLevel')>aw_lv:continue
+            ent=meta.get(sid);cinfo=costs.get(sid)
+            if ent is None or cinfo is None:continue
+            if actor_level<cinfo['required_actor_level']:continue
+            prev=best_by_group.get(ent.group_id)
+            if prev is None or ent.level>prev[0]:best_by_group[ent.group_id]=(ent.level,sid)
+        row['skills']=[sid for _,(_,sid) in sorted(best_by_group.items())][:5]
+        maxed_skills+=len(row['skills'])
+        updated_books+=1
+    return updated_books,maxed_nodes,maxed_skills
+
 def sync_packets(mall,command,*,profile=None,coordinator=None):
     action=command['action']
     if action=='cloud_city_exchange':
         updates=[cloud_city.exchange_update(mall.store.state)]
+        if profile is not None:mall.items.profile=profile
+        if coordinator is not None:updates.extend(coordinator.sync_shenbing_profile(profile))
+        return updates
+    if action=='max_base_xinfa':
+        from xinfa_protocol import info as xinfa_info
+        updates=[xinfa_info(mall.store.state.cultivation['xinfa'])]
         if profile is not None:mall.items.profile=profile
         if coordinator is not None:updates.extend(coordinator.sync_shenbing_profile(profile))
         return updates

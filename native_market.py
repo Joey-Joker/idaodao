@@ -24,7 +24,7 @@ import charm_shop
 import fashion_coupon_event as fashion_coupon
 
 CATALOG=Path(__file__).resolve().parent/'static/market/market_catalog.json'
-CURRENCIES={1:'silver',2:'bound_silver',3:'bound_points',15:'dangjian',16:'native_money_6',23:'shenbing_soul',25:'qingmei_tokens',29:'langwen_smelt_points',40:'xiuwei',
+CURRENCIES={1:'silver',2:'bound_silver',3:'bound_points',6:'points',15:'dangjian',16:'native_money_6',23:'shenbing_soul',25:'qingmei_tokens',29:'langwen_smelt_points',40:'xiuwei',
             fashion_coupon.FESTIVAL_COST_TYPE:fashion_coupon.FESTIVAL_COIN}
 WEEKLY_LANGWEN={11067:10,11095:5}
 QINGMEI_WEEKLY={7100:4,7101:4,14000:50,15763:10,14001:3}
@@ -46,6 +46,9 @@ VICTORY_RULES={8523:(1083001,20,50,90,3),24060:(150261,50,5,0,3),
 VICTORY_ZHUOMO={11258:(55,'琢磨最低55级以上才能购买'),11259:(0,''),
                 11277:(60,'琢磨最低60级以上才能购买'),11278:(60,'琢磨最低65级以上才能购买')}
 WENXIN_SHOPS=(4411,4424)
+YANXIN_SHOP=4439
+YANXIN_SHOP_CATALOG=CATALOG.with_name('yanxin_shop_4439.json')
+YANXIN_TIERS={42797:((10,60),(100,240),(300,480)),42798:((1,500),(4,1500),(10,4500)),42799:((5,100),(20,300),(50,900))}
 WENXIN_MONTHLY={201157:1,201158:20,201160:1,201161:20,201163:1,201164:20}
 WENXIN_EXCHANGE_CATALOG=CATALOG.with_name('wenxin_exchange_20261119.json')
 CAMPAIGN_EXCHANGE_CATALOG=CATALOG.with_name('campaign_coin_exchanges_20261119.json')
@@ -83,13 +86,13 @@ FULING_FASHIONS={16774:(4709,1986),16775:(4710,2002),16776:(4711,2003),16777:(47
 FULING_OWNED_NOTICE='不满足兑换条件'
 DANGJIAN_PERMANENT={11115:50,11189:50,11191:50,11192:50,**dict.fromkeys(SHELF_ACHIEVEMENTS,40)}
 DANGJIAN_SCHEDULED={6567:3,6568:5}
-LIMIT_SYNC_SHOPS=(4226,4268,6001,HAIR_DYE_SHOP,VOUCHER_SHOP,DANGJIAN_SHOP,VICTORY_SHOP,farm.FORESTER_SHOP,*WENXIN_SHOPS)
+LIMIT_SYNC_SHOPS=(4226,4268,6001,HAIR_DYE_SHOP,VOUCHER_SHOP,DANGJIAN_SHOP,VICTORY_SHOP,farm.FORESTER_SHOP,*WENXIN_SHOPS,YANXIN_SHOP)
 VOUCHER_PERMANENT={16230:(16339,5,250),16500:(180932,180,5),17185:(1801609,15,500),17186:(450031002,8,500)}
 VOUCHER_MONTHLY={16231:(1801195,3,500),16327:(1801612,3,500),40487:(180908,20,5),42833:(151302,3,5),
     24505:(2491403,18,12),24506:(3333051,3,70),40369:(1002401,18,12),40370:(2491169,1,500),42408:(2491401,4,45)}
 VOUCHER_TIERS={24505:((6,18),(12,25)),24506:((30,3),(70,5)),40369:((6,18),(12,25)),
     40370:((300,1),(500,2)),42408:((30,4),(45,6))}
-MARKET_TIERS={**VOUCHER_TIERS,**dict.fromkeys(VICTORY_ZHUOMO,((200,5),(400,10),(600,20),(2000,40)))}
+MARKET_TIERS={**VOUCHER_TIERS,**YANXIN_TIERS,**dict.fromkeys(VICTORY_ZHUOMO,((200,5),(400,10),(600,20),(2000,40)))}
 VOUCHER_RULES={**VOUCHER_PERMANENT,**VOUCHER_MONTHLY}
 VOUCHER_FORGE_CATALOG=CATALOG.with_name('voucher_forge_exchange_20261118.json')
 VOUCHER_XINFA_CATALOG=CATALOG.with_name('voucher_xinfa_exchange_20261118.json')
@@ -192,12 +195,13 @@ class Market:
         from native_wenxin_tree import RULES as tree_rules
         self.wenxin_rewards={33350033,reset_material(),breakthrough_material(),*map(int,load_catalog()['items']),
                              *potion_rules(),*(rule.item for rule in tree_rules.values())}
+        yanxin_shop=json.loads(YANXIN_SHOP_CATALOG.read_bytes())
         self.catalog=dict(self.catalog,
             shops={**self.catalog['shops'],'4108':forge['shop'],'4287':xinfa['shop'],'4310':shenbing_voucher['shop'],
                    str(CHILD_GOLDEN_SHOP):child_gold['shop'],str(COMBINED_SHOP):child_combined['shop'],str(GEM_FRAGMENT_SHOP):gems['shop'],
-                   **wenxin['shops'],**exchange_shops,**qizhen_shops},
+                   **wenxin['shops'],**yanxin_shop['shops'],**exchange_shops,**qizhen_shops},
             shelves={**self.catalog['shelves'],'6419':forge['shelf'],**xinfa['shelves'],**shenbing_voucher['shelves'],
-                     **child_gold['shelves'],**child_combined['shelves'],**gems['shelves'],**wenxin['shelves'],**exchange_shelves,**qizhen_shelves})
+                     **child_gold['shelves'],**child_combined['shelves'],**gems['shelves'],**wenxin['shelves'],**yanxin_shop['shelves'],**exchange_shelves,**qizhen_shelves})
         qingmei=json.loads(QINGMEI_ITEM_POLICIES.read_bytes())
         if not(qingmei['read_only']and qingmei['stable']and qingmei['capture_complete'])or qingmei['missing_items']:
             raise ValueError('Incomplete original Qingmei item policies')
@@ -445,6 +449,7 @@ class Market:
             refresh=next_month if sid in VOUCHER_MONTHLY or sid in WENXIN_MONTHLY or sid in TIANYI_TREASURE_MONTHLY else 0
             if source['shop_ids']==[charm_shop.SHOP] and source['refresh_mode']==4:
                 refresh=charm_shop.next_refresh(now)
+            if source['shop_ids']==[YANXIN_SHOP] and source['refresh_mode']==3:refresh=next_week
             if sid in RAINBOW_FEATHER_WEEKLY or sid in farm.SEED_SHELVES:refresh=next_week
             if sid in VICTORY_RULES:refresh={3:next_week,4:next_month}[VICTORY_RULES[sid][4]]
             if sid in self.material_exchange_refresh:
@@ -541,7 +546,7 @@ class Market:
             # The original Penguin panel loads its shop locally and sends action 2
             # without an action 1 or 9 open. Shelf ownership and all costs still apply.
             opened=(scope is not None and self.forester_open==scope) if npc else (
-                shop in self.opened or shop in self.penguin_race_shops or shop==charm_shop.SHOP)
+                shop in self.opened or shop in self.penguin_race_shops or shop in (charm_shop.SHOP,YANXIN_SHOP))
             if not self.allowed_shop(shop) or not opened:
                 raise PurchaseError('Market shop is not open')
             if (shelf not in self.catalog['shops'][str(shop)]['shelf_ids']
@@ -551,7 +556,7 @@ class Market:
             if maximum and count>maximum:raise PurchaseError('Purchase count exceeds original limit')
             token='market:'+self.nonce+':'+hashlib.sha256(inner).hexdigest()
             with self.lock:
-                if shop in (DANGJIAN_SHOP,HAIR_DYE_SHOP,VICTORY_SHOP,farm.FORESTER_SHOP,*WENXIN_SHOPS,*QIZHEN_PERSONAL_SHOPS) or shop in self.material_exchange_shops or shelf in QINGMEI_PERMANENT:
+                if shop in (DANGJIAN_SHOP,HAIR_DYE_SHOP,VICTORY_SHOP,farm.FORESTER_SHOP,*WENXIN_SHOPS,YANXIN_SHOP,*QIZHEN_PERSONAL_SHOPS) or shop in self.material_exchange_shops or shelf in QINGMEI_PERMANENT:
                     self.mall.store.assert_current_save()
                 if token not in self.mall.store.state.receipts:
                     shelf_row=self.catalog['shelves'][str(shelf)]
@@ -613,9 +618,11 @@ class Market:
         if reason and (shop==fashion_coupon.SHOP or reason in (LINGGU_AVATAR_NOTICE,FULING_OWNED_NOTICE,YANNANFEI_LEVEL_NOTICE,FEMALE_FASHION_NOTICE,fashion_coupon.MOUNT_NOTICE,*PAINT_PENDING_SHELVES.values(),*(notice for minimum,notice in VICTORY_ZHUOMO.values() if minimum))):
             from native_system_chat import build_system_chat
             return [build_system_chat(reason,server_time=int(self.mall.store.wall_clock())),result]
-        xiuwei_sync=[]
+        extra_sync=[]
         if not error and getattr(self.offers.get(shelf),'currency',None)=='xiuwei':
             from jingmai_protocol import build_xiuwei_sync
-            xiuwei_sync=[build_xiuwei_sync(self.mall.store.state.wallets.get('xiuwei',0))]
-        replies=[result]if error else[*self.mall.snapshot_packets(),self.mall.money(),*xiuwei_sync,result]
+            extra_sync=[build_xiuwei_sync(self.mall.store.state.wallets.get('xiuwei',0))]
+        elif not error and getattr(self.offers.get(shelf),'currency',None)=='points':
+            extra_sync=[self.mall.account()]
+        replies=[result]if error else[*self.mall.snapshot_packets(),self.mall.money(),*extra_sync,result]
         return [*replies,self.limits()]if shelf in self.personal_limits and not error else replies
