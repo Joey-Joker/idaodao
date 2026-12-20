@@ -10,7 +10,7 @@ from decimal import Decimal
 from xinfa_catalog import awakening_row,cycle_row,array,integer,use_reset_credit
 from xinfa_protocol import bag_update,reset_credit_update
 from jingmai_catalog import node_tables
-from jingmai_protocol import build_upgrade
+from jingmai_protocol import build_upgrade,build_batch_upgrade
 
 @lru_cache(None)
 def topology():
@@ -81,6 +81,33 @@ def quote(role,progress,request,wall_now):
     return dict(progress=new,costs={'xiuwei':cost-used} if cost>used else {},materials=[],grants=[],skills=[],
         notifications=notices,response=build_upgrade(request,error=0,node_id=integer(target,'m_nAcupointID'),point_left=point),
         source={'topology':tid,'group':integer(place,'m_nAcupointGroup'),'node_id':integer(target,'m_nAcupointID'),'level':level+1})
+
+def quote_batch(role,progress,request,wall_now):
+    items=request.get('items',())
+    if not items:raise ValueError('一键冲穴列表为空')
+    cur=progress;total_xiuwei=0;xiuwei_avail=role.get('wallets',{}).get('xiuwei')
+    start_credit=progress.get('reset_xiuwei',0)
+    updated_positions=[];step_responses=[];done=0
+    for item in items:
+        try:
+            step=quote(role,cur,item,wall_now)
+        except ValueError:
+            if done:break
+            raise
+        step_cost=step['costs'].get('xiuwei',0)
+        if xiuwei_avail is not None and total_xiuwei+step_cost>xiuwei_avail:
+            if done:break
+            raise ValueError('修为不足')
+        cur=step['progress'];total_xiuwei+=step_cost;done+=1
+        step_responses.append(step['response'])
+        pos=item['channel']
+        if pos not in updated_positions:updated_positions.append(pos)
+    notices=[bag_update(pos,cur['bag'][str(pos)],0) for pos in updated_positions]
+    if cur.get('reset_xiuwei',0)!=start_credit:
+        notices.append(reset_credit_update(cur['reset_xiuwei']))
+    notices.extend(step_responses)
+    return dict(progress=cur,costs={'xiuwei':total_xiuwei} if total_xiuwei else {},materials=[],grants=[],skills=[],
+        notifications=notices,response=build_batch_upgrade(error=0))
 
 def attributes_for_row(row,*,current_only=True):
     """Exact original node values; current level replaces earlier same-node levels."""

@@ -10,7 +10,7 @@ import jingwei_protocol as wp
 import native_jingwei as wq
 import native_canpian as cp
 
-SHARED_TYPES=frozenset((0x458c,0x4592,0x45a9))
+SHARED_TYPES=frozenset((0x4566,0x458c,0x4592,0x45a9))
 
 def xinfa_decode(inner,actor):
     mid=int.from_bytes(inner[4:8],'big')
@@ -64,6 +64,7 @@ def xinfa_failure(request,error):
     if mid==0x459f:return xp.exchange_response(request['position'],0,code)
     if mid==0x45a3:return xp.training_response(request['position'],code)
     if mid==0x458c:return jp.build_upgrade(request,error=code)
+    if mid==0x4566:return jp.build_batch_upgrade(code)
     if mid==0x457e:return xp.combine_scroll_response(request['item_id'],0,code)
     if mid==0x4572:return xp.yanxi_response(request['position'],request['node'],code)
     if mid==0x4574:return xp.yanxi_break_response(request['position'],0,code)
@@ -81,6 +82,7 @@ def jingmai_quote(role,progress,request,now):
 def jingmai_failure(request,error):
     action=request['action'];code=-120008
     if action=='upgrade':return jp.build_upgrade(request,error=code)
+    if action=='batch_upgrade':return jp.build_batch_upgrade(code)
     if action=='unlock':return jp.build_unlock(request['value'],code)
     if action in ('gem_place','gem_take'):return jp.build_gem_attachment(request,0,code)
     if action=='gem_upgrade':return jp.build_gem_upgrade(code)

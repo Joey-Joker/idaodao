@@ -6,7 +6,7 @@ These helpers encode state only; no default node unlocks or forged success.
 import struct
 from skill_protocol import request_body,response
 
-REQUESTS=frozenset((0x4588,0x458a,0x458c,0x458e,0x4590,0x4592,0x45a7,0x45a9))
+REQUESTS=frozenset((0x4566,0x4588,0x458a,0x458c,0x458e,0x4590,0x4592,0x45a7,0x45a9))
 def uint(value,bits):
     if type(value) is not int or not 0<=value<2**bits:raise ValueError('ACUPOINT uint bound')
     return value
@@ -21,6 +21,14 @@ def decode_request(mid,inner,actor):
     if mid in (0x4588,0x458a):
         if len(body)!=4:raise ValueError('ACUPOINT request length')
         return dict(action='info' if mid==0x4588 else 'unlock',value=struct.unpack('>i',body)[0])
+    if mid==0x4566:
+        if len(body)<1:raise ValueError('ACUPOINT batch upgrade length')
+        count=body[0]
+        if not 1<=count<=200 or len(body)!=1+6*count:raise ValueError('ACUPOINT batch upgrade count')
+        items=[dict(action='upgrade',type=k,channel=ch,position=pos,cost_bag=bag,cost_position=cpos)
+               for k,ch,pos,bag,cpos in struct.iter_unpack('>BBBBH',body[1:])]
+        if len({item['type'] for item in items})!=1:raise ValueError('ACUPOINT batch mixed type')
+        return dict(action='batch_upgrade',type=items[0]['type'],items=items)
     if mid==0x458c:
         if len(body)!=6:raise ValueError('ACUPOINT upgrade length')
         kind,channel,position,bag,cost_position=struct.unpack('>BBBBH',body)
@@ -94,6 +102,7 @@ def build_info(progress,*,error=0,dual=0):
 def build_upgrade(request,*,error,node_id=0,point_left=0,cd_time=0,reset_xiuwei=0):
     return response(0x458d,struct.pack('>iBBBBHiiiQ',error,uint(request['type'],8),uint(request['channel'],8),
         uint(request['position'],8),uint(request['cost_bag'],8),uint(request['cost_position'],16),node_id,point_left,cd_time,uint(reset_xiuwei,64)))
+def build_batch_upgrade(error=0):return response(0x4567,struct.pack('>i',error))
 def build_unlock(lock_id,error):return response(0x458b,struct.pack('>ii',error,lock_id))
 
 def build_empty_offline_condition_state():

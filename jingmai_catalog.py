@@ -115,6 +115,25 @@ def quote(role,progress,request,wall_now):
     if request['action']=='gem_upgrade':
         from jingmai_gems import upgrade_quote
         return upgrade_quote(role,progress,request,wall_now)
+    if request['action']=='batch_upgrade':
+        from jingmai_protocol import build_batch_upgrade
+        items=request.get('items',())
+        if not items:raise ValueError('一键冲穴列表为空')
+        cur=progress;total_xiuwei=0;xiuwei_avail=role.get('wallets',{}).get('xiuwei')
+        step_responses=[];done=0
+        for item in items:
+            try:step=node_quote(role,cur,item,wall_now)
+            except ValueError:
+                if done:break
+                raise
+            step_cost=step['costs'].get('xiuwei',0)
+            if xiuwei_avail is not None and total_xiuwei+step_cost>xiuwei_avail:
+                if done:break
+                raise ValueError('修为不足')
+            cur=step['progress'];total_xiuwei+=step_cost;done+=1
+            step_responses.append(step['response'])
+        return dict(progress=cur,costs={'xiuwei':total_xiuwei} if total_xiuwei else {},materials=[],grants=[],skills=[],
+            notifications=step_responses,response=build_batch_upgrade(error=0))
     if request['action'] in ('gem_place','gem_take'):
         from jingmai_gems import quote as gem_quote
         return gem_quote(role,progress,request,wall_now)

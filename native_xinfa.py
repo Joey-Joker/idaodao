@@ -60,6 +60,9 @@ def quote(role,progress,request,wall_now):
     if request.get('action')=='upgrade' and request.get('type')==1:
         from xinfa_nodes import quote as node_quote
         return node_quote(role,progress,request,wall_now)
+    if request.get('action')=='batch_upgrade' and request.get('type')==1:
+        from xinfa_nodes import quote_batch as node_batch_quote
+        return node_batch_quote(role,progress,request,wall_now)
     if request.get('mid')==0x45ad:
         from xinfa_skills import quote as skill_quote
         return skill_quote(role,progress,request,wall_now)

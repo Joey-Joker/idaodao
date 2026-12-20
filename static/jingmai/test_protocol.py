@@ -56,4 +56,13 @@ class CodecTests(unittest.TestCase):
   self.assertEqual(struct.unpack('>iBBBBHiiiQ',raw[12:]),(0,0,3,0,2,7,123,4,0,0))
   with self.assertRaises(ValueError):build_info(dict(nodes=[dict(channel=640,position=0,level=1)]))
   with self.assertRaises(ValueError):build_info(dict(pages=['x'*36]))
+ def test_batch_upgrade_codec(self):
+  body=bytes([2])+struct.pack('>BBBBH',1,38,0,0,0)+struct.pack('>BBBBH',1,38,3,0,0)
+  decoded=decode_request(0x4566,req(0x4566,body),17)
+  self.assertEqual(decoded['action'],'batch_upgrade')
+  self.assertEqual(decoded['type'],1)
+  self.assertEqual(len(decoded['items']),2)
+  self.assertEqual(decoded['items'][1],dict(action='upgrade',type=1,channel=38,position=3,cost_bag=0,cost_position=0))
+  self.assertEqual(build_batch_upgrade(0),struct.pack('>IIIi',16,0x4567,0x4567,0))
+  with self.assertRaises(ValueError):decode_request(0x4566,req(0x4566,bytes([2])+struct.pack('>BBBBH',1,38,0,0,0)+struct.pack('>BBBBH',0,3,0,0,0)),17)
 if __name__=='__main__':unittest.main()

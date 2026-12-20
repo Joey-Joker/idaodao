@@ -543,6 +543,7 @@ class Cultivation:
             if result is not None:return result
         key=self.routes.get(mid)
         if mid in (0x458c,0x4592,0x45a9) and len(inner)>28 and inner[28]==1 and 'xinfa' in self.adapters:key='xinfa'
+        elif mid==0x4566 and len(inner)>29 and inner[29]==1 and 'xinfa' in self.adapters:key='xinfa'
         if key is None:return None
         adapter=self.adapters[key];request=None
         try:
