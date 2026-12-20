@@ -653,7 +653,7 @@ def prepare(e,plan,mechanic,context,*,cooldowns=None,owner=None):
         value=int(_num(mechanic.modifiers['reading_time_ms'],'reading time',-20000,20000));s=out['stages'][0]
         delay=max(0,s['delay']+value)if value<0 else value
         s.update(delay=delay,hold=max(0,s['hold']-s['delay']/1000+delay/1000),open_routine=3 if delay else 0x101)
-    views,packets=_view_diff(e,scope,after,cooldowns,now)
+    views,packets=_view_diff(e,scope,after,cooldowns,now,state_status=out['state'].get('status'))
     sources={st['skill']:_row_stamp(e,root,st['skill'],st)for st in out['stages']}
     result=Sequence(_SEAL,object(),e,scope,e.scope,copy_transient_state(e.state),copy.deepcopy(e.pending),
        copy.deepcopy(e.issued),e.generation,e.serial,profile_fingerprint(e.profile),out,
@@ -882,14 +882,28 @@ def _restore(e,root,cooldowns,now):
     return[build_skill_cooldown(b,total_ms=max(b['native_cd_ms'],remaining),remaining_ms=remaining),
            *cooldown_packets(e,root,remaining)]
 
-def _view_diff(e,scope,own,cooldowns,now):
+def _yuluo_view_lease(e,scope,now,state_status,*,require_generation=False):
+    from native_career_missing_damage import YULUO,NS,enabled as yuluo_enabled
+    if not yuluo_enabled(e,YULUO):return None
+    row=(state_status or{}).get(NS)
+    if(not row or tuple(row.get('scope',()))!=tuple(scope)or row.get('profile')!=profile_fingerprint(e.profile)
+        or not now<row['until']):return None
+    if require_generation and row.get('generation')!=e.generation and row.get('after_canglong_generation')!=e.generation:return None
+    return NS,row
+
+def _view_diff(e,scope,own,cooldowns,now,*,state_status=None):
     original=getattr(e,'_career_recast_views',{});views=copy.deepcopy(original);packets=[]
     roots=set(original)|set(LEASES.get(e.profile['id'],{}))
+    if e.profile['id']==1 and 16113001 in e.profile.get('skills',()):roots.add(16113001)
     from native_changsheng_five_source import view_roots as actual_manual_view_roots
     roots|=set(actual_manual_view_roots(e))
     for root in sorted(roots):
-        lease=(_lease(e,root,scope,now,own,require_current_scope=False)
-               if root in e.profile['skills']and enabled(e,root)else None)
+        if root==16113001:
+            lease=_yuluo_view_lease(e,scope,now,state_status if state_status is not None else (e.state or{}).get('status'),
+                                    require_generation=state_status is None)
+        else:
+            lease=(_lease(e,root,scope,now,own,require_current_scope=False)
+                   if root in e.profile['skills']and enabled(e,root)else None)
         if lease:
             views[root]=dict(scope=scope,until=lease[1]['until'],profile=profile_fingerprint(e.profile),root=root)
             if root not in original:
@@ -924,7 +938,7 @@ def prepare_views(e,state_after,context,*,cooldowns):
     scope=tuple(context['scope'])
     if len(scope)!=4 or scope[0]!=e.actor:raise ValueError('Recast UI owned scope required')
     own=state_after.get(NAMESPACE,{}).get(str(e.profile['id']),{})
-    after,packets=_view_diff(e,scope,own,cooldowns,action_now(e))
+    after,packets=_view_diff(e,scope,own,cooldowns,action_now(e),state_status=state_after.get('status'))
     before=copy.deepcopy(getattr(e,'_career_recast_views',{}))
     return Views(_SEAL,e,before,after,scope,profile_fingerprint(e.profile),tuple(packets),_sha((after,packets)),cooldowns)
 
@@ -960,7 +974,10 @@ def _revoke_diff(e,views,cooldowns,now,*,expired_only):
     for root,row in views.items():
         same=tuple(row['scope'])==e.scope and row['profile']==profile_fingerprint(e.profile)
         own=(e.state or{}).get(NAMESPACE,{}).get(str(e.profile['id']),{})
-        if expired_only and same and now<row['until']and _lease(e,root,e.scope,now,own):keep[root]=row;continue
+        if expired_only and same and now<row['until']:
+            active=(_yuluo_view_lease(e,e.scope,now,(e.state or{}).get('status'),require_generation=True)
+                    if root==16113001 else _lease(e,root,e.scope,now,own))
+            if active:keep[root]=row;continue
         packets.extend(_restore(e,root,cooldowns,now))
     return keep,packets
 
