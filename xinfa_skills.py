@@ -48,8 +48,14 @@ def quote(role,progress,request,wall_now):
     if len(original)!=1:raise ValueError('该技能不属于此心法')
     gate=original[0];entry=metadata().get(sid);cost=cost_rows().get(sid)
     if entry is None or cost is None:raise ValueError('原技能身份/费用缺失')
-    for current,required in [(row.get('level',0),integer(gate,'m_nXinFaLevel')),(row.get('cycle',0),integer(gate,'m_nXinFaCycle')),(row.get('awake_level',0),integer(gate,'m_nAwakeLevel')),(role['level'],cost['required_actor_level'])]:
+    effective_awake=row.get('awake_level',0)
+    if not row.get('is_awake',0):
+        for aw in rows('XinFaAwakeTable'):
+            if integer(aw,'m_nXinFaID')==row['id'] and integer(aw,'m_nCycle')<=row.get('cycle',0):
+                effective_awake=max(effective_awake,integer(aw,'m_nAwakeLevel'))
+    for current,required in [(row.get('level',0),integer(gate,'m_nXinFaLevel')),(row.get('cycle',0),integer(gate,'m_nXinFaCycle')),(effective_awake,integer(gate,'m_nAwakeLevel')),(role['level'],cost['required_actor_level'])]:
         if current<required:raise ValueError('心法技能等级/突破/觉醒前置不足')
+    if effective_awake>row.get('awake_level',0):row['awake_level']=effective_awake
     learned=row.setdefault('skills',[]);old=[s for s in learned if metadata().get(s) and metadata()[s].group_id==entry.group_id]
     rank=max((metadata()[s].level for s in old),default=0)
     if entry.level!=rank+1:raise ValueError('心法技能须逐级学习')

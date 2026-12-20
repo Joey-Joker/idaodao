@@ -83,7 +83,14 @@ def old_row(row,pos=None):
     result+=struct.pack('>i',len(positions))+b''.join(struct.pack('>3i',r['position'],r['level'],r['exp']) for r in positions)
     result+=struct.pack('>iB',0,len(active))+b''.join(struct.pack('>BBB',r['channel'],r['position'],r['level']) for r in active)
     result+=bytes([len(skills)])+struct.pack('>'+str(len(skills))+'i',*skills)
-    result+=struct.pack('>BB',row.get('awake_level',0),row.get('is_awake',0))
+    awake_level=row.get('awake_level',0)
+    is_awake=row.get('is_awake',0)
+    if not is_awake and not awake_level and row.get('cycle',0)>0:
+        from xinfa_catalog import rows as catalog_rows,integer
+        for aw in catalog_rows('XinFaAwakeTable'):
+            if integer(aw,'m_nXinFaID')==row['id'] and integer(aw,'m_nCycle')<=row.get('cycle',0):
+                awake_level=max(awake_level,integer(aw,'m_nAwakeLevel'))
+    result+=struct.pack('>BB',awake_level,is_awake)
     assert len(result)==122+12*len(positions)+4*len(skills)+3*len(active)
     return result
 
