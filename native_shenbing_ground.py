@@ -212,6 +212,11 @@ class GroundCast:
         return build_cooldown_instance(CooldownRow(1, bindings[sid]['cd_id'], remaining, plan.cooldown)
                                        for sid in ids)
 
+    def clear_cooldown(self, actor):
+        self.cooldowns.pop(actor, None)
+        plan = self._owned_rank()
+        return [self.cooldown_update(plan, 0)] if plan else []
+
     def sync_cooldown(self):
         scope = self._scope()
         if scope is None:
@@ -268,8 +273,10 @@ class GroundCast:
                 raise ValueError('快捷栏里的孔雀翎等级已变更，请重新放置技能')
             if self.pending:
                 raise ValueError('孔雀翎正在确认落点')
-            if self.clock() < self.cooldowns.get(scope[0], 0):
-                raise ValueError('孔雀翎尚在冷却')
+            rem = self.cooldowns.get(scope[0], 0) - self.clock()
+            if rem > 0:
+                return [*self._reject(spell, flow, f'孔雀翎尚在冷却（剩余{math.ceil(rem)}秒）'),
+                        self.cooldown_update(plan, min(math.ceil(rem * 1000), plan.cooldown))]
             if not math.isfinite(request['caster_direction']):
                 raise ValueError('施放方向无效')
             point = decode_point(request)

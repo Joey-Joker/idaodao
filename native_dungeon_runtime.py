@@ -3237,6 +3237,8 @@ class DungeonRuntime:
         md=max(0,self.c.profile['fight'][62]);self.effect.powers[3]=(md,md)
         packets.extend(build_same_scene_revive(self.mall.actor,hp=self.store.state.powers[0],mp=self.store.state.powers[1],dingli=(md,md),position=self.checkpoint))
         packets.extend(build_skill_cooldown(row,remaining_ms=0,total_ms=0) for row in self.active_cd_bindings.values())
+        peacock=getattr(self.c,'shenbing_ground',None)
+        if peacock is not None:packets.extend(peacock.clear_cooldown(self.mall.actor))
         self.dead_at=None;self.casts.clear();self.cooldowns.clear();self.active_cd_bindings.clear()
         packets.extend(self._clear_casts())
         # Native53D relocates the actor; an old TCP start must not seed the
