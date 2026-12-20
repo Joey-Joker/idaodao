@@ -28,7 +28,7 @@ WALLETS={'points':'点券','bound_points':'绑定点券','score':'积分','silve
 # Original MoneyLimitInfo +C8/+E8, identical at levels 1–200.
 WALLET_LIMITS={'qingmei_tokens':1000000,'langwen_smelt_points':10000000}
 POWER_LABELS={0:'气血',1:'内息',3:'定力',4:'杀意',9:'职业资源1',10:'职业资源2',11:'职业资源3',12:'职业资源4'}
-ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','sort_bag','clear_bag','max_base_xinfa','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
+ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','sort_bag','clear_bag','max_base_xinfa','dungeon_control','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
 
 def validate_grant(row,policies):
     if type(row) is not dict or set(row)!={'template_id','count','bound'}:raise ValueError('批量道具字段错误')
@@ -54,6 +54,9 @@ def validate_command(command,policies):
             'cloud_city_exchange':{'action'},
             'open_zongxiang':{'action','item_guid'},
             'restore_resources':{'action','scope'},'sort_bag':{'action'},'clear_bag':{'action'},'max_base_xinfa':{'action'},'resync_skills':{'action'},
+            'dungeon_control':{'action','operation'} | (
+                {'difficulty'} if command.get('operation')=='set_difficulty' else
+                {'stage'} if command.get('operation')=='jump_stage' else set()),
             'wallet':{'action','currency','amount'},'restore':{'action'},
             'clear_item_cooldowns':{'action'},'complete_partner_story':{'action','partner_id'},
             'yulingong_fire':{'action','operation','instance_id'},
@@ -95,6 +98,14 @@ def validate_command(command,policies):
         if type(command['items']) is not list or not 1<=len(command['items'])<=20:raise ValueError('一次批量发放支持1–20行')
         for row in command['items']:validate_grant(row,policies)
     if action=='set_level':integer(command['level'],1,200,'原始等级范围1–200')
+    if action=='dungeon_control':
+        op=command.get('operation')
+        if op not in ('set_difficulty','reset_boss','jump_stage','force_leave'):raise ValueError('不支持的副本控制动作')
+        if op=='set_difficulty':
+            from dungeon_difficulty import DIFFICULTIES
+            if command.get('difficulty') not in DIFFICULTIES:raise ValueError('无效的副本难度档位')
+        elif op=='jump_stage':
+            integer(command['stage'],1,20,'副本阶段')
     if action=='set_mentor':
         name,rid=command['master_name'],command['master_id']
         if type(name) is not str or not name.strip() or '\0' in name or len(name.encode('utf-8'))>31:
@@ -351,6 +362,34 @@ def _execute(mall,command,request_id,profile,role,coordinator=None):
     elif action=='max_base_xinfa':
         updated_books,maxed_nodes,maxed_skills=_max_base_xinfa(proposed.cultivation['xinfa'],role['level'] if role else 200)
         result={'message':f'已将{updated_books}本非衍心基础心法点满至最高重数（最高九重）、穴位{maxed_nodes}个、心法技能{maxed_skills}项（未改动衍心新心法，执行前已自动备份）'}
+    elif action=='dungeon_control':
+        op=command['operation']
+        if op=='set_difficulty':
+            from dungeon_difficulty import LABELS
+            diff=command['difficulty']
+            proposed.travel['dungeon_difficulty']=diff
+            result={'message':f'副本难度已切换为「{LABELS[diff]}」'}
+        elif op=='reset_boss':
+            if coordinator is None or getattr(coordinator,'dungeon',None) is None or not coordinator.dungeon.active():
+                raise ValueError('仅在线且处于副本中时可重置首领')
+            result={'message':'已重置当前副本首领并回到检查点（含5秒复活保护）'}
+        elif op=='jump_stage':
+            if coordinator is None or getattr(coordinator,'dungeon',None) is None or not coordinator.dungeon.active():
+                raise ValueError('仅在线且处于副本中时可跳关')
+            total=len(coordinator.dungeon.rows)
+            if not 1<=command['stage']<=total:raise ValueError(f'当前副本阶段范围为 1–{total}')
+            result={'message':f'已跳至第 {command["stage"]} 王'}
+        elif op=='force_leave':
+            inst=proposed.travel.get('instance')
+            if inst is None:raise ValueError('当前不在副本中')
+            for idx in (0,1):proposed.powers[idx]=(proposed.powers[idx][1],proposed.powers[idx][1])
+            if coordinator is None:
+                proposed.travel['location']=copy.deepcopy(inst['origin'])
+                proposed.travel['instance']=None
+                proposed.travel['pending']=None
+                result={'message':'已离线强制离开副本并恢复满状态，下次上线直接回到进本前位置'}
+            else:
+                result={'message':'已强制离开副本并恢复满状态'}
     elif action=='resync_skills':
         if not profile:raise ValueError('缺少角色职业配置')
         result={'message':f'已同步本职业{len(profile["skills"])}项已配置技能，保留快捷栏'}
@@ -457,6 +496,20 @@ def sync_packets(mall,command,*,profile=None,coordinator=None):
         if profile is not None:mall.items.profile=profile
         if coordinator is not None:updates.extend(coordinator.sync_shenbing_profile(profile))
         return updates
+    if action=='dungeon_control':
+        op=command['operation']
+        if op=='set_difficulty':
+            if coordinator is not None and getattr(coordinator,'dungeon',None) is not None:
+                return coordinator.dungeon.gm_rescale_active_boss()
+            return []
+        if op=='reset_boss':
+            return coordinator.dungeon.gm_reset_boss() if coordinator and getattr(coordinator,'dungeon',None) else []
+        if op=='jump_stage':
+            return coordinator.dungeon.gm_jump_stage(command['stage']) if coordinator and getattr(coordinator,'dungeon',None) else []
+        if op=='force_leave':
+            if coordinator is not None and getattr(coordinator,'instances',None) is not None and coordinator.instances.context is not None:
+                return coordinator.instances._leave(b'gm-force-leave:'+str(time.time_ns()).encode('ascii'),voluntary=True)
+            return []
     if action in ('complete_partner_story','set_mentor'):return []
     if action in ('grant','grant_batch','sort_bag','clear_bag','open_zongxiang'):return mall.snapshot_packets()
     if action=='wallet':
@@ -523,6 +576,17 @@ def snapshot(mall,role,profile,online=False):
     from yulingong_plans import panel_snapshot as plans_panel_snapshot,referenced_guids
     result['yulingong_gear']=gear_panel_snapshot(state,protected_guids=referenced_guids(state.travel))
     result['yulingong_plans']=plans_panel_snapshot(state,profile)
+    from dungeon_difficulty import LABELS as DUNGEON_DIFF_LABELS
+    _inst=state.travel.get('instance')
+    _diff=state.travel.get('dungeon_difficulty','original')
+    result['dungeon']={
+        'in_dungeon':bool(_inst),
+        'map_id':_inst['map_id'] if _inst else 0,
+        'phase':_inst['phase'] if _inst else '',
+        'dead_count':len(_inst.get('dead',[])) if _inst else 0,
+        'difficulty':_diff,
+        'difficulty_label':DUNGEON_DIFF_LABELS.get(_diff,_diff),
+    }
     result['yulingong_hunyuan']=None
     return result
 

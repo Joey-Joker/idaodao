@@ -50,11 +50,27 @@ function commandLabel(c,names){
  if(c.action==='set_level')return `设置等级 ${c.level}`;
  if(c.action==='complete_partner_story')return `晋升剧情离线完成 · 伙伴${c.partner_id}`;
  if(c.action==='restore_resources')return {dingli:'补满定力',career:'补满职业资源',kill_intent:'补满杀意',all:'补满全部资源'}[c.scope];
+ if(c.action==='dungeon_control'){
+  if(c.operation==='set_difficulty')return '切换副本难度 · '+({solo:'单人标准',story:'剧情轻松',original:'原版团本'}[c.difficulty]||c.difficulty);
+  if(c.operation==='reset_boss')return '重置当前副本首领';
+  if(c.operation==='jump_stage')return `副本跳关 · 第 ${c.stage} 王`;
+  if(c.operation==='force_leave')return '强制离开副本';
+ }
  return {restore:'恢复气血 / 内息',clear_item_cooldowns:'清除道具冷却',sort_bag:'整理背包',clear_bag:'一键清空背包',max_base_xinfa:'一键点满基础心法',resync_skills:'重新同步职业技能'}[c.action]||c.action;
 }
 function showTab(name){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id===name))}
 function disabled(button,value){if(!button.dataset.busy)button.disabled=value}
 document.querySelector('#tools .actions').insertAdjacentHTML('beforeend','<div class="card tool" id="yulingong-fire-controls"><h3>羽林宫本地离火</h3><p>采用本地离线规则。开炉获得2份铁料，击败场内敌人补充铁料；炉温达到830可锻造，品质100通关。超过1100会损失品质。</p><div class="hint" id="yulingong-fire-status">进入离火挑战后启用。</div><div class="button-row"><button data-fire-operation="start">开始锻造</button><button data-fire-operation="heat">鼓风 +180</button><button data-fire-operation="cool">降温 −200</button><button data-fire-operation="forge">锻造 +20品质</button></div></div>');
+function dungeonControl(){
+ const d=state?.selected?.dungeon;
+ if(!$('dungeon-status'))return;
+ if(!d){$('dungeon-status').textContent='未选择角色';return}
+ $('dungeon-status').textContent='当前难度：'+(d.difficulty_label||d.difficulty)+(d.in_dungeon?` · 副本中（地图 ${d.map_id}，已击杀 ${d.dead_count} 王）`:' · 当前不在副本中');
+ if($('dungeon-difficulty')&&document.activeElement!==$('dungeon-difficulty'))$('dungeon-difficulty').value=d.difficulty||'solo';
+ if($('dungeon-reset-boss'))disabled($('dungeon-reset-boss'),!(d.in_dungeon&&state?.selected?.online));
+ if($('dungeon-jump-stage'))disabled($('dungeon-jump-stage'),!(d.in_dungeon&&state?.selected?.online));
+ if($('dungeon-force-leave'))disabled($('dungeon-force-leave'),!d.in_dungeon);
+}
 function fireControl(){
  const fire=state?.selected?.yulingong_fire;
  const enabled=!!(state?.selected?.online&&state.selected.actor_id===actor&&state.game_running&&state.live_gm_version>=6&&fire?.instance_phase==='active'&&['waiting','forging'].includes(fire.phase));
@@ -484,7 +500,7 @@ function controls(){
  growthControl();
  seasonControl();
  smelterControl();
- fireControl();
+ fireControl();dungeonControl();
  promotionControl();
  document.querySelectorAll('[data-v2]').forEach(b=>disabled(b,!canV2()));
  document.querySelectorAll('[data-v3]').forEach(b=>disabled(b,!canV3()));
@@ -513,7 +529,7 @@ function draw(data){
  growthControl();
  seasonControl();
  smelterControl();
- fireControl();
+ fireControl();dungeonControl();
  Object.assign(walletNames,data.currencies);
  for(const [key,label] of Object.entries({...data.effect_filters,...role?.preset_labels})){
   if(!Array.from($('support').options).some(o=>o.value===key))$('support').add(new Option(label,key));
@@ -636,6 +652,10 @@ if($('complete-partner-story'))$('complete-partner-story').onclick=()=>submit({a
 for(const [id,command] of Object.entries({'send-restore':{action:'restore'},'restore-dingli':{action:'restore_resources',scope:'dingli'},'restore-career':{action:'restore_resources',scope:'career'},'restore-all':{action:'restore_resources',scope:'all'},'resync-skills':{action:'resync_skills'},'sort-bag':{action:'sort_bag'},'send-cooldowns':{action:'clear_item_cooldowns'}}))$(id).onclick=()=>submit(command,$(id));
 if($('clear-bag'))$('clear-bag').onclick=()=>{if(!confirm('确定要清空该角色背包中的全部物品吗？\n\n此操作不影响已穿戴装备、扩展背包、货币与养成进度，且执行前会自动备份存档。'))return;submit({action:'clear_bag'},$('clear-bag'))};
 if($('max-base-xinfa'))$('max-base-xinfa').onclick=()=>{if(!confirm('确定要将该角色心法背包中的全部非衍心基础心法点满至最高重数（最高九重）并学满心法技能吗？\n\n此操作不影响衍心新心法，且执行前会自动备份存档。'))return;submit({action:'max_base_xinfa'},$('max-base-xinfa'))};
+if($('dungeon-set-diff'))$('dungeon-set-diff').onclick=()=>submit({action:'dungeon_control',operation:'set_difficulty',difficulty:$('dungeon-difficulty').value},$('dungeon-set-diff'));
+if($('dungeon-reset-boss'))$('dungeon-reset-boss').onclick=()=>submit({action:'dungeon_control',operation:'reset_boss'},$('dungeon-reset-boss'));
+if($('dungeon-jump-stage'))$('dungeon-jump-stage').onclick=()=>{const stage=Number($('dungeon-stage').value);if(!Number.isInteger(stage)||stage<1||stage>20){toast('目标阶段须为1–20的整数',true);return}submit({action:'dungeon_control',operation:'jump_stage',stage},$('dungeon-jump-stage'))};
+if($('dungeon-force-leave'))$('dungeon-force-leave').onclick=()=>{if(!confirm('确定要强制离开当前副本并恢复满状态吗？'))return;submit({action:'dungeon_control',operation:'force_leave'},$('dungeon-force-leave'))};
 $('history').onclick=async e=>{const b=e.target.closest('.cancel');if(b)try{await api('/api/cancel',{request_id:b.dataset.id});refresh()}catch(error){toast(error.message,true)}};
 $('quit').onclick=async()=>{try{await api('/api/shutdown',{});clearInterval(pollTimer);$('server-status').textContent='GM已关闭';$('server-dot').className='dot';toast('GM服务已关闭，可以关闭本页')}catch(e){toast(e.message,true)}};
 refresh();search();const pollTimer=setInterval(refresh,2000);

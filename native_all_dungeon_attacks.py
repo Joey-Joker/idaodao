@@ -124,7 +124,7 @@ def _sequences():
             cooldown_ms=root['cdLength'],stages=tuple(stages),source_kind='original_numbered_npc_sequence')
     return sequences
 
-def rotation(map_id,boss_id,phase):
+def rotation(map_id,boss_id,phase,*,filter_unscripted=False):
     # 傀儡杀场由 KuileiArena 按接近、投食和落圈时机结算，禁用通用反击。
     if map_id==10127 and boss_id in (1,2,3):return []
     row=_members()[(map_id,boss_id)]
@@ -134,6 +134,9 @@ def rotation(map_id,boss_id,phase):
     from native_dungeon_reference import thresholds
     phases=len(thresholds(map_id,boss_id))+1
     if direct:
+        if filter_unscripted:
+            from dungeon_difficulty import filter_unscripted_rotation
+            direct=filter_unscripted_rotation(direct)
         enabled=direct[:max(1,math.ceil(len(direct)*(phase+1)/phases))]
         candidates=enabled+sequences[:math.ceil(len(sequences)*phase/(phases-1))] if phases>1 else enabled+sequences
     else:candidates=sequences or [row['offline_fallback']]

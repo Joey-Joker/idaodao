@@ -107,6 +107,7 @@ class DungeonRuntime:
         self.barrier=BossBarrier(self)
         self._leizang_final_timing=None
         self.intros=None;self.heart_sword_drinking_rewards={};self.heart_sword_drinking_serial=0x48550000
+        self.revive_invulnerable_until=0.0
         self.reset();self.claim_at=0;self.shewang_buff_serial=0x554D0000
         if introductions:
             from native_dungeon_intros import BossIntroductions
@@ -128,6 +129,76 @@ class DungeonRuntime:
     def mall(self):return self.c.active[2]
     @property
     def store(self):return self.mall.store
+
+    def difficulty(self):
+        return self.store.state.travel.get('dungeon_difficulty','original')
+
+    def gm_snapshot(self):
+        ctx=self.context
+        if not self.active() or ctx is None:
+            return {'in_dungeon':False,'difficulty':self.difficulty()}
+        row=self.rows[self.index] if self.rows and 0<=self.index<len(self.rows) else None
+        b=self.boss
+        return {
+            'in_dungeon':True,
+            'map_id':ctx['map_id'],
+            'name':self.map_name if hasattr(self,'map_name') else str(ctx['map_id']),
+            'stage':self.index+1 if self.rows else 0,
+            'total_stages':len(self.rows) if self.rows else 0,
+            'boss_name':b['row']['name'] if b else (row['name'] if row else ''),
+            'boss_hp':b['hp'][0] if b else 0,
+            'boss_max_hp':b['hp'][1] if b else 0,
+            'difficulty':self.difficulty(),
+        }
+
+    def gm_rescale_active_boss(self):
+        if not self.active() or self.boss is None:
+            return []
+        from dungeon_difficulty import scale_boss_hp
+        b=self.boss;row=b['row']
+        new_max=scale_boss_hp(row['max_hp'],self.difficulty())
+        old_cur,old_max=b['hp']
+        if old_max==new_max:
+            return []
+        new_cur=max(1,old_cur*new_max//old_max) if old_cur>0 and old_max>0 else (new_max if old_cur>0 else 0)
+        b['hp']=[new_cur,new_max]
+        proposed=copy.deepcopy(self.store.state)
+        if proposed.travel.get('instance') and 'hp' in proposed.travel['instance']:
+            proposed.travel['instance']['hp'][str(b['actor'])]=[new_cur,new_max]
+            self._commit(proposed)
+        return [build_unit_powers(b['actor'],hp=(new_cur,new_max))]
+
+    def gm_reset_boss(self):
+        if not self.active():
+            raise ValueError('当前不在副本中')
+        return self._retry()
+
+    def gm_jump_stage(self,target_stage):
+        if not self.active() or not self.rows:
+            raise ValueError('当前不在副本中')
+        if type(target_stage) is not int or not 1<=target_stage<=len(self.rows):
+            raise ValueError(f'目标阶段超出范围（1–{len(self.rows)}）')
+        packets=[]
+        if self.boss is not None:
+            packets.extend(self.barrier.clear('gm_jump'))
+            packets.append(build_npc_leave(self.boss['actor']))
+            self.boss=None
+        self._cancel_walk_query()
+        self.index=target_stage-1
+        proposed=copy.deepcopy(self.store.state)
+        inst=proposed.travel['instance']
+        dead_ids={actor_id(self.instance,self.rows[i]['boss_id']) for i in range(self.index)}
+        inst['dead']=sorted(dead_ids)
+        row=self.rows[self.index]
+        target_actor=actor_id(self.instance,row['boss_id'])
+        from dungeon_difficulty import scale_boss_hp
+        maximum=scale_boss_hp(row['max_hp'],self.difficulty())
+        inst['hp'][str(target_actor)]=[maximum,maximum]
+        ground=dict(wire_z=row['position'].get('z',self.checkpoint[2]),physical_z=row['position'].get('z',self.checkpoint[2]))
+        packets.extend(self._spawn(row,ground,reset_health=True,store_draft=proposed))
+        self.revive_invulnerable_until=self.clock()+5.0
+        self.emit('dungeon_gm_jumped',instance=self.instance,stage=target_stage,boss=row['name'])
+        return [*packets,*self._notice(f'已跳至第 {target_stage} 王：{row["name"]}。')]
     @property
     def effect(self):return self.c.active[1].bag.effect_handler
     @property
@@ -797,7 +868,11 @@ class DungeonRuntime:
         cleared=self.wudu_tracking.clear() if self.wudu_tracking and not defer_followup_cleanup else []
         rid=actor_id(self.instance,row['boss_id']);attrs=row['original_definition']['attributes']
         context=self.context if store_draft is None else store_draft.travel['instance']
-        maximum=row['max_hp'];hp=[maximum,maximum]if reset_health else context['hp'].get(str(rid),[maximum,maximum])
+        from dungeon_difficulty import scale_boss_hp
+        maximum=scale_boss_hp(row['max_hp'],self.difficulty())
+        hp=[maximum,maximum]if reset_health else context['hp'].get(str(rid),[maximum,maximum])
+        if not reset_health and hp[1] and hp[1]!=maximum:
+            hp=[max(1,hp[0]*maximum//hp[1]) if hp[0]>0 else 0,maximum]
         if row['template_id']==20907006 and context['map_id']==10899 and hp[1]==6003:
             # 老档第一位是剑锋，未完成的潜入从赵宗保原血量开始。
             hp=[maximum,maximum]
@@ -2007,6 +2082,15 @@ class DungeonRuntime:
             packets=retire_for_reset(self,packets)
         else:self._commit(proposed)
         packets.extend(self._spawn(row,dict(wire_z=b['spawn_wire'][2],physical_z=b['spawn_physical'][2])))
+        if self.document_mechanics is None:
+            peacock=getattr(self.c,'shenbing_ground',None)
+            if peacock is not None:packets.extend(peacock.clear_cooldown(self.mall.actor))
+            md=max(0,self.c.profile['fight'][62]);self.effect.powers[3]=(md,md)
+            restored=copy.deepcopy(self.store.state)
+            for idx in (0,1):restored.powers[idx]=(restored.powers[idx][1],restored.powers[idx][1])
+            self._commit(restored)
+            self.effect.powers.update({0:restored.powers[0],1:restored.powers[1],3:(md,md)})
+            packets.append(build_unit_powers(self.mall.actor,hp=restored.powers[0],mp=restored.powers[1],dingli=(md,md)))
         self._cancel_walk_query()
         self.emit('dungeon_boss_reset',instance=self.instance,stage=self.index+1,reason='leash')
         return packets
@@ -2130,7 +2214,8 @@ class DungeonRuntime:
         palace=type(self.document_mechanics) is NightPalace
         if palace and self.document_mechanics.stage != 3:return []
         phase=self._npc_phase() if phase is None else phase
-        choices=self.attack_provider.rotation(self.context['map_id'],self.boss['row']['boss_id'],phase)
+        choices=self.attack_provider.rotation(self.context['map_id'],self.boss['row']['boss_id'],phase,
+            filter_unscripted=self.document_mechanics is None)
         if palace:return [row for row in choices if row['skill_id'] != 71280]
         from native_dungeon_jianfeng import Jianfeng
         mechanic=self.document_mechanics
@@ -2790,10 +2875,12 @@ class DungeonRuntime:
             fourth=puppet_mechanic is not None and puppet_mechanic.would_fourth(plan,environment)
             incoming_id=f'npc:{scope[2]}:{self.instance}:{b["actor"]}:{sid}:{self.flow}'
             if environment is not None and type(environment)in(PuppetXiaoHit,MingyuexinHit,LiyutangHit,YezhiqiuHit):incoming_id+=':'+environment.receipt
+            from dungeon_difficulty import scale_boss_damage
             raw_hit=powers[0][0]if fourth else 0 if document_shield is not None else plan['incoming_damage']if full_incoming else plan['damage']
-            if (self.document_mechanics is None and environment is None and not fourth
-                    and document_shield is None and powers[0][1]>0 and raw_hit>powers[0][1]//2):
-                raw_hit=max(1,int(powers[0][1]*0.35))
+            if now<self.revive_invulnerable_until and not fourth:
+                raw_hit=0
+            elif environment is None and not fourth and document_shield is None:
+                raw_hit=scale_boss_damage(raw_hit,powers[0][1],self.difficulty(),scripted=self.document_mechanics is not None)
             incoming=quote_incoming(scope,incoming_id,
                 raw_hit,
                 powers,()if fourth or document_shield is not None else(career_defence,document_support,shield,god),action_read=defense_read)
@@ -3243,6 +3330,7 @@ class DungeonRuntime:
         packets.extend(build_skill_cooldown(row,remaining_ms=0,total_ms=0) for row in self.active_cd_bindings.values())
         peacock=getattr(self.c,'shenbing_ground',None)
         if peacock is not None:packets.extend(peacock.clear_cooldown(self.mall.actor))
+        self.revive_invulnerable_until=self.clock()+5.0
         self.dead_at=None;self.casts.clear();self.cooldowns.clear();self.active_cd_bindings.clear()
         packets.extend(self._clear_casts())
         # Native53D relocates the actor; an old TCP start must not seed the
@@ -3676,7 +3764,7 @@ class DungeonRuntime:
         distance=math.dist(physical[:3],b['physical'][:3]);attrs=row['original_definition']['attributes']
         alert_range=max(1000,int(attrs.get('nAlertRange',1000)))
         if self.document_mechanics is None:alert_range=min(2500,alert_range)
-        if not b['aggro'] and distance<=alert_range:
+        if not b['aggro'] and now>=self.revive_invulnerable_until and distance<=alert_range:
             if type(self.document_mechanics)is Azhu:packets.extend(self.azhu_engage())
             else:b['aggro']=True
             from native_dungeon_qinmo import Qinmo

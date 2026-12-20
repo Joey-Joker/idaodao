@@ -441,7 +441,10 @@ def _validate_map_teleport_cooldown(cooldown, source_version):
 
 
 def validate(progress,*,actor=None,player_hp=None,source_version=25):
-    if type(progress) is not dict or not {'location','pending','history'}<=set(progress) or set(progress)-{'location','pending','history','instance','entries','dungeons','map_teleport_cooldown','legacy_land_cd','tianbofu','shensi_progress','yulingong'}:raise ValueError('Invalid travel progress')
+    if type(progress) is not dict or not {'location','pending','history'}<=set(progress) or set(progress)-{'location','pending','history','instance','entries','dungeons','dungeon_difficulty','map_teleport_cooldown','legacy_land_cd','tianbofu','shensi_progress','yulingong'}:raise ValueError('Invalid travel progress')
+    if 'dungeon_difficulty' in progress:
+        from dungeon_difficulty import DIFFICULTIES
+        if progress['dungeon_difficulty'] not in DIFFICULTIES:raise ValueError('Invalid dungeon difficulty')
     if 'shensi_progress' in progress:
         from shensi_state import SAVE_VERSION, validate as validate_shensi
         if source_version < SAVE_VERSION:raise ValueError('神思之战进度需要对应的存档版本')
