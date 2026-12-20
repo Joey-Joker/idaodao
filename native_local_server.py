@@ -62,7 +62,7 @@ class FrameReader:
     def __new__(cls,*,allow_npc_stop_echo=False,allow_attribute_echo=False,allow_instance_entry_echo=False,
                 allow_calendar_info_echo=False,allow_knack_info_echo=False,allow_statistics_echo=False,
                 allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,
-                allow_mode_info_echo=False,allow_rank_info_echo=False,on_echo=None):
+                allow_mode_info_echo=False,allow_rank_info_echo=False,allow_any_s2c_echo_resync=False,on_echo=None):
         if cls is FrameReader and _RustFrameReader is not None:
             return _RustFrameReader(
                 allow_npc_stop_echo=allow_npc_stop_echo,allow_attribute_echo=allow_attribute_echo,
@@ -70,14 +70,16 @@ class FrameReader:
                 allow_knack_info_echo=allow_knack_info_echo,allow_statistics_echo=allow_statistics_echo,
                 allow_login_3fa_echo=allow_login_3fa_echo,allow_manor_info_echo=allow_manor_info_echo,
                 allow_actor_info_echo=allow_actor_info_echo,allow_mode_info_echo=allow_mode_info_echo,
-                allow_rank_info_echo=allow_rank_info_echo,on_echo=on_echo)
+                allow_rank_info_echo=allow_rank_info_echo,allow_any_s2c_echo_resync=allow_any_s2c_echo_resync,
+                on_echo=on_echo)
         return super().__new__(cls)
 
     def __init__(self,*,allow_npc_stop_echo=False,allow_attribute_echo=False,allow_instance_entry_echo=False,
                  allow_calendar_info_echo=False,allow_knack_info_echo=False,allow_statistics_echo=False,
                  allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,
-                 allow_mode_info_echo=False,allow_rank_info_echo=False,on_echo=None):
+                 allow_mode_info_echo=False,allow_rank_info_echo=False,allow_any_s2c_echo_resync=False,on_echo=None):
         self.pending = bytearray()
+        self.allow_any_s2c_echo_resync=allow_any_s2c_echo_resync
         self.allow_npc_stop_echo=allow_npc_stop_echo;self.on_echo=on_echo
         self.recent_npc_stops=deque(maxlen=32)
         self.allow_attribute_echo=allow_attribute_echo
@@ -234,6 +236,14 @@ class FrameReader:
                     echoed=bytes(self.pending[:24])
                     if echoed in self.recent_npc_stops:
                         self.recent_npc_stops.remove(echoed);del self.pending[:24]
+                        if self.on_echo:self.on_echo(echoed)
+                        continue
+                if self.allow_any_s2c_echo_resync:
+                    if len(self.pending)<12:break
+                    be_len,mid1,mid2=struct.unpack_from('>III',self.pending)
+                    if 12<=be_len<=MAX_FRAME and mid1==mid2 and mid1!=0:
+                        if len(self.pending)<be_len:break
+                        echoed=bytes(self.pending[:be_len]);del self.pending[:be_len]
                         if self.on_echo:self.on_echo(echoed)
                         continue
                 # Retain bounded known response-shaped candidates for
@@ -529,7 +539,18 @@ class LocalServer:
                                  allow_calendar_info_echo=True,allow_knack_info_echo=True,allow_statistics_echo=True,
                                  allow_login_3fa_echo=True,allow_manor_info_echo=True,allow_actor_info_echo=True,
                                  allow_mode_info_echo=True,allow_rank_info_echo=True,
+                                 allow_any_s2c_echo_resync=True,
                                  on_echo=lambda packet:self._echo_ignored(packet,emit))
+            def _record_runtime_error(stage, error, **extra):
+                fields = _exception_fields(error)
+                emit(stage, **extra, **fields)
+                try:
+                    err_log = Path(__file__).resolve().parent / 'server_runtime_errors.log'
+                    stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime())
+                    with err_log.open('a', encoding='utf-8') as f:
+                        f.write(f'[{stamp}] {stage} {extra} {fields["error"]}\n{fields["traceback"]}\n')
+                except OSError:
+                    pass
             emit('connected', peer=list(address))
             self.connected.set()
             while not self.shutdown.is_set():
@@ -542,11 +563,16 @@ class LocalServer:
                 poll_gc=gc.get_stats()[2]
                 upcoming=session.next_skill_poll_delay(maximum=None)
                 poll_started=time.perf_counter();poll_count=0
-                for response in session.iter_replies():
-                    self._send_response(connection,response,session,reader)
-                    poll_count+=1
-                    emit('scheduled_response',mid=int.from_bytes(response[4:8],'big'),
-                              length=len(response),hex=response.hex())
+                try:
+                    for response in session.iter_replies():
+                        self._send_response(connection,response,session,reader)
+                        poll_count+=1
+                        emit('scheduled_response',mid=int.from_bytes(response[4:8],'big'),
+                                  length=len(response),hex=response.hex())
+                except OSError:
+                    raise
+                except Exception as error:
+                    _record_runtime_error('handler_poll_error', error)
                 poll_ms=(time.perf_counter()-poll_started)*1000
                 if poll_ms>=100:
                     emit('native_poll_slow',elapsed_ms=round(poll_ms,1),responses=poll_count,**_full_gc_fields(poll_gc))
@@ -577,15 +603,21 @@ class LocalServer:
                     request_gc = gc.get_stats()[2] if mid == 0x172 else None
                     request_started = time.perf_counter()
                     first_response_at = first_response_finished_at = None
-                    for response in session.iter_received(inner,boundary):
-                        first_response = first_response_at is None
-                        if first_response:
-                            first_response_at = time.perf_counter()
-                        self._send_response(connection,response,session,reader)
-                        if first_response:
-                            first_response_finished_at = time.perf_counter()
-                        emit('response', mid=struct.unpack_from('>I', response, 4)[0],
-                                  length=len(response), hex=response[:8192].hex())
+                    try:
+                        for response in session.iter_received(inner,boundary):
+                            first_response = first_response_at is None
+                            if first_response:
+                                first_response_at = time.perf_counter()
+                            self._send_response(connection,response,session,reader)
+                            if first_response:
+                                first_response_finished_at = time.perf_counter()
+                            emit('response', mid=struct.unpack_from('>I', response, 4)[0],
+                                      length=len(response), hex=response[:8192].hex())
+                    except OSError:
+                        raise
+                    except Exception as error:
+                        _record_runtime_error('handler_request_error', error, mid=mid, opcode=hex(mid), length=len(inner))
+                        continue
                     request_finished = time.perf_counter()
                     request_ms = (request_finished - request_started) * 1000
                     decode_to_done_ms = (request_finished - decoded_at) * 1000

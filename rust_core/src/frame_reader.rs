@@ -63,6 +63,7 @@ pub struct RustFrameReader {
     allow_actor_info_echo: bool,
     allow_mode_info_echo: bool,
     allow_rank_info_echo: bool,
+    allow_any_s2c_echo_resync: bool,
     on_echo: Option<Py<PyAny>>,
     recent_npc_stops: VecDeque<Vec<u8>>,
     recent_attribute_echoes: VecDeque<Vec<u8>>,
@@ -76,7 +77,7 @@ pub struct RustFrameReader {
 #[pymethods]
 impl RustFrameReader {
     #[new]
-    #[pyo3(signature = (*, allow_npc_stop_echo=false, allow_attribute_echo=false, allow_instance_entry_echo=false, allow_calendar_info_echo=false, allow_knack_info_echo=false, allow_statistics_echo=false, allow_login_3fa_echo=false, allow_manor_info_echo=false, allow_actor_info_echo=false, allow_mode_info_echo=false, allow_rank_info_echo=false, on_echo=None))]
+    #[pyo3(signature = (*, allow_npc_stop_echo=false, allow_attribute_echo=false, allow_instance_entry_echo=false, allow_calendar_info_echo=false, allow_knack_info_echo=false, allow_statistics_echo=false, allow_login_3fa_echo=false, allow_manor_info_echo=false, allow_actor_info_echo=false, allow_mode_info_echo=false, allow_rank_info_echo=false, allow_any_s2c_echo_resync=false, on_echo=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         allow_npc_stop_echo: bool,
@@ -90,6 +91,7 @@ impl RustFrameReader {
         allow_actor_info_echo: bool,
         allow_mode_info_echo: bool,
         allow_rank_info_echo: bool,
+        allow_any_s2c_echo_resync: bool,
         on_echo: Option<Py<PyAny>>,
     ) -> Self {
         Self {
@@ -105,6 +107,7 @@ impl RustFrameReader {
             allow_actor_info_echo,
             allow_mode_info_echo,
             allow_rank_info_echo,
+            allow_any_s2c_echo_resync,
             on_echo,
             recent_npc_stops: VecDeque::with_capacity(32),
             recent_attribute_echoes: VecDeque::with_capacity(32),
@@ -282,6 +285,27 @@ impl RustFrameReader {
                         continue;
                     }
                 }
+                // Live server fault-tolerance: if the client echoed a bare S2C packet
+                // (BE length + repeated opcode) that fell out of the bounded echo window,
+                // log via on_echo and safely drain it instead of killing the game socket.
+                if self.allow_any_s2c_echo_resync {
+                    if self.pending.len() < 12 {
+                        break;
+                    }
+                    let be_len = read_be_u32(&self.pending, 0) as usize;
+                    let mid1 = read_be_u32(&self.pending, 4);
+                    let mid2 = read_be_u32(&self.pending, 8);
+                    if (12..=MAX_FRAME).contains(&be_len) && mid1 == mid2 && mid1 != 0 {
+                        if self.pending.len() < be_len {
+                            break;
+                        }
+                        let echoed: Vec<u8> = self.pending.drain(..be_len).collect();
+                        if let Some(cb) = &self.on_echo {
+                            cb.bind(py).call1((PyBytes::new(py, &echoed),))?;
+                        }
+                        continue;
+                    }
+                }
                 let detail_size = if self.pending.len() >= 12
                     && read_be_u32(&self.pending, 0) == 32
                     && read_be_u32(&self.pending, 4) == 0x1bd
@@ -324,5 +348,10 @@ impl RustFrameReader {
     #[getter]
     fn pending_len(&self) -> usize {
         self.pending.len()
+    }
+
+    #[getter]
+    fn pending<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.pending)
     }
 }
