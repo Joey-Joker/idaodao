@@ -9,7 +9,8 @@ DELETE_TIMES={'delete_at','delete_protect_until'}
 
 def validate(role):
     fields=('actor_id','name','model','career','level','map_id','map_x','map_y','create_time')
-    if type(role) is not dict or any(k not in role for k in fields) or set(role)-set(fields)-{'newbie_flag','name_history','face_request','shengyuan_eligible'}-DELETE_TIMES:raise ValueError('invalid local role fields')
+    if type(role) is not dict or any(k not in role for k in fields) or set(role)-set(fields)-{'newbie_flag','name_history','face_request','shengyuan_eligible','last_login'}-DELETE_TIMES:raise ValueError('invalid local role fields')
+    if 'last_login' in role and (type(role['last_login']) is not int or not 0<=role['last_login']<2**32):raise ValueError('invalid last_login')
     if DELETE_TIMES.issubset(role):raise ValueError('conflicting role deletion states')
     for key in DELETE_TIMES.intersection(role):
         if type(role[key]) is not int or not 0<role[key]<2**31:raise ValueError('invalid '+key)
@@ -107,6 +108,8 @@ def apply_role_edits(role, saved):
         role.update(name=saved['name'],name_history=saved['name_history'])
     if 'face_request' in saved and role['career']==saved['career']:
         role.update(model=saved['model'],face_request=saved['face_request'])
+    if 'last_login' in saved and 'last_login' not in role:
+        role['last_login']=saved['last_login']
 
 def save_roles(path,roles):
     from native_purchase_store import purchase_save_guard, _recover_family_save

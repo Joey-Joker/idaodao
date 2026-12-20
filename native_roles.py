@@ -55,7 +55,10 @@ class Roles:
         if self.recover is not None:self.recover(self.roles)
         from native_autoselect_selection import wire_order
         auto=None if returning else self.autoselect_actor
-        roles=wire_order(self.roles,auto)
+        if auto is None:
+            roles=sorted(self.roles,key=lambda r:r.get('last_login',0),reverse=True)
+        else:
+            roles=wire_order(self.roles,auto)
         self.emit('local_role_list',careers=[r['career'] for r in roles],count=len(roles),
                   autoselect_actor=auto,returning=returning)
         response=build_login_response(self.uid,[self._wire_role(r) for r in roles],int(time.time()))
@@ -175,6 +178,16 @@ class Roles:
                 if 'delete_at' in role:return [build_enter_response(self.uid,role['actor_id'],req['tail'],REJECTED)]
                 self.activate(role,self.uid)
                 self.entered=True
+                try:
+                    from native_purchase_store import purchase_save_guard
+                    with purchase_save_guard:
+                        latest=max((r.get('last_login',0) for r in self.roles),default=0)
+                        stamp=max(int(time.time()),latest+1)
+                        updated=[dict(r,last_login=stamp) if r['actor_id']==role['actor_id'] else r for r in self.roles]
+                        save_roles(self.store,updated)
+                        self.roles=updated
+                except OSError:
+                    pass
             packets=[build_enter_response(self.uid,role['actor_id'],req['tail']) if int.from_bytes(p[4:8],'big')==0x32b else p for p in self.scene_packets]
             packets.append(build_server_identity())
             self.emit('local_role_selected',actor=role['actor_id'],career=role['career'])

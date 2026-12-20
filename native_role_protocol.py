@@ -123,6 +123,9 @@ def build_actor_info(role):
     if 'delete_at' in role:
         pos=positions['iExpire_time']
         info=info[:pos]+struct.pack('>i',_int(role['delete_at'],1,0x7fffffff,'deletion time'))+info[pos+4:]
+    if role.get('last_login'):
+        pos=positions['ulLastlogin/ullFamily_rid/block_start/block_end/delete_protect']
+        info=info[:pos]+struct.pack('>I',_int(role['last_login'],1,0xffffffff,'last login'))+info[pos+4:]
     if 'delete_protect_until' in role:
         pos=positions['ulLastlogin/ullFamily_rid/block_start/block_end/delete_protect']+20
         info=info[:pos]+struct.pack('>i',_int(role['delete_protect_until'],1,0x7fffffff,'deletion protection'))+info[pos+4:]
@@ -152,7 +155,7 @@ def read_actor_info(r):
     alive=r.number('B')
     if alive!=1:raise ValueError('Unsupported offline actor state')
     avatar=read_avatar(r)
-    if r.number('I')!=0:raise ValueError('Nonempty last login field')
+    last_login=r.number('I')
     family=r.number('Q')
     if r.take(8)!=bytes(8):raise ValueError('Nonempty block fields')
     protect=r.number('i')
@@ -169,6 +172,7 @@ def read_actor_info(r):
     role=dict(actor_id=actor,name=name,model=model,career=career,level=level,map_id=map_id,map_x=map_x,map_y=map_y,
               create_time=created,newbie_flag=newbie)
     if expire:role['delete_at']=expire
+    if last_login:role['last_login']=last_login
     if protect:role['delete_protect_until']=protect
     if last:role['used_name']=(last,previous,initial)
     if avatar['wire']!=EMPTY_AVATAR:role['avatar']=avatar['wire']

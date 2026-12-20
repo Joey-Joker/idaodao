@@ -185,6 +185,21 @@ class RolesTests(unittest.TestCase):
         pick=request(0x320,struct.pack('>IQ',roles.uid,other['actor_id'])+cs(b'')+bytes(8))
         self.assertTrue(coordinator.handle_request(0x320,pick))
         self.assertEqual(self.active[-1][0],other)
+    def test_last_logged_in_role_is_prioritized_in_role_list(self):
+        req,_=self.new_request()
+        self.role.handle_request(0x2f8,req)
+        original,new=self.role.roles
+        entry=request(0x320,struct.pack('>IQ',self.create['uid'],new['actor_id'])+cs(b'')+bytes(8))
+        self.role.handle_request(0x320,entry)
+        fresh=Roles(CANDIDATE,self.path,lambda *a,**kw:None,lambda role,uid:self.active.append((role,uid)),lambda c:True,lambda m,p:p)
+        listed=decode_login_response(fresh.handle_request(0x2e4,packet(0x2e4,1))[0])['roles']
+        self.assertEqual([r['actor_id'] for r in listed],[new['actor_id'],original['actor_id']])
+        self.assertGreater(listed[0].get('last_login',0),0)
+        entry2=request(0x320,struct.pack('>IQ',self.create['uid'],original['actor_id'])+cs(b'')+bytes(8))
+        fresh.handle_request(0x320,entry2)
+        listed2=decode_login_response(fresh.role_list(returning=True))['roles']
+        self.assertEqual([r['actor_id'] for r in listed2],[original['actor_id'],new['actor_id']])
+        self.assertGreater(listed2[0]['last_login'],listed2[1]['last_login'])
     def test_scene_baseline_exact_and_variable_fields(self):
         scene=packet(0x3fd,0);old=decode_scene(scene);primary,fight=read_scene_attributes(scene)
         args=dict(uid=old['uid'],actor=old['actor'],name=old['name'],model=self.create['model'],career=old['career'],primary=primary,fight=fight,powers=old['power_points'])
