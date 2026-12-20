@@ -49,6 +49,7 @@ fn to_hex(bytes: &[u8]) -> String {
 }
 
 #[pyclass]
+#[allow(dead_code)]
 pub struct RustFrameReader {
     pending: Vec<u8>,
     allow_npc_stop_echo: bool,
@@ -111,7 +112,7 @@ impl RustFrameReader {
             recent_calendar_info_echoes: VecDeque::with_capacity(32),
             recent_knack_info_echoes: VecDeque::with_capacity(32),
             recent_statistics_echoes: VecDeque::with_capacity(32),
-            recent_sent_echoes: VecDeque::with_capacity(128),
+            recent_sent_echoes: VecDeque::with_capacity(256),
         }
     }
 
@@ -160,7 +161,7 @@ impl RustFrameReader {
             // exact byte-identical echo credit, while unknown/unmatched payloads still fail closed.
             _ => {
                 if len <= 262_144 {
-                    push_bounded(&mut self.recent_sent_echoes, 128, inner.to_vec());
+                    push_bounded(&mut self.recent_sent_echoes, 256, inner.to_vec());
                 }
             }
         }

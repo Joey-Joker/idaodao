@@ -2122,18 +2122,25 @@ class StoryOpening:
                 if not accepted:
                     raise ValueError('请先与城郊少年交谈并解开谜题')
                 return accepted
-            state = copy.deepcopy(store.state)
-            row = state.story_opening
+            live_state = store.state
+            row = live_state.story_opening
             refresh_skills = False
-            context = state.travel['instance']
+            context = live_state.travel['instance']
             mid_context = context['map_id'] if context else None
             system = SYSTEM_STORY_SCENES[mid_context] if mid_context in SYSTEM_STORY_PARENTS else None
             dream_stage = mid_context==DREAM_MAP and qid in DREAM_PATH and context['plane_id']==620538
             plane_stage = context and context['phase']=='active' and (
                 dream_stage or system and qid in system[1] and context['plane_id']==system[0].plane)
-            if (not row or not quick.c.scene_ready or state.travel['pending'] or (context and not plane_stage)
+            if (not row or not quick.c.scene_ready or live_state.travel['pending'] or (context and not plane_stage)
                     or qid != row['quest']):
+                # 客户端切门派/进图后会批量发送上万条非当前主线 ACCEPT_REQ(0x1b64)；
+                # 避免深拷贝 3MB 存档并每条回发 9.3KB 快照灌爆 TCP 缓冲。
+                if mid == quest.ACCEPT_REQ and rsp is not None:
+                    return [quest.build_result(rsp, qid, -1)]
                 raise ValueError('请先完成当前主线桥段')
+            state = copy.deepcopy(live_state)
+            row = state.story_opening
+            context = state.travel['instance']
             if qid in TERMINAL_STAGES and row['bits']==TERMINAL_STAGES[qid]:
                 raise ValueError('当前主线已交付')
             map_id = SCHOOL_MAPS[qid] if qid in SCHOOL_MAPS else (10046 if qid in CLOUD_BRIDGE else 10038 if qid in (2665,2666) else 13950 if qid in CLOUD_CITY else 10001)
