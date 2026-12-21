@@ -134,7 +134,10 @@ def rotation(map_id,boss_id,phase,*,filter_unscripted=False):
     from native_dungeon_reference import thresholds
     phases=len(thresholds(map_id,boss_id))+1
     if direct:
-        if filter_unscripted:
+        if map_id in (202571,202572):
+            from native_dungeon_wanxiangsheng import attack_options as wanxiangsheng_options
+            direct=wanxiangsheng_options(map_id,boss_id,direct)
+        elif filter_unscripted:
             from dungeon_difficulty import filter_unscripted_rotation
             direct=filter_unscripted_rotation(direct)
         enabled=direct[:max(1,math.ceil(len(direct)*(phase+1)/phases))]
@@ -164,7 +167,8 @@ def rotation(map_id,boss_id,phase,*,filter_unscripted=False):
     from native_dungeon_chunyumodi import attack_options as chunyumodi_options
     options=luxiaojia_options(map_id,boss_id,hanyingying_options(map_id,boss_id,anuan_options(map_id,boss_id,lanfengyue_options(map_id,boss_id,qinmo_options(map_id,boss_id,baixiaosheng_options(map_id,boss_id,jumorenou_options(map_id,boss_id,hewang_options(map_id,boss_id,shilouyun_options(map_id,boss_id,options)))))))))
     from native_dungeon_yeer import attack_options as yeer_options
-    return shewang_options(map_id,boss_id,yeer_options(map_id,boss_id,chunyumodi_options(map_id,boss_id,options)))
+    from native_dungeon_wanxiangsheng import attack_options as wanxiangsheng_options
+    return wanxiangsheng_options(map_id,boss_id,shewang_options(map_id,boss_id,yeer_options(map_id,boss_id,chunyumodi_options(map_id,boss_id,options))))
 
 def choose_attack(map_id,boss_id,distance,*,now=0,cooldowns=None,allow_fallback=True):
     if type(distance) not in (int,float) or not math.isfinite(distance) or distance<0:raise ValueError('invalid_physical_distance')

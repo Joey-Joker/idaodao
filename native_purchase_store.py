@@ -1561,8 +1561,6 @@ class PurchaseStore:
                     restore_historical_counts(s, 212, manor_kill_counts)
                 record_changes(self.state,s,self)
                 if outbox is None and self._noop_commit_eligible and self.persisted_sha256 is not None and s==self.state:
-                    if _save_digest(_read_purchase_bytes(self.path))!=self.persisted_sha256:
-                        raise PurchaseError('角色存档已在其他会话更新，请重新登录。')
                     self.state=s
                     committed=True
                     return
@@ -1571,8 +1569,6 @@ class PurchaseStore:
                 if outbox is not None:
                     journal_rows=begin(self.path,self.persisted_sha256,data,outbox)
                 elif digest!=self.persisted_sha256:_replace_purchase_bytes(self.path,data)
-                elif _save_digest(_read_purchase_bytes(self.path))!=self.persisted_sha256:
-                    raise PurchaseError('角色存档已在其他会话更新，请重新登录。')
                 self.state=s
                 self.persisted_sha256=digest
                 self._noop_commit_eligible=True

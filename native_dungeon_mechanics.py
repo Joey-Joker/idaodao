@@ -134,6 +134,9 @@ def create(runtime):
     if runtime.context['map_id'] in (10894,10898,10896) and runtime.boss['row']['boss_id']==1:
         from native_dungeon_jianfeng import Jianfeng
         return Jianfeng(runtime)
+    if runtime.context['map_id'] in (202571,202572):
+        from native_dungeon_wanxiangsheng import Wanxiangsheng
+        return Wanxiangsheng(runtime)
     if runtime.context['map_id'] in (11512,11520) and runtime.boss['row']['boss_id']==1:
         from native_dungeon_dingqiu import Dingqiu
         return Dingqiu(runtime)
@@ -373,6 +376,8 @@ def project(owner,combatant):
     from native_dungeon_heiwugong import Heiwugong
     from native_dungeon_nightpalace import NightPalace
     from native_dungeon_kuilei import KuileiArena
+    from native_dungeon_wanxiangsheng import Wanxiangsheng
+    if type(mechanic) is Wanxiangsheng:return mechanic.project(combatant)
     if type(mechanic) in (Dingqiu, Heiwugong, Shewang, NightPalace, KuileiArena):return owner.document_mechanics.project(combatant)
     from native_dungeon_azhu import Azhu
     if type(getattr(owner,'document_mechanics',None))is Azhu:

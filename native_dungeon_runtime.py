@@ -2880,7 +2880,9 @@ class DungeonRuntime:
             if now<self.revive_invulnerable_until and not fourth:
                 raw_hit=0
             elif environment is None and not fourth and document_shield is None:
-                raw_hit=scale_boss_damage(raw_hit,powers[0][1],self.difficulty(),scripted=self.document_mechanics is not None)
+                from native_dungeon_wanxiangsheng import Wanxiangsheng
+                raw_hit=scale_boss_damage(raw_hit,powers[0][1],self.difficulty(),
+                    scripted=self.document_mechanics is not None and type(self.document_mechanics) is not Wanxiangsheng)
             incoming=quote_incoming(scope,incoming_id,
                 raw_hit,
                 powers,()if fourth or document_shield is not None else(career_defence,document_support,shield,god),action_read=defense_read)
@@ -3762,8 +3764,9 @@ class DungeonRuntime:
             return packets+self._interrupt_boss_stage(b,now)
         if physical[3]!=b['physical'][3]:return packets
         distance=math.dist(physical[:3],b['physical'][:3]);attrs=row['original_definition']['attributes']
+        from native_dungeon_wanxiangsheng import Wanxiangsheng
         alert_range=max(1000,int(attrs.get('nAlertRange',1000)))
-        if self.document_mechanics is None:alert_range=min(2500,alert_range)
+        if self.document_mechanics is None or type(self.document_mechanics) is Wanxiangsheng:alert_range=min(2500,alert_range)
         if not b['aggro'] and now>=self.revive_invulnerable_until and distance<=alert_range:
             if type(self.document_mechanics)is Azhu:packets.extend(self.azhu_engage())
             else:b['aggro']=True
