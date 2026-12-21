@@ -266,6 +266,18 @@ def _perform_action(action, payload):
         status = _collect_status()
         if status['game_running'] or status['server_running']:
             return {'message': '本地离线游戏已在运行中，请勿重复启动'}
+        # Auto-recover any leftover crashed session before launching
+        try:
+            subprocess.run(
+                [sys.executable, '-B', str(HERE / 'offline_prototype.py'), '--recover'],
+                cwd=str(HERE),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+            )
+        except Exception:
+            pass
         _spawn_detached_cmd(GAME_ROOT / '启动本地离线.cmd')
         return {'message': '正在启动本地离线服务与游戏客户端，请稍候约 20–30 秒…'}
 
