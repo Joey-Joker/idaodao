@@ -5,6 +5,7 @@ import math
 SAVE_VERSION = 251
 MAP_ID = 11512
 PLANE_ID = 511312
+VALID_SCOPES = ((11512, 511312), (11520, 511381))
 BOSS_ID = 1
 TRAP_COUNT = 4
 WAVE_COUNT = 3
@@ -33,8 +34,8 @@ def validate(value, instance):
         raise ValueError('丁裘机制状态字段不符')
     if (type(value['version']) is not int or value['version'] != 1
             or type(value['boss_id']) is not int or value['boss_id'] != BOSS_ID
-            or (instance['map_id'], instance['plane_id']) != (MAP_ID, PLANE_ID)):
-        raise ValueError('丁裘机制状态不属于普通雨夜镇天牢首领一')
+            or (instance['map_id'], instance['plane_id']) not in VALID_SCOPES):
+        raise ValueError('丁裘机制状态不属于雨夜镇天牢首领一')
     used = value['used_traps']
     if (type(used) is not list or len(used) > TRAP_COUNT
             or any(type(index) is not int or not 0 <= index < TRAP_COUNT for index in used)):

@@ -43,7 +43,23 @@ class LuxiaojiaHit(HazardHit):
 
 class Luxiaojia:
     def __init__(self,runtime):
-        self.r=runtime;self.boss=runtime.boss;self.spec=resources()['encounters']['11562'];self.token=uuid.uuid4().hex
+        self.r=runtime;self.boss=runtime.boss
+        spec=resources()['encounters']['11562']
+        if runtime.context['map_id']!=11562:
+            spec=copy.deepcopy(spec)
+            bx,by=spec['boss']['position']['x'],spec['boss']['position']['y']
+            sx,sy=int(round(runtime.boss['spawn_physical'][0])),int(round(runtime.boss['spawn_physical'][1]))
+            dx,dy=sx-bx,sy-by
+            if dx or dy:
+                for key in ('grid_points','clone_points','clone_extra_points','placement_points','material_points'):
+                    coll=spec.get(key)
+                    items=coll.values() if isinstance(coll,dict) else (coll or ())
+                    for pt in items:
+                        if isinstance(pt,dict) and 'x' in pt and 'y' in pt:
+                            pt['x']+=dx;pt['y']+=dy
+                if isinstance(spec.get('field_point'),dict):
+                    spec['field_point']['x']+=dx;spec['field_point']['y']+=dy
+        self.spec=spec;self.token=uuid.uuid4().hex
         self.serial=1;self.round=0;self.phase=0;self.started=None;self.mode='farming';self.nodes={};self.services={};self.ground={}
         self.pending=None;self.retry=0;self.query_serial=0;self.commands=[];self.seen={};self.carry=None;self.carry_generation=0
         self.planted=False;self.water=43;self.fertilizer=43;self.growth=0;self.tick_at=math.inf;self.weather=0;self.weather_at=math.inf
@@ -117,7 +133,7 @@ class Luxiaojia:
     def _node(self,kind,key,physical,wire,*,slot=None):
         template=20182411+slot if kind=='good'else self.spec['kinds']['peanut'if kind=='gold'else kind]
         a=self.spec['npcs'][str(template)]['attributes'];hp=int(a['nMAX_HP']);actor=(2<<48)|int.from_bytes(hashlib.sha256(f'{self.token}:{key}'.encode()).digest()[:6],'big')
-        row=dict(boss_id=4,template_id=template,name=NAMES[kind],level=int(a['nLevel']),max_hp=hp,skills=[],original_definition=dict(attributes=a),position=dict(x=wire[0],y=wire[1],z=wire[2],layer=wire[3]))
+        row=dict(boss_id=self.boss['row']['boss_id'],template_id=template,name=NAMES[kind],level=int(a['nLevel']),max_hp=hp,skills=[],original_definition=dict(attributes=a),position=dict(x=wire[0],y=wire[1],z=wire[2],layer=wire[3]))
         return dict(actor=actor,row=row,hp=(hp,hp),dingli=(0,0),kind=kind,slot=slot,physical=physical,wire=wire,spawn_physical=physical,spawn_wire=wire,step=None,aggro=False,phase=0,next_attack=math.inf,skill_ready={},skill_index=0,last_move=0,target_is_boss=False,enemy=kind=='clone',visible=True,service=kind!='clone',owned_facing_radians=0.,owned_facing_verified=True,owned_facing_origin='路小佳原布局')
 
     def _spawn(self,n):
@@ -412,5 +428,7 @@ class Luxiaojia:
 
 
 def attack_options(mid,bid,options):
-    if(mid,bid)!=(11562,4):return options
-    return [o for o in options if o['skill_id']in resources()['encounters']['11562']['skills']['basic']]
+    if(mid,bid) not in ((11562,4),(10221,1)):return options
+    basic=resources()['encounters']['11562']['skills']['basic']
+    filtered=[o for o in options if o['skill_id'] in basic]
+    return filtered or options

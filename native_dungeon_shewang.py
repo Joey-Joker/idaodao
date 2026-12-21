@@ -7,7 +7,7 @@ from native_roll_completion import ROLLS
 from native_buff_protocol import build_buff_add,build_buff_remove,build_buff_update
 from skill_protocol import build_cast_visual_probe
 
-MAPS=(11512,)
+MAPS=(11512,11520)
 ROOTS=(76580,78580)
 FLASH_GAP_MS=1000
 ROLL_WINDOW=.5

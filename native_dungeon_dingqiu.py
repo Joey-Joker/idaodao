@@ -16,6 +16,7 @@ from native_dungeon_units import position, prepare_death
 from npc_protocol import NpcSpawn, build_npc_leave, build_npc_spawn
 
 MAP_ID = 11512
+MAP_IDS = (11512, 11520)
 BOSS_ID = 1
 WAVE_THRESHOLDS = (70, 40, 10)
 WAVE_TEMPLATES = (20112519, 20112520, 20112521)
@@ -63,7 +64,7 @@ class Dingqiu:
     def active(self):
         return (not self.closed and self.r.active() and self.r.document_mechanics is self
                 and self.r.instance == self.instance and self.r.boss is self.boss
-                and self.r.context['map_id'] == MAP_ID and self.boss['row']['boss_id'] == BOSS_ID)
+                and self.r.context['map_id'] in MAP_IDS and self.boss['row']['boss_id'] == BOSS_ID)
 
     def cleanup(self, *, send_leave=True):
         self.closed = True
@@ -125,7 +126,7 @@ class Dingqiu:
         x, y, _, layer = self.boss['spawn_wire']
         points.extend(dict(key=f'{self.instance}:dingqiu:spawn:{slot}', x=x + offset, y=y + 2700,
                            layer=layer) for slot, offset in enumerate((-350, 350)))
-        request_id = self.r.terrain.request(self.r.scene, self.r.mall.actor, MAP_ID,
+        request_id = self.r.terrain.request(self.r.scene, self.r.mall.actor, self.r.context['map_id'],
                                             points, self.boss['spawn_wire'][2])
         if request_id is None:
             self.retry_at = now + 1
@@ -188,7 +189,7 @@ class Dingqiu:
         attrs = dict(nMAX_HP=str(maximum), nMAX_DINGLI=str(dingli), nLevel=str(r.boss['row']['level']),
                      nWAIGONG_DEF=str(WAVE_DEFENSE[wave]), nNEIGONG_DEF=str(WAVE_DEFENSE[wave]))
         row = dict(boss_id=BOSS_ID, template_id=template, name=name, level=r.boss['row']['level'],
-                   max_hp=maximum, skills=[], position=dict(map_id=MAP_ID, x=wire[0], y=wire[1],
+                   max_hp=maximum, skills=[], position=dict(map_id=r.context['map_id'], x=wire[0], y=wire[1],
                    z=wire[2], layer=wire[3]), original_definition=dict(attributes=attrs))
         node = dict(row=row, actor=actor, hp=(current, maximum), dingli=(dingli, dingli),
                     wire=wire, physical=physical, spawn_wire=wire, spawn_physical=physical,
@@ -306,7 +307,7 @@ class Dingqiu:
             points.append(dict(key=key, x=round(x + fraction * dx), y=round(y + fraction * dy), layer=layer))
             goals[key] = node
         if points:
-            ticket = r.terrain.request(r.scene, r.mall.actor, MAP_ID, points, r.boss['wire'][2])
+            ticket = r.terrain.request(r.scene, r.mall.actor, r.context['map_id'], points, r.boss['wire'][2])
             if ticket is not None:
                 self.walk = ticket, now + 1, goals
         return []
@@ -497,7 +498,7 @@ class Dingqiu:
             if self.pending is None:
                 return self._request_traps(now)
             return self._spawn_traps(now)
-        player = self.r.entry_sample(self.r.scene, self.r.mall.actor, MAP_ID)
+        player = self.r.entry_sample(self.r.scene, self.r.mall.actor, self.r.context['map_id'])
         if player is not None:
             player = tuple(player['physical_position']) + (player['position'][3],)
         previous_player = self.player_position

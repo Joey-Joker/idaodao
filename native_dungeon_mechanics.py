@@ -134,13 +134,13 @@ def create(runtime):
     if runtime.context['map_id'] in (10894,10898,10896) and runtime.boss['row']['boss_id']==1:
         from native_dungeon_jianfeng import Jianfeng
         return Jianfeng(runtime)
-    if runtime.context['map_id']==11512 and runtime.boss['row']['boss_id']==1:
+    if runtime.context['map_id'] in (11512,11520) and runtime.boss['row']['boss_id']==1:
         from native_dungeon_dingqiu import Dingqiu
         return Dingqiu(runtime)
-    if runtime.context['map_id']==11512 and runtime.boss['row']['boss_id']==2:
+    if runtime.context['map_id'] in (11512,11520) and runtime.boss['row']['boss_id']==2:
         from native_dungeon_heiwugong import Heiwugong
         return Heiwugong(runtime)
-    if runtime.context['map_id']==11512 and runtime.boss['row']['boss_id']==3:
+    if runtime.context['map_id'] in (11512,11520) and runtime.boss['row']['boss_id']==3:
         from native_dungeon_shewang import Shewang
         return Shewang(runtime)
     if 'heart_sword'in runtime.context:
@@ -197,7 +197,7 @@ def create(runtime):
     if runtime.context['map_id']in(11602,11603)and runtime.boss['row']['boss_id']==1:
         from native_dungeon_liyutang import Liyutang
         return Liyutang(runtime)
-    if(runtime.context["map_id"],runtime.boss["row"]["boss_id"])==(11562,5):
+    if(runtime.context["map_id"],runtime.boss["row"]["boss_id"]) in ((11562,5),(10221,2)):
         from native_dungeon_yekai import Yekai
         return Yekai(runtime)
     if runtime.context["map_id"]in(11600,11601)and runtime.boss["row"]["boss_id"]==4:
@@ -212,7 +212,7 @@ def create(runtime):
     if runtime.context["map_id"]in(11600,11601)and runtime.boss["row"]["boss_id"]==1:
         from native_dungeon_chunyumodi import Chunyumodi
         return Chunyumodi(runtime)
-    if(runtime.context["map_id"],runtime.boss["row"]["boss_id"])==(11562,4):
+    if(runtime.context["map_id"],runtime.boss["row"]["boss_id"]) in ((11562,4),(10221,1)):
         from native_dungeon_luxiaojia import Luxiaojia
         return Luxiaojia(runtime)
     if runtime.context["map_id"]in(11561,11562)and runtime.boss["row"]["boss_id"]==1:
@@ -733,7 +733,7 @@ def pace(runtime):
 
 def attack_pace(runtime):
     b=runtime.boss
-    if(runtime.context['map_id']==11512 and b['row']['boss_id']==3
+    if(runtime.context['map_id'] in (11512,11520) and b['row']['boss_id']==3
         and 0<b['hp'][0]*100<=b['hp'][1]*20):
         # m0713：20%进入怒斩；资料未给倍率，离线将出招等待减半。
         return 2.

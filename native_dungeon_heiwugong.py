@@ -80,7 +80,7 @@ class Heiwugong:
         if self.pending is None:
             x, y, _, layer = self.center
             point = dict(key='killer', x=x+1000, y=y, layer=layer)
-            ticket = r.terrain.request(r.scene, r.mall.actor, 11512, [point], self.boss['spawn_wire'][2])
+            ticket = r.terrain.request(r.scene, r.mall.actor, r.context['map_id'], [point], self.boss['spawn_wire'][2])
             if ticket is not None:
                 self.pending = dict(id=ticket, until=now+3, answer=None)
             return []

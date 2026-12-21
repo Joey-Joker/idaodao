@@ -99,7 +99,7 @@ class Yekai:
         template=20182900 if kind=='white'else 20182904 if kind in('black','dart')else 20184014
         src=self.spec['marker']if kind=='marker'else self.spec['npcs'][str(template)];a=src['attributes'];actor=(2<<48)|int.from_bytes(hashlib.sha256(f'{self.token}:{key}'.encode()).digest()[:6],'big')
         name={'white':'白刀（离线）','black':'黑刀（离线）','dart':'飞镖（离线）','marker':'刀位标记（离线）'}[kind]
-        row=dict(boss_id=5,template_id=template,name=name,level=int(a['nLevel']),max_hp=int(a['nMAX_HP']),skills=[],original_definition=dict(attributes=a),position=dict(x=w[0],y=w[1],z=w[2],layer=w[3]))
+        row=dict(boss_id=self.boss['row']['boss_id'],template_id=template,name=name,level=int(a['nLevel']),max_hp=int(a['nMAX_HP']),skills=[],original_definition=dict(attributes=a),position=dict(x=w[0],y=w[1],z=w[2],layer=w[3]))
         return dict(actor=actor,row=row,hp=(row['max_hp'],row['max_hp']),dingli=(0,0),kind=kind,physical=p,wire=w,spawn_physical=p,spawn_wire=w,step=None,visible=True,service=True,enemy=False,aggro=False,phase=0,next_attack=math.inf,skill_ready={},skill_index=0,last_move=0,target_is_boss=False,owned_facing_radians=0.,owned_facing_verified=True,owned_facing_origin='叶开已确认地形',hit=False,hazard=False,active_after=math.inf)
 
     def _spawn(self,n):
