@@ -130,10 +130,22 @@ def info(progress):
         if len(raw)>32:raise ValueError('Xinfa page name bound')
         body+=struct.pack('>i',len(raw))+raw
     pages=progress.get('pages',{})
+    new_bag=progress.get('new_bag',{})
     for page in range(10):
         attached=pages.get(str(page),{})
         new_attached=progress.get('pages_new',{}).get(str(page),{})
-        body+=struct.pack('>5h5i',*(attached.get(str(i),-1) for i in range(5)),*(new_attached.get(str(i),-1) for i in range(5)))
+        old_slots=[]
+        new_slots=[]
+        for i in range(5):
+            si=str(i)
+            npos=new_attached.get(si,-1)
+            if npos!=-1 and str(npos) in new_bag:
+                opos=int(new_bag[str(npos)].get('source_position',-1))
+            else:
+                opos=attached.get(si,-1)
+            old_slots.append(opos)
+            new_slots.append(npos)
+        body+=struct.pack('>5h5i',*old_slots,*new_slots)
     bag=progress.get('bag',{})
     if len(bag)>100:raise ValueError('Xinfa bag bound')
     body+=struct.pack('>iQi',progress.get('reset_cd',0),progress.get('reset_xiuwei',0),len(bag))
