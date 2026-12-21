@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天涯明月刀 · 本地离线江湖控制台</title>
+<style>
+:root{
+  --ink:#090d14;
+  --panel:rgba(13,20,30,.74);
+  --panel-strong:rgba(11,17,26,.86);
+  --border:rgba(216,177,100,.24);
+  --border-bright:rgba(216,177,100,.52);
+  --gold:#dfba6f;
+  --gold-soft:#b9934c;
+  --jade:#59c9b4;
+  --crimson:#e05a54;
+  --text:#eef2f7;
+  --muted:#9aa9ba;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--text);font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans SC",sans-serif;user-select:none}
+.backdrop{
+  position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse at 78% 28%, rgba(223,186,111,.10), transparent 48%),
+    linear-gradient(100deg, rgba(7,11,18,.93) 0%, rgba(9,14,22,.78) 46%, rgba(9,14,22,.32) 78%, rgba(7,11,18,.68) 100%),
+    url('/bg.png') center right / cover no-repeat;
+  z-index:0;
+}
+.backdrop::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg, rgba(8,12,19,.55) 0%, transparent 18%, transparent 78%, rgba(7,10,16,.88) 100%);
+  pointer-events:none;
+}
+.shell{
+  position:relative;z-index:1;height:100%;display:grid;
+  grid-template-rows:64px 1fr 40px;
+  padding:0 28px;
+}
+header{
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid rgba(216,177,100,.16);
+}
+.brand{display:flex;align-items:center;gap:14px}
+.seal{
+  width:36px;height:36px;border-radius:6px;
+  border:1.5px solid var(--gold);
+  background:linear-gradient(135deg, rgba(223,186,111,.22), rgba(145,42,38,.28));
+  display:grid;place-items:center;
+  font-family:"STKaiti","KaiTi","SimSun",serif;
+  font-size:20px;font-weight:700;color:var(--gold);
+  box-shadow:0 0 18px rgba(223,186,111,.18);
+}
+.brand-title{
+  font-family:"STKaiti","KaiTi","Songti SC","SimSun",serif;
+  font-size:24px;letter-spacing:4px;font-weight:700;
+  background:linear-gradient(180deg,#f8e4b3 0%,#cfa04c 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.brand-sub{font-size:11px;color:var(--muted);letter-spacing:2px;margin-top:2px}
+.pills{display:flex;align-items:center;gap:10px}
+.pill{
+  display:flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;
+  background:rgba(13,20,30,.72);border:1px solid rgba(255,255,255,.10);
+  font-size:12px;color:var(--muted);backdrop-filter:blur(10px);
+}
+.dot{width:8px;height:8px;border-radius:50%;background:#516071;transition:.25s}
+.dot.on{background:var(--jade);box-shadow:0 0 10px rgba(89,201,180,.8)}
+.dot.gold{background:var(--gold);box-shadow:0 0 10px rgba(223,186,111,.8)}
+.btn-ghost{
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
+  color:var(--muted);padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;transition:.2s;
+}
+.btn-ghost:hover{border-color:var(--border-bright);color:var(--text)}
+
+main{
+  display:grid;grid-template-columns:560px 1fr;gap:24px;
+  padding:22px 0 16px;min-height:0;
+}
+.left-col{display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto;padding-right:4px}
+.left-col::-webkit-scrollbar{width:4px}
+.left-col::-webkit-scrollbar-thumb{background:rgba(216,177,100,.28);border-radius:4px}
+
+.card{
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;
+  padding:16px 18px;backdrop-filter:blur(14px);
+  box-shadow:0 12px 32px rgba(0,0,0,.38);
+}
+.card-title{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:13px;letter-spacing:2px;color:var(--gold);margin-bottom:12px;font-weight:600;
+}
+.card-title span.sub{font-size:11px;color:var(--muted);letter-spacing:0;font-weight:400}
+
+.hero-actions{display:grid;grid-template-columns:1fr 128px;gap:10px}
+.btn-launch{
+  position:relative;overflow:hidden;border:1px solid rgba(248,228,179,.65);
+  border-radius:10px;padding:15px 20px;cursor:pointer;
+  background:linear-gradient(135deg,#c99a45 0%,#8f6120 55%,#b88735 100%);
+  color:#110c05;font-weight:700;font-size:17px;letter-spacing:3px;
+  font-family:"STKaiti","KaiTi","Microsoft YaHei UI",serif;
+  box-shadow:0 8px 24px rgba(201,154,69,.32), inset 0 1px 0 rgba(255,244,214,.5);
+  transition:.22s;
+}
+.btn-launch:hover{transform:translateY(-1px);filter:brightness(1.08);box-shadow:0 10px 28px rgba(223,186,111,.45)}
+.btn-launch:active{transform:translateY(0)}
+.btn-launch:disabled{opacity:.65;cursor:not-allowed;transform:none}
+.btn-stop{
+  border:1px solid rgba(224,90,84,.42);border-radius:10px;
+  background:rgba(224,90,84,.14);color:#f3a29e;font-size:13px;font-weight:600;
+  cursor:pointer;transition:.2s;
+}
+.btn-stop:hover{background:rgba(224,90,84,.28);color:#fff;border-color:rgba(224,90,84,.75)}
+.stage-bar{
+  margin-top:10px;font-size:12px;color:var(--muted);
+  display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+.quick-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.seg-label{font-size:12px;color:var(--muted);margin-bottom:7px;display:flex;justify-content:space-between}
+.seg-label b{color:var(--jade);font-weight:500}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg button{
+  padding:7px 4px;border-radius:7px;font-size:12px;cursor:pointer;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.10);
+  color:#cdd8e5;transition:.18s;
+}
+.seg button:hover{border-color:var(--border-bright);color:#fff}
+.seg button.active{
+  background:rgba(223,186,111,.20);border-color:var(--gold);color:var(--gold);font-weight:600;
+}
+
+.tools-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tool-btn{
+  display:flex;flex-direction:column;align-items:flex-start;gap:5px;
+  padding:12px 13px;border-radius:10px;cursor:pointer;text-align:left;
+  background:rgba(16,25,38,.72);border:1px solid rgba(216,177,100,.18);
+  color:var(--text);transition:.2s;position:relative;
+}
+.tool-btn:hover{
+  background:rgba(24,37,54,.86);border-color:var(--border-bright);
+  transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.35);
+}
+.tool-icon{font-size:18px;line-height:1}
+.tool-name{font-size:13px;font-weight:600;letter-spacing:.5px}
+.tool-desc{font-size:11px;color:var(--muted);line-height:1.35}
+
+.right-col{
+  display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;
+  padding:8px 0 4px;pointer-events:none;
+}
+.poem{
+  text-align:right;pointer-events:auto;
+  padding:10px 16px;border-right:2px solid rgba(223,186,111,.45);
+  background:linear-gradient(270deg, rgba(9,14,22,.62), transparent);
+}
+.poem .line{
+  font-family:"STKaiti","KaiTi","SimSun",serif;
+  font-size:20px;letter-spacing:5px;color:rgba(246,232,199,.92);line-height:1.65;
+  text-shadow:0 2px 12px rgba(0,0,0,.85);
+}
+.poem .note{font-size:11px;color:var(--gold-soft);letter-spacing:3px;margin-top:4px}
+
+.role-card{
+  pointer-events:auto;width:320px;
+  background:var(--panel-strong);border:1px solid var(--border);border-radius:12px;
+  padding:14px 16px;backdrop-filter:blur(14px);
+  box-shadow:0 14px 36px rgba(0,0,0,.5);
+}
+.role-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+.role-name{
+  font-family:"STKaiti","KaiTi","SimSun",serif;
+  font-size:22px;color:#f5e1b0;letter-spacing:2px;font-weight:700;
+}
+.role-meta{font-size:12px;color:var(--jade)}
+.role-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:12px;color:var(--muted)}
+.role-grid b{color:var(--text);font-weight:500}
+
+footer{
+  display:flex;align-items:center;justify-content:space-between;
+  border-top:1px solid rgba(216,177,100,.12);
+  font-size:11px;color:var(--muted);
+}
+.toast{
+  position:fixed;left:50%;bottom:54px;transform:translateX(-50%) translateY(16px);
+  background:rgba(13,22,34,.95);border:1px solid var(--gold);color:#f8e8c0;
+  padding:10px 20px;border-radius:999px;font-size:13px;letter-spacing:.5px;
+  box-shadow:0 10px 30px rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:.25s;z-index:20;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{border-color:var(--crimson);color:#ffc6c3}
+</style>
+</head>
+<body>
+<div class="backdrop"></div>
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="seal">刀</div>
+      <div>
+        <div class="brand-title">天涯明月刀 · 江湖控制台</div>
+        <div class="brand-sub">LOCAL OFFLINE COMMAND CENTER</div>
+      </div>
+    </div>
+    <div class="pills">
+      <div class="pill"><span class="dot" id="dot-game"></span><span id="txt-game">客户端未启动</span></div>
+      <div class="pill"><span class="dot" id="dot-server"></span><span id="txt-server">离线服务离线</span></div>
+      <div class="pill"><span class="dot" id="dot-gm"></span><span id="txt-gm">GM 未启动</span></div>
+      <button class="btn-ghost" id="btn-quit">关闭控制台</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="left-col">
+      <section class="card">
+        <div class="card-title">
+          <span>江湖启程</span>
+          <span class="sub" id="git-ver">读取版本…</span>
+        </div>
+        <div class="hero-actions">
+          <button class="btn-launch" id="btn-start">踏入江湖 · 启动游戏</button>
+          <button class="btn-stop" id="btn-stop">安全停止</button>
+        </div>
+        <div class="stage-bar">
+          <span class="dot gold" id="dot-stage"></span>
+          <span id="txt-stage">就绪：点击「踏入江湖」将独立拉起本地离线服务与游戏客户端</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>快捷江湖开关</span>
+          <span class="sub">在线实时生效 · 离线自动存盘</span>
+        </div>
+        <div class="quick-row">
+          <div>
+            <div class="seg-label"><span>副本难度</span><b id="cur-diff">—</b></div>
+            <div class="seg" id="seg-diff">
+              <button data-diff="solo">单人标准</button>
+              <button data-diff="story">剧情轻松</button>
+              <button data-diff="original">原版团本</button>
+            </div>
+          </div>
+          <div>
+            <div class="seg-label"><span>神兵 / 镇派 CD</span><b id="cur-cd">—</b></div>
+            <div class="seg" id="seg-cd">
+              <button data-cd="0">0秒无CD</button>
+              <button data-cd="30">30秒</button>
+              <button data-cd="normal">恢复正常</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>百宝工具阁</span>
+          <span class="sub">常用工具与目录一键直达</span>
+        </div>
+        <div class="tools-grid">
+          <button class="tool-btn" data-act="open_gm">
+            <span class="tool-icon">⚙</span>
+            <span class="tool-name">打开 GM 工具</span>
+            <span class="tool-desc">物品、心法、副本与技能调参</span>
+          </button>
+          <button class="tool-btn" data-act="restart_gm">
+            <span class="tool-icon">↻</span>
+            <span class="tool-name">重启 GM 服务</span>
+            <span class="tool-desc">更新代码后强制刷新后台服务</span>
+          </button>
+          <button class="tool-btn" data-act="open_portal">
+            <span class="tool-icon">⚔</span>
+            <span class="tool-name">离线话本导航</span>
+            <span class="tool-desc">话本机制说明与快捷传送门户</span>
+          </button>
+          <button class="tool-btn" data-act="backup_save">
+            <span class="tool-icon">🛡</span>
+            <span class="tool-name">一键备份存档</span>
+            <span class="tool-desc">立即复制当前角色存档至备份库</span>
+          </button>
+          <button class="tool-btn" data-act="open_folder" data-which="logs">
+            <span class="tool-icon">📜</span>
+            <span class="tool-name">运行日志目录</span>
+            <span class="tool-desc">查看 offline_sessions 抓包日志</span>
+          </button>
+          <button class="tool-btn" data-act="open_folder" data-which="backups">
+            <span class="tool-icon">📦</span>
+            <span class="tool-name">备份与根目录</span>
+            <span class="tool-desc">打开 gm_backups 存档快照目录</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div class="right-col">
+      <div class="poem">
+        <div class="line">明月天涯刀光寒</div>
+        <div class="line">一剑霜尘自在间</div>
+        <div class="note">单机离线 · 独行江湖</div>
+      </div>
+
+      <div class="role-card" id="role-card">
+        <div class="role-head">
+          <span class="role-name" id="r-name">读取侠士…</span>
+          <span class="role-meta" id="r-meta">—</span>
+        </div>
+        <div class="role-grid">
+          <div>副本状态：<b id="r-dung">—</b></div>
+          <div>存档体积：<b id="r-size">—</b></div>
+          <div>孔雀翎：<b id="r-cd-p">—</b></div>
+          <div>大悲赋：<b id="r-cd-d">—</b></div>
+          <div>镇派技：<b id="r-cd-z">—</b></div>
+          <div>角色ID：<b id="r-id">—</b></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span>LOCAL ONLY · 127.0.0.1 · 关闭本窗口不影响已运行的游戏</span>
+    <span id="refresh-ts">同步中…</span>
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const TOKEN = '__LAUNCHER_TOKEN__';
+const $ = id => document.getElementById(id);
+let toastTimer = null;
+
+function toast(msg, err = false) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+async function callApi(path, method = 'GET', body = null) {
+  const opt = { method, headers: { 'X-Launcher-Token': TOKEN } };
+  if (body !== null) {
+    opt.headers['Content-Type'] = 'application/json';
+    opt.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || data.ok === false) throw new Error(data.error || ('请求失败 ' + r.status));
+  return data;
+}
+
+function fmtCd(v) {
+  if (v === null || v === undefined) return '正常';
+  return v === 0 ? '0秒(无CD)' : `${v}秒`;
+}
+
+async function refresh() {
+  try {
+    const s = await callApi('/api/status');
+    $('dot-game').className = 'dot' + (s.game_running ? ' on' : '');
+    $('txt-game').textContent = s.game_running ? '客户端运行中' : '客户端未启动';
+    $('dot-server').className = 'dot' + (s.server_running ? ' on' : '');
+    $('txt-server').textContent = s.server_running ? '离线服务在线' : '离线服务离线';
+    $('dot-gm').className = 'dot' + (s.gm_running ? ' gold' : '');
+    $('txt-gm').textContent = s.gm_running ? 'GM 运行中' : 'GM 未启动';
+    $('git-ver').textContent = s.git ? ('版本 ' + s.git) : '本地离线版';
+
+    const startBtn = $('btn-start');
+    if (s.game_running) {
+      startBtn.textContent = '江湖运行中 · 已在线';
+      startBtn.disabled = true;
+    } else if (s.server_running) {
+      startBtn.textContent = '正在加载客户端…';
+      startBtn.disabled = true;
+    } else {
+      startBtn.textContent = '踏入江湖 · 启动游戏';
+      startBtn.disabled = false;
+    }
+
+    if (s.launch_stage) {
+      $('txt-stage').textContent = s.launch_stage;
+    }
+
+    const r = s.role;
+    if (r) {
+      $('r-name').textContent = r.name;
+      $('r-meta').textContent = `${r.career_name} · Lv.${r.level}`;
+      $('r-dung').textContent = r.in_dungeon ? `副本 ${r.dungeon_map}` : '大世界';
+      $('r-size').textContent = `${r.save_mb} MB`;
+      $('r-id').textContent = r.actor_id.slice(-8);
+      $('cur-diff').textContent = r.difficulty_label;
+      const ov = r.skill_cd_overrides || {};
+      $('r-cd-p').textContent = fmtCd(ov.peacock);
+      $('r-cd-d').textContent = fmtCd(ov.dabei);
+      $('r-cd-z').textContent = fmtCd(ov.zhenpai);
+      const allSame = ov.peacock === ov.dabei && ov.dabei === ov.zhenpai;
+      $('cur-cd').textContent = allSame ? fmtCd(ov.peacock) : '自定义';
+
+      document.querySelectorAll('#seg-diff button').forEach(b => {
+        b.classList.toggle('active', b.dataset.diff === r.difficulty);
+      });
+      document.querySelectorAll('#seg-cd button').forEach(b => {
+        const key = b.dataset.cd;
+        const match = allSame && ((key === 'normal' && ov.peacock == null) || (key !== 'normal' && ov.peacock === Number(key)));
+        b.classList.toggle('active', match);
+      });
+    }
+    $('refresh-ts').textContent = '上次刷新 ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    $('refresh-ts').textContent = '控制台连接中断';
+  }
+}
+
+async function runAction(payload, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await callApi('/api/action', 'POST', payload);
+    toast(res.message || '操作已完成');
+    setTimeout(refresh, 400);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+$('btn-start').onclick = () => runAction({ action: 'start_game' }, $('btn-start'));
+$('btn-stop').onclick = () => runAction({ action: 'stop_game' }, $('btn-stop'));
+$('btn-quit').onclick = async () => {
+  try { await callApi('/api/shutdown', 'POST', {}); window.close(); toast('控制台服务已关闭，可关闭本窗口'); }
+  catch (e) { toast(e.message, true); }
+};
+
+document.querySelectorAll('#seg-diff button').forEach(b => {
+  b.onclick = () => runAction({ action: 'quick_difficulty', difficulty: b.dataset.diff }, b);
+});
+document.querySelectorAll('#seg-cd button').forEach(b => {
+  b.onclick = () => runAction({ action: 'quick_cd', target: 'all', seconds: b.dataset.cd === 'normal' ? null : Number(b.dataset.cd) }, b);
+});
+document.querySelectorAll('.tool-btn').forEach(b => {
+  b.onclick = () => runAction({ action: b.dataset.act, which: b.dataset.which || 'root' }, b);
+});
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
