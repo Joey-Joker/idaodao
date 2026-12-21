@@ -17,18 +17,18 @@ def normalize(value):
 
 
 def scale_boss_hp(base_hp, difficulty):
-    """Scale boss max HP by offline difficulty mode."""
+    """Scale boss max HP by offline difficulty mode (tuned for solo ~60k DPS)."""
     mode = normalize(difficulty)
     if base_hp <= 0 or mode == 'original':
         return base_hp
     if mode == 'solo':
         if base_hp >= 50_000_000:
-            return max(100_000, int(base_hp * 0.15))
+            return min(5_000_000, max(100_000, int(base_hp * 0.03)))
         if base_hp >= 10_000_000:
-            return max(100_000, int(base_hp * 0.25))
-        return max(10_000, int(base_hp * 0.50))
-    # story
-    return max(10_000, min(base_hp, max(100_000, int(base_hp * 0.10))))
+            return min(2_500_000, max(100_000, int(base_hp * 0.12)))
+        return max(10_000, int(base_hp * 0.35))
+    # story: fast solo clear (~20-30s per raid boss)
+    return min(1_500_000, max(10_000, int(base_hp * 0.015)))
 
 
 def scale_boss_damage(raw_damage, player_max_hp, difficulty, *, scripted=False):
