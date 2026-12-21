@@ -124,7 +124,7 @@ class DabeifuCast(GroundCast):
 
     def effective_cooldown_ms(self,plan):
         try:
-            ov=self.c.active[1].store.state.travel.get('skill_cd_overrides',{}).get('dabei')
+            ov=self.c.active[2].store.state.travel.get('skill_cd_overrides',{}).get('dabei')
         except Exception:
             ov=None
         if type(ov) is int and ov>=0:return ov*1000

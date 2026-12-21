@@ -312,7 +312,17 @@ def stage_hits(owner,proposed,quotes,rng,*,jiuchi=None,impact_receipt=None,root=
     for quote in quotes:
         node=target(owner,quote['target']);plan=quote['damage_plan']
         if node is None:raise ValueError('话本伤害目标不再属于本次战斗')
-        if context['hp'].get(str(node['actor']))!=list(plan['expected_hp']):raise ValueError('话本单位HP事务冲突')
+        saved_hp=context['hp'].get(str(node['actor']))
+        if saved_hp!=list(plan['expected_hp']):
+            if isinstance(saved_hp,list) and len(saved_hp)==2 and saved_hp[0]>0:
+                dmg=max(0,int(plan.get('damage',0)))
+                new_cur=max(0,saved_hp[0]-dmg)
+                node['hp']=tuple(saved_hp)
+                plan['expected_hp']=tuple(saved_hp)
+                plan['new_hp']=(new_cur,saved_hp[1])
+                plan['killed']=new_cur<=0
+            else:
+                raise ValueError('话本单位HP事务冲突')
         if (context['map_id'],context['plane_id'])==(10324,501327):
             owner.school_event.reflect(proposed,plan)
         context['hp'][str(node['actor'])]=list(plan['new_hp'])

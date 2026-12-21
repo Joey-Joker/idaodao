@@ -206,7 +206,7 @@ class GroundCast:
 
     def effective_cooldown_ms(self, plan):
         try:
-            ov = self.c.active[1].store.state.travel.get('skill_cd_overrides', {}).get('peacock')
+            ov = self.c.active[2].store.state.travel.get('skill_cd_overrides', {}).get('peacock')
         except Exception:
             ov = None
         if type(ov) is int and ov >= 0:
@@ -413,5 +413,5 @@ class GroundCast:
         self.emit('shenbing_ground_cast_committed', spell=job['spell'], root=plan.root, flow=flow,
                   template=plan.npc, target=[point['x'],point['y'],ground['wire_z']],
                   visual=plan.visual, delay_ms=plan.delay, damage_duration_ms=plan.damage_lifetime,
-                  damage_radius=plan.radius, damage_hits=PULSE_COUNT, cooldown_ms=plan.cooldown)
+                  damage_radius=plan.radius, damage_hits=PULSE_COUNT, cooldown_ms=cd_ms)
         return [ack, spawn, warning, visual, cooldown]

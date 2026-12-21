@@ -105,6 +105,10 @@ def finalize(controller,plan):
 def _cd_override_ms(controller=None,owner=None):
     for obj in (owner,getattr(controller,'_career_cast_owner',None),getattr(controller,'_town_cooldown_owner',None)):
         store=getattr(obj,'store',None)
+        if store is None:
+            coord=getattr(obj,'c',None)
+            if coord is not None and getattr(coord,'active',None) and len(coord.active)>=3:
+                store=getattr(coord.active[2],'store',None)
         if store is not None and getattr(store,'state',None) is not None:
             ov=store.state.travel.get('skill_cd_overrides',{}).get('zhenpai')
             if type(ov) is int and ov>=0:return ov*1000
@@ -155,7 +159,7 @@ def apply_cd_override(coordinator):
         except Exception:pass
     if not rows:return []
     try:
-        ov=coordinator.active[1].store.state.travel.get('skill_cd_overrides',{}).get('zhenpai')
+        ov=coordinator.active[2].store.state.travel.get('skill_cd_overrides',{}).get('zhenpai')
     except Exception:
         ov=None
     cd_ms=ov*1000 if type(ov) is int and ov>=0 else None
