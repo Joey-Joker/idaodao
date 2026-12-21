@@ -103,7 +103,7 @@ def _launch_stage_text():
 def _active_role_summary():
     try:
         from native_role_store import load_roles
-        roles = load_roles(HERE / 'native_roles.json')
+        roles = load_roles(HERE / 'offline_roles.json')
     except Exception:
         roles = []
     if not roles:
@@ -210,7 +210,7 @@ def _spawn_detached_cmd(cmd_path):
 def _submit_gm_command(command):
     from gm_core import CommandBus, validate_command
     from native_role_store import load_roles
-    roles = load_roles(HERE / 'native_roles.json')
+    roles = load_roles(HERE / 'offline_roles.json')
     if not roles:
         raise ValueError('未找到本地角色存档')
     actor_id = roles[0]['actor_id']
