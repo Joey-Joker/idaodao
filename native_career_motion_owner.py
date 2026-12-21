@@ -10,7 +10,7 @@ from dataclasses import dataclass,replace
 from collections import OrderedDict
 from pathlib import Path
 from functools import lru_cache
-import copy,hashlib,json,math,pickle,struct
+import copy,hashlib,json,math,os,pickle,struct
 from native_career_state_patch import make,apply,_freeze
 from native_career_mechanic_state import profile_fingerprint
 from native_career_target_registry import bind as bind_targets,selected,validate as validate_target,point,same_walk
@@ -379,8 +379,15 @@ class MotionProposal:
     unexecuted_deferred:tuple
     payload_sha256:str
     def __deepcopy__(self,memo):return self
+def _fast_store_hash(s):
+    if os.environ.get('TD_DEFERRED_SAVE')=='1' and s is not None:
+        inst=s.travel.get('instance') if isinstance(getattr(s,'travel',None),dict) else None
+        casts=tuple(inst['casts'][-2:]) if isinstance(inst,dict) and isinstance(inst.get('casts'),list) else ()
+        return _hash((id(s),s.powers,casts))
+    return hashlib.sha256(pickle.dumps(s,protocol=5)).hexdigest()
+
 def _job_hash(j):
-    stores=hashlib.sha256(pickle.dumps((j.before_store,j.store_base),protocol=5)).hexdigest()
+    stores=_hash((_fast_store_hash(j.before_store),_fast_store_hash(j.store_base))) if os.environ.get('TD_DEFERRED_SAVE')=='1' else hashlib.sha256(pickle.dumps((j.before_store,j.store_base),protocol=5)).hexdigest()
     return _hash(dict(scope=j.authority.scope,packet=j.authority.packet.hex(),action=j.action,extra=j.extra,state=j.state,
     before_state=j.before_state,before_scope=j.before_scope,stores=stores,begin=j.begin,points=j.points,direction=j.direction,anchor=j.anchor,policy=j.policy,ticket=j.ticket,powers=j.before_powers,
     requeries=j.requeries,deadline=j.deadline,commit_deadline=j.commit_deadline,action_boundary=id(j.action_boundary),
@@ -399,9 +406,9 @@ class IncomingChange:
     event_id:str;signature:str
 
 def _start_hash(c):return _hash(dict(scope=c.scope,generation=c.generation,profile=c.profile,
-    before_store=hashlib.sha256(pickle.dumps(c.before_store,protocol=5)).hexdigest(),store_object=id(c.store_object),state=c.before_state,powers=c.before_powers,
+    before_store=_fast_store_hash(c.before_store),store_object=id(c.store_object),state=c.before_state,powers=c.before_powers,
     actor=c.npc.actor,node=id(c.npc.node),generation_npc=c.npc.generation,npc=c.npc.before,flow=c.expected_flow,family_event=c.family_event))
-def _change_hash(c):return _hash(dict(start=c.start.signature,store=hashlib.sha256(pickle.dumps(c.after_store,protocol=5)).hexdigest(),state=c.after_state,
+def _change_hash(c):return _hash(dict(start=c.start.signature,store=_fast_store_hash(c.after_store),state=c.after_state,
     powers=c.after_powers,npc=c.after_npc,event=c.event_id))
 
 def _only_receipts_changed(before,after):

@@ -535,6 +535,8 @@ def _clone_plain(value,memo):
         return value if all(new is old for new,old in zip(items,value))else items
     return copy.deepcopy(value,memo)
 
+_COMBAT_DRAFT_MUTABLE = frozenset(('powers', 'ready_at', 'travel', 'shenbing_runtime', 'story_opening', 'achievements'))
+
 def copy_store_draft(state):
     """Detach a combat transaction draft from its live in-memory Store state.
 
@@ -542,6 +544,15 @@ def copy_store_draft(state):
     gm/shenbing 历史字典做成浅拷贝；其余字段逐层分离。这样不必对 1.5MB 存档
     图做 pickle 往返，也不读写任何文件。
     """
+    if os.environ.get('TD_DEFERRED_SAVE') == '1' and type(state) is State:
+        result = State.__new__(State)
+        memo = {id(state): result}
+        for k, v in state.__dict__.items():
+            if k in _COMBAT_DRAFT_MUTABLE:
+                setattr(result, k, _clone_plain(v, memo))
+            else:
+                setattr(result, k, v)
+        return result
     return copy.deepcopy(state)
 
 
@@ -1653,7 +1664,20 @@ class PurchaseStore:
                 if not _only_powers:
                     record_changes(self.state,s,self)
                 if outbox is None and not force_sync and self._deferred_writeback_interval > 0:
-                    self._validate(s,prev=_prev_valid)
+                    _non_combat_same = (_prev_valid is not None and all(
+                        getattr(s, k) is getattr(_prev_valid, k)
+                        for k in s.__dict__
+                        if k not in _COMBAT_DRAFT_MUTABLE and k != '_social_revision'
+                    ))
+                    if _non_combat_same:
+                        self._legacy_shell(s, self.wall_clock(), self.mono_clock())
+                        if s.travel is not _prev_valid.travel:
+                            travel_state.validate(s.travel, actor=self.actor, player_hp=s.powers[0][0], source_version=VERSION)
+                        if s.shenbing_runtime is not _prev_valid.shenbing_runtime and s.shenbing_runtime:
+                            from native_shenbing_combat_runtime import validate_runtime
+                            validate_runtime(s.shenbing_runtime, actor=self.actor)
+                    else:
+                        self._validate(s, prev=_prev_valid)
                     self.state=s
                     self._noop_commit_eligible=True
                     self._dirty=True

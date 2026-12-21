@@ -8,7 +8,7 @@ Native Buff260002 already owns its captured +100/+100 property operation.
 """
 from dataclasses import dataclass,replace
 from collections import OrderedDict
-import copy,hashlib,math,pickle,struct
+import copy,hashlib,math,os,pickle,struct
 from functools import lru_cache
 from native_career_mechanic_state import profile_fingerprint
 from native_career_state_patch import _freeze,make,apply
@@ -148,8 +148,19 @@ class Speed:
     action_at:float=None
 
 
+def _store_sig(s):
+    if s is None:return None
+    if os.environ.get('TD_DEFERRED_SAVE')=='1':
+        inst=s.travel.get('instance') if isinstance(getattr(s,'travel',None),dict) else None
+        casts=tuple(inst['casts'][-2:]) if isinstance(inst,dict) and isinstance(inst.get('casts'),list) else ()
+        return (id(s),s.powers,casts)
+    return hashlib.sha256(pickle.dumps(s,protocol=5)).hexdigest()
+
 def _payload(p):
-    stores=hashlib.sha256(pickle.dumps((p.before_store,p.expected_store),protocol=5)).hexdigest()
+    if os.environ.get('TD_DEFERRED_SAVE')=='1':
+        stores=_hash((_store_sig(p.before_store),_store_sig(p.expected_store)))
+    else:
+        stores=hashlib.sha256(pickle.dumps((p.before_store,p.expected_store),protocol=5)).hexdigest()
     return _hash(dict(scope=p.scope,generation=p.generation,profile=p.profile_sha256,
         baseline=p.baseline.hex(),stores=stores,
         before_state=p.before_state,state=p.state,packets=[v.hex()for v in p.packets],
