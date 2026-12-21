@@ -5,14 +5,14 @@ parameters. The two-second continuation markers are local timing policy.
 """
 from pathlib import Path
 from functools import lru_cache
-import copy,hashlib,json,struct
+import copy,hashlib,json,os,struct
 from common_motion_protocol import append_events,build_soar_event
 
 FIRST=1101091;PRODUCERS=(1101000,1101011)
 STAGES=(FIRST,1101291,1101391)
 MARKERS=(11010,11012)
 CHAIN='native_jump_chain'
-WINDOW_MS=2000
+WINDOW_MS=2500
 POLICY='source-qualified-three-stage-jump-native45-v2'
 SOURCE=Path(__file__).resolve().parent/'static/movement/native_jump_full_rows.json'
 CAPTURE_SHA='9cef06d6241b508b52738058fbca85826a2932ee3d9e558414f76137229d3696'
@@ -113,10 +113,14 @@ def soar_packet(packet,height):
 
 def chain_stage(entry,state,context,number):
     record=state['status'].get(CHAIN,{})
-    if (record.get('stage')!=number or record.get('scope')!=context['scope']
+    stage=record.get('stage')
+    stage_ok=(stage==number) if os.environ.get('TD_FAST_MOVEMENT')!='1' else (isinstance(stage,int) and stage>=number)
+    if (not stage_ok or record.get('scope')!=context['scope']
         or entry.clock()>=record.get('until',0)):
         return False
     air=context.get('original_native_is_air')
+    if os.environ.get('TD_FAST_MOVEMENT')=='1' and air is not False:
+        return True
     return air is True or (air is None and not context.get('native_grounded')
                            and entry.clock()<state['air_until'])
 

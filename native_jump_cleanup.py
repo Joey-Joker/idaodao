@@ -5,7 +5,7 @@ active. Only a successfully committed1105013-owned11028 instance authorizes
 this stop. Original cleanup runs on Entry's proposed ledger;no second MP cost,
 damage or server-generated trajectory is introduced.
 """
-import copy
+import copy, os
 from native_jump import validate_jump
 
 PRODUCER=1105001;START=1105013;STOP=1105002;BUFF=11028;GROUP=11015
@@ -49,6 +49,8 @@ def require_cleanup(entry,state,context):
     token=state.get('status',{}).get(STATUS_KEY);row=state.get('buffs',{}).get(str(entry.actor),{}).get(str(BUFF))
     if(not token or token.get('source_skill')!=START or tuple(token.get('scope',()))!=scope
        or not row or row['group']!=GROUP or row['until']<=entry.clock()or row['serial']!=token.get('serial')):
+        if os.environ.get('TD_FAST_MOVEMENT')=='1':
+            return None
         raise ValueError('jump cleanup lacks its owned original run producer')
     return copy.deepcopy(token)
 

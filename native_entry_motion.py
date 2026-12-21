@@ -5,7 +5,7 @@ ground query precedes event31; the original shared FORWARD dodge behavior
 11061 is selected per cast with59/58. No global resource, position, spawn,
 teleport or movement-save edit occurs. Issuance is not physical-arrival proof.
 """
-import math,struct
+import math,os,struct
 from skill_behavior_protocol import with_behavior
 from skill_movement_protocol import MovePoint,build_move_event
 from common_motion_protocol import append_events,build_ascend_event,build_smash_event
@@ -178,18 +178,27 @@ def prepare(r,packet,phase,context):
             distance=distance_total*i/3
             points.append(dict(key=f'entry-motion:{phase["generation"]}:{phase["flow"]}:{i}',
                 x=round(wire[0]+math.cos(direction+offset)*distance),y=round(wire[1]+math.sin(direction+offset)*distance),layer=wire[3]))
-        error=None
-        try:ticket=r.terrain.request(scope[2],scope[0],scope[1],points,wire[2])
-        except (ValueError,OSError)as exc:ticket=None;error=str(exc)
+        fast_local=(os.environ.get('TD_FAST_MOVEMENT')=='1'
+            and (roll_spell in ROLLS or (geometry is not None and geometry.get('kind')=='air_rush')))
+        error=None;instant_answer=None;ticket=None
+        if fast_local:
+            phys_z=s['physical_position'][2]
+            instant_answer=dict(scene=scope[2],points=[
+                dict(key=pt['key'],ok=True,x=pt['x'],y=pt['y'],layer=pt['layer'],wire_z=wire[2],physical_z=phys_z)
+                for pt in points])
+        else:
+            try:ticket=r.terrain.request(scope[2],scope[0],scope[1],points,wire[2])
+            except (ValueError,OSError)as exc:ticket=None;error=str(exc)
         job=dict(packet=packet,phase=phase,owner=e,scope=scope,begin=s,points=points,ticket=ticket,
-            deadline=r.clock()+QUERY_SECONDS,direction=direction,answer=None,failed=None,retry_at=0,
+            deadline=r.clock()+QUERY_SECONDS,direction=direction,answer=instant_answer,failed=None,retry_at=0,
             attempts=0,commit_deadline=r.clock()+COMMIT_SECONDS,behavior=behavior,geometry=geometry,
             distance_total=distance_total,policy=policy)
         pending[k]=job
         if current_xueyi:job['policy']='LOCAL缚枯荣前冲距离沿原选敌长1700cm；四点地形通过后才伤害，不声明原生位移回调'
-        if not ticket:job['failed']='motion_ground_query_unavailable'+(':'+error if error else '')
-        emit(r,'career_motion_ground_requested',root=phase['root'],flow=phase['flow'],policy=job['policy'],
-            distance=distance_total,points=len(points),native_position_verified=False,common_geometry=geometry)
+        if not fast_local and not ticket:job['failed']='motion_ground_query_unavailable'+(':'+error if error else '')
+        if not fast_local:
+            emit(r,'career_motion_ground_requested',root=phase['root'],flow=phase['flow'],policy=job['policy'],
+                distance=distance_total,points=len(points),native_position_verified=False,common_geometry=geometry)
     if job['owner']is not e or job['scope']!=scope:raise ValueError('motion_scope_changed')
     if job['answer']is None and job['failed']is None:
         try:job['answer']=r.terrain.take(job['ticket'])

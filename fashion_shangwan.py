@@ -67,7 +67,8 @@ KITE_ROPE = 400874
 FIREWORK_COOLDOWNS = {2: 30, 37: 30}
 SNOW_SLED = 4296
 GALLOP_START, GALLOP_STOP = 1110001, 1110002
-GALLOP_SPELLS = frozenset((GALLOP_START, GALLOP_STOP))
+MOUNT_JUMP = 1109001
+GALLOP_SPELLS = frozenset((GALLOP_START, GALLOP_STOP, MOUNT_JUMP))
 TEETERBOARD_ID = 4049
 TEETERBOARD_MENU = 400460
 SNOWBALL_FASHION = 3142
@@ -819,6 +820,16 @@ def cast_gallop(summons, scope, request):
     store = summons.c.active[2].store
     actor = scope[0]
     spell, flow, direction = (request[key] for key in ('spell_id', 'request_flow', 'caster_direction'))
+    if spell == MOUNT_JUMP:
+        from native_buff_protocol import build_buff_add
+        before = entry.fresh_state(scope)
+        if not mount_replacement_allowed(entry, before):
+            raise ValueError('请先骑乘坐骑再跳跃')
+        entry.serial = (entry.serial + 1) & 0xffffffff
+        return [
+            build_cast_visual_probe(spell, actor, flow, routine=1, caster_direction=direction),
+            build_buff_add(actor, 11019, actor, entry.serial, 2000),
+        ]
     before = entry.fresh_state(scope)
     fashion_ride = before['status'].get(FASHION_RIDE)
     normal_ride = fashion_ride is None and mount_replacement_allowed(entry, before)
@@ -853,7 +864,6 @@ def cast_gallop(summons, scope, request):
         state = stage(entry, state, context, packets)
     state['version'] += 1
     packets.append(build_cast_visual_probe(spell, actor, flow, routine=1, caster_direction=direction))
-    store._commit(deepcopy(store.state))
     entry.cancel('other_accepted_cast')
     entry.state, entry.scope, entry.serial = state, scope, worker.serial
     return packets
