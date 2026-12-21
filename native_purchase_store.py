@@ -673,152 +673,166 @@ class PurchaseStore:
         if legacy_bag and any(type(i.position) is not int or not 0<=i.position<ORDINARY_SLOTS for i in result):raise PurchaseError('Invalid legacy ordinary bag position')
         return result
 
-    def _validate(self,s):
+    def _validate(self,s,prev=None):
         if not isinstance(s,State) or type(s.items) is not list or type(s.equipped) is not list or len(s.equipped)>128:raise PurchaseError('Invalid state')
-        try:social_state.validate(s.social,actor=self.actor)
-        except ValueError as error:raise PurchaseError(str(error))from error
-        try:partner_state.validate(s.partners)
-        except ValueError as error:raise PurchaseError(str(error))from error
-        try:child_state.validate(s.children)
-        except ValueError as error:raise PurchaseError(str(error))from error
+        if prev is None or s.social!=prev.social:
+            try:social_state.validate(s.social,actor=self.actor)
+            except ValueError as error:raise PurchaseError(str(error))from error
+        if prev is None or s.partners!=prev.partners:
+            try:partner_state.validate(s.partners)
+            except ValueError as error:raise PurchaseError(str(error))from error
+        if prev is None or s.children!=prev.children:
+            try:child_state.validate(s.children)
+            except ValueError as error:raise PurchaseError(str(error))from error
         if type(s.xinfa_fragments)is not list or len(s.xinfa_fragments)>65536:raise PurchaseError('Invalid Dongjian container9 size')
         if type(s.wenxin_collection)is not list or len(s.wenxin_collection)>COLLECTION_SLOTS:raise PurchaseError('Invalid 文心武学收藏容量')
-        from housing_furniture import BLUEPRINT_BY_FURNITURE,MAX_COUNT
-        from housing_template_books import (AUTO_TEMPLATE_ONE_FURNITURE, assets as villa_book_assets,
-                                             validate_templates, unlock_books)
-        from housing_villa_catalog import furniture as villa_catalog_furniture, variant_materials, level_materials
-        villa_catalog = villa_catalog_furniture()
-        if type(s.furniture) is not dict or any(type(tid) is not int or
-                (tid not in BLUEPRINT_BY_FURNITURE and tid not in villa_book_assets()[1]
-                 and tid not in AUTO_TEMPLATE_ONE_FURNITURE
-                 and tid not in variant_materials()
-                 and tid not in level_materials()
-                 and tid not in native_island_effigy.warehouse_ids()
-                 and str(tid) not in unlock_books()['recipes']
-                 and not (tid in villa_catalog and villa_catalog[tid].get('bVillaOnly') == 'TRUE'))
-                for tid in s.furniture):
-            raise PurchaseError('Invalid housing furniture catalog')
-        try:validate_templates(s.villa_templates)
-        except ValueError as error:raise PurchaseError(str(error))from error
-        from housing_villa_schemes import validate as validate_villa_schemes
-        try:validate_villa_schemes(s.villa_schemes)
-        except ValueError as error:raise PurchaseError(str(error))from error
-        for amount in s.furniture.values():
-            integer(amount,0,MAX_COUNT,'housing furniture count')
-        if s.villa_furniture != {}:
-            from housing_villa_placement import validate as validate_villa_furniture
-            try:validate_villa_furniture(s.villa_furniture,s.furniture)
+        if prev is None or s.furniture!=prev.furniture or s.villa_templates!=prev.villa_templates or s.villa_schemes!=prev.villa_schemes or s.villa_furniture!=prev.villa_furniture or s.sumeru_furniture!=prev.sumeru_furniture:
+            from housing_furniture import BLUEPRINT_BY_FURNITURE,MAX_COUNT
+            from housing_template_books import (AUTO_TEMPLATE_ONE_FURNITURE, assets as villa_book_assets,
+                                                 validate_templates, unlock_books)
+            from housing_villa_catalog import furniture as villa_catalog_furniture, variant_materials, level_materials
+            villa_catalog = villa_catalog_furniture()
+            if type(s.furniture) is not dict or any(type(tid) is not int or
+                    (tid not in BLUEPRINT_BY_FURNITURE and tid not in villa_book_assets()[1]
+                     and tid not in AUTO_TEMPLATE_ONE_FURNITURE
+                     and tid not in variant_materials()
+                     and tid not in level_materials()
+                     and tid not in native_island_effigy.warehouse_ids()
+                     and str(tid) not in unlock_books()['recipes']
+                     and not (tid in villa_catalog and villa_catalog[tid].get('bVillaOnly') == 'TRUE'))
+                    for tid in s.furniture):
+                raise PurchaseError('Invalid housing furniture catalog')
+            try:validate_templates(s.villa_templates)
             except ValueError as error:raise PurchaseError(str(error))from error
-        if s.sumeru_furniture != {}:
-            from housing_sumeru_placement import validate as validate_sumeru_furniture
-            try:validate_sumeru_furniture(s.sumeru_furniture,s.furniture,self.actor)
+            from housing_villa_schemes import validate as validate_villa_schemes
+            try:validate_villa_schemes(s.villa_schemes)
             except ValueError as error:raise PurchaseError(str(error))from error
-        from native_bag_expansion import capacity,validate_history as validate_bag_history
-        try:
-            identity_state.validate_progress(s.identity)
-            if type(s.bag_slots) is not int or s.bag_slots!=capacity(s):raise ValueError('Bag capacity differs from original bags and pet skills')
-            validate_bag_history(s.bag_expansion_history)
-        except ValueError as error:raise PurchaseError(str(error)) from error
-        if len(s.items)>total_slots(s.bag_slots):raise PurchaseError('Invalid expanded bag size')
-        from native_rare_bag import validate as validate_rare_items
-        slots=set();guids=validate_rare_items(s.rare_items,self.policies)
-        cloud_guids=native_cloud_city_bag.validate(s.cloud_city_items,self.policies)
-        if guids & cloud_guids:raise PurchaseError('Duplicate GUID across special bags')
-        guids.update(cloud_guids)
-        for item,is_equipped,is_installed,is_fragment,in_collection in ([(i,False,False,False,False) for i in s.items]+
-                [(i,True,False,False,False) for i in s.equipped]+[(i,False,True,False,False) for i in s.installed_bags]+
-                [(i,False,False,True,False)for i in s.xinfa_fragments]+[(i,False,False,False,True)for i in s.wenxin_collection]):
-            if is_equipped and type(item) is not EquipmentItem:raise PurchaseError('Only equipment may occupy equipment container')
-            if is_fragment and (type(item)is not NormalItem or item.subtype!=13):raise PurchaseError('Only original Xinfa fragments may occupy container9')
-            if in_collection and (type(item)is not EquipmentItem or item.wenxin is None):raise PurchaseError('武学收藏必须是已鉴定文心武学')
-            r=row(item);p=self.policies.get(item.template_id)
-            integer(item.template_id,1,2**32-1,'template')
-            if p is None or r['kind']!=p.kind:raise PurchaseError('Unknown item template or kind')
-            integer(item.guid,1,2**64-1,'GUID');integer(item.position,0,COLLECTION_SLOTS-1 if in_collection else 65535 if is_fragment else 7 if is_installed else 255 if is_equipped else total_slots(s.bag_slots)-1,'position')
-            if not (is_equipped or is_installed or is_fragment or in_collection) and not valid_item_position(item,item.position,s.bag_slots):raise PurchaseError('Invalid original ordinary/special bag position')
-            integer(item.flags,0,255,'flag')
-            integer(item.use_count,0,p.use_count,'remaining item uses')
-            integer(item.expire_time,0,2**32-1,'item expire time')
-            integer(item.expire_duration,0,2**32-1,'item expire duration')
-            containers=(COLLECTION_CONTAINER,) if in_collection else (9,) if is_fragment else (3,) if is_installed else (1,7,8,52) if is_equipped else (2,)
-            if type(item.container) is not int or item.container not in containers or item.flags not in p.allowed_flags:raise PurchaseError('Container or binding policy')
-            if type(item)is EquipmentItem and item.wenxin is not None:
-                if item.container not in (2,COLLECTION_CONTAINER) or item.lingshi is not None:raise PurchaseError('Invalid 文心武学 container or extension')
-                from wenxin_item import validate_item as validate_wenxin
-                try:validate_wenxin(item.template_id,item.wenxin)
-                except ValueError as error:raise PurchaseError(str(error)) from error
-            if item.container in (1,8):
-                if item.lingshi is not None:raise PurchaseError('Invalid ordinary equipment slot/extension')
-                if item.position>=16:
-                    from native_equipment_catalog import catalog as equipment_catalog
-                    try:appearance=equipment_catalog().row(item.template_id)
-                    except ValueError as error:raise PurchaseError('Unknown physical appearance')from error
-                    if (not appearance.get('legacy_appearance')or item.position not in appearance['allowed_slots']or item.container not in appearance['allowed_containers']or
-                        bool(item.expire_time)!=(appearance['expire_type'] in (2,3))or item.expire_duration or not(item.flags&1)):raise PurchaseError('Invalid original physical appearance/clock')
-            if item.container==7:
-                from identity_tools import row as tool_row
-                try:
-                    resource=tool_row(item.template_id)
-                    if item.lingshi is not None or item.position not in resource['equipment']['positions']:raise ValueError('Identity tool slot mismatch')
-                except ValueError as error:raise PurchaseError('Invalid original identity equipment') from error
-            if item.container==52:
-                if item.lingshi is None or item.position>=12:raise PurchaseError('Invalid Lingshi equipment slot')
-                from native_lingshi_catalog import tables,enum_slot,validate_template_item
-                try:
-                    validate_template_item(item.template_id,item.lingshi)
-                    template=next(r for r in tables()['LingshiTable'] if int(r['iItemId'])==item.template_id)
-                    if enum_slot(template['eSlotType'])!=item.position:raise ValueError('Lingshi slot mismatch')
-                except (ValueError,StopIteration) as error:raise PurchaseError('Invalid original Lingshi slot/template') from error
-            slot=(item.container,item.position)
-            if slot in slots or item.guid in guids:raise PurchaseError('Duplicate GUID/slot')
-            slots.add(slot);guids.add(item.guid)
-            if p.kind=='normal':
-                integer(item.count,1,p.stack_limit,'stack count')
-                integer(item.furniture_fs,-2**31,2**31-1,'furniture fs')
-                if item.subtype not in (0,1,2,13,14,15,17) or type(item.subtype) is not int:raise PurchaseError('Unsupported normal extension')
-                if type(item) is not NormalItem:raise PurchaseError('Ship part extension requires the ship-part warehouse')
-                if item.subtype==2:
-                    from housing_deed_item import validate_item
-                    try:validate_item(item)
-                    except ValueError as error:raise PurchaseError(str(error)) from error
-                elif item.house_deed is not None:raise PurchaseError('House deed data on unrelated normal extension')
-                if item.subtype==14:
-                    from housing_villa_item import validate_item
-                    try:validate_item(item)
-                    except ValueError as error:raise PurchaseError(str(error))from error
-                elif item.villa_furniture is not None:raise PurchaseError('Villa furniture data on unrelated normal extension')
-                if item.subtype==15:
-                    from affix_card_item import validate_item
-                    try:validate_item(item.template_id,item.affix_card)
-                    except ValueError as error:raise PurchaseError(str(error))from error
-                elif item.affix_card is not None:raise PurchaseError('Affix card data on unrelated normal extension')
-                if item.subtype==13:
-                    from xinfa_fragment_item import validate_item
-                    try:
-                        validate_item(item.template_id,item.xinfa_fragment)
-                        if item.count!=1 or item.fish_weight or item.use_count:raise ValueError('Xinfa fragment must be an independent original extended item')
-                    except ValueError as error:raise PurchaseError(str(error))from error
-                elif item.xinfa_fragment is not None:raise PurchaseError('Xinfa fragment data on unrelated normal extension')
-                if item.subtype==17:
-                    from identity_pet_cage_extension import validate_item
-                    try:
-                        validate_item(item.template_id,item.pet_pro)
-                        if item.count!=1 or item.fish_weight or item.use_count:raise ValueError('Pet cage must be an independent original extended item')
-                        if any(item.pet_pro[k]!=self.actor for k in ('invitor_actor','acceptor_actor')):raise ValueError('Foreign local pet cage owner')
-                    except ValueError as error:raise PurchaseError(str(error)) from error
-                elif item.pet_pro is not None:raise PurchaseError('Pet data on non-pet normal extension')
-                integer(item.fish_weight,0,2**31-1,'fish weight')
-                if item.fish_weight:
-                    if item.template_id not in fish_templates():raise PurchaseError('Weight on nonfish template')
-            else:
-                integer(item.durability,0,p.durability,'item durability')
-                from identity_craft_affixes import validate_item_fields as validate_affixes
-                try:validate_affixes(item.affixes,item.affix_additions,item.affix_reset_id)
+            for amount in s.furniture.values():
+                integer(amount,0,MAX_COUNT,'housing furniture count')
+            if s.villa_furniture != {}:
+                from housing_villa_placement import validate as validate_villa_furniture
+                try:validate_villa_furniture(s.villa_furniture,s.furniture)
                 except ValueError as error:raise PurchaseError(str(error))from error
-                if item.lingshi is not None:
-                    from lingshi_protocol import validate_item
-                    try:validate_item(item.lingshi)
+            if s.sumeru_furniture != {}:
+                from housing_sumeru_placement import validate as validate_sumeru_furniture
+                try:validate_sumeru_furniture(s.sumeru_furniture,s.furniture,self.actor)
+                except ValueError as error:raise PurchaseError(str(error))from error
+        if prev is None or s.identity!=prev.identity or s.bag_slots!=prev.bag_slots or s.bag_expansion_history!=prev.bag_expansion_history or s.installed_bags!=prev.installed_bags or s.partners!=prev.partners:
+            from native_bag_expansion import capacity,validate_history as validate_bag_history
+            try:
+                identity_state.validate_progress(s.identity)
+                if type(s.bag_slots) is not int or s.bag_slots!=capacity(s):raise ValueError('Bag capacity differs from original bags and pet skills')
+                validate_bag_history(s.bag_expansion_history)
+            except ValueError as error:raise PurchaseError(str(error)) from error
+        if len(s.items)>total_slots(s.bag_slots):raise PurchaseError('Invalid expanded bag size')
+        _cached_guids=getattr(self,'_cached_bag_guids',None)
+        _bags_unchanged=(prev is not None and _cached_guids is not None and s.bag_slots==prev.bag_slots and s.items==prev.items
+            and s.equipped==prev.equipped and s.installed_bags==prev.installed_bags
+            and s.xinfa_fragments==prev.xinfa_fragments and s.wenxin_collection==prev.wenxin_collection
+            and s.rare_items==prev.rare_items and s.cloud_city_items==prev.cloud_city_items)
+        if _bags_unchanged:
+            guids=set(_cached_guids)
+        else:
+            from native_rare_bag import validate as validate_rare_items
+            slots=set();guids=validate_rare_items(s.rare_items,self.policies)
+            cloud_guids=native_cloud_city_bag.validate(s.cloud_city_items,self.policies)
+            if guids & cloud_guids:raise PurchaseError('Duplicate GUID across special bags')
+            guids.update(cloud_guids)
+            for item,is_equipped,is_installed,is_fragment,in_collection in ([(i,False,False,False,False) for i in s.items]+
+                    [(i,True,False,False,False) for i in s.equipped]+[(i,False,True,False,False) for i in s.installed_bags]+
+                    [(i,False,False,True,False)for i in s.xinfa_fragments]+[(i,False,False,False,True)for i in s.wenxin_collection]):
+                if is_equipped and type(item) is not EquipmentItem:raise PurchaseError('Only equipment may occupy equipment container')
+                if is_fragment and (type(item)is not NormalItem or item.subtype!=13):raise PurchaseError('Only original Xinfa fragments may occupy container9')
+                if in_collection and (type(item)is not EquipmentItem or item.wenxin is None):raise PurchaseError('武学收藏必须是已鉴定文心武学')
+                r=row(item);p=self.policies.get(item.template_id)
+                integer(item.template_id,1,2**32-1,'template')
+                if p is None or r['kind']!=p.kind:raise PurchaseError('Unknown item template or kind')
+                integer(item.guid,1,2**64-1,'GUID');integer(item.position,0,COLLECTION_SLOTS-1 if in_collection else 65535 if is_fragment else 7 if is_installed else 255 if is_equipped else total_slots(s.bag_slots)-1,'position')
+                if not (is_equipped or is_installed or is_fragment or in_collection) and not valid_item_position(item,item.position,s.bag_slots):raise PurchaseError('Invalid original ordinary/special bag position')
+                integer(item.flags,0,255,'flag')
+                integer(item.use_count,0,p.use_count,'remaining item uses')
+                integer(item.expire_time,0,2**32-1,'item expire time')
+                integer(item.expire_duration,0,2**32-1,'item expire duration')
+                containers=(COLLECTION_CONTAINER,) if in_collection else (9,) if is_fragment else (3,) if is_installed else (1,7,8,52) if is_equipped else (2,)
+                if type(item.container) is not int or item.container not in containers or item.flags not in p.allowed_flags:raise PurchaseError('Container or binding policy')
+                if type(item)is EquipmentItem and item.wenxin is not None:
+                    if item.container not in (2,COLLECTION_CONTAINER) or item.lingshi is not None:raise PurchaseError('Invalid 文心武学 container or extension')
+                    from wenxin_item import validate_item as validate_wenxin
+                    try:validate_wenxin(item.template_id,item.wenxin)
                     except ValueError as error:raise PurchaseError(str(error)) from error
+                if item.container in (1,8):
+                    if item.lingshi is not None:raise PurchaseError('Invalid ordinary equipment slot/extension')
+                    if item.position>=16:
+                        from native_equipment_catalog import catalog as equipment_catalog
+                        try:appearance=equipment_catalog().row(item.template_id)
+                        except ValueError as error:raise PurchaseError('Unknown physical appearance')from error
+                        if (not appearance.get('legacy_appearance')or item.position not in appearance['allowed_slots']or item.container not in appearance['allowed_containers']or
+                            bool(item.expire_time)!=(appearance['expire_type'] in (2,3))or item.expire_duration or not(item.flags&1)):raise PurchaseError('Invalid original physical appearance/clock')
+                if item.container==7:
+                    from identity_tools import row as tool_row
+                    try:
+                        resource=tool_row(item.template_id)
+                        if item.lingshi is not None or item.position not in resource['equipment']['positions']:raise ValueError('Identity tool slot mismatch')
+                    except ValueError as error:raise PurchaseError('Invalid original identity equipment') from error
+                if item.container==52:
+                    if item.lingshi is None or item.position>=12:raise PurchaseError('Invalid Lingshi equipment slot')
+                    from native_lingshi_catalog import tables,enum_slot,validate_template_item
+                    try:
+                        validate_template_item(item.template_id,item.lingshi)
+                        template=next(r for r in tables()['LingshiTable'] if int(r['iItemId'])==item.template_id)
+                        if enum_slot(template['eSlotType'])!=item.position:raise ValueError('Lingshi slot mismatch')
+                    except (ValueError,StopIteration) as error:raise PurchaseError('Invalid original Lingshi slot/template') from error
+                slot=(item.container,item.position)
+                if slot in slots or item.guid in guids:raise PurchaseError('Duplicate GUID/slot')
+                slots.add(slot);guids.add(item.guid)
+                if p.kind=='normal':
+                    integer(item.count,1,p.stack_limit,'stack count')
+                    integer(item.furniture_fs,-2**31,2**31-1,'furniture fs')
+                    if item.subtype not in (0,1,2,13,14,15,17) or type(item.subtype) is not int:raise PurchaseError('Unsupported normal extension')
+                    if type(item) is not NormalItem:raise PurchaseError('Ship part extension requires the ship-part warehouse')
+                    if item.subtype==2:
+                        from housing_deed_item import validate_item
+                        try:validate_item(item)
+                        except ValueError as error:raise PurchaseError(str(error)) from error
+                    elif item.house_deed is not None:raise PurchaseError('House deed data on unrelated normal extension')
+                    if item.subtype==14:
+                        from housing_villa_item import validate_item
+                        try:validate_item(item)
+                        except ValueError as error:raise PurchaseError(str(error))from error
+                    elif item.villa_furniture is not None:raise PurchaseError('Villa furniture data on unrelated normal extension')
+                    if item.subtype==15:
+                        from affix_card_item import validate_item
+                        try:validate_item(item.template_id,item.affix_card)
+                        except ValueError as error:raise PurchaseError(str(error))from error
+                    elif item.affix_card is not None:raise PurchaseError('Affix card data on unrelated normal extension')
+                    if item.subtype==13:
+                        from xinfa_fragment_item import validate_item
+                        try:
+                            validate_item(item.template_id,item.xinfa_fragment)
+                            if item.count!=1 or item.fish_weight or item.use_count:raise ValueError('Xinfa fragment must be an independent original extended item')
+                        except ValueError as error:raise PurchaseError(str(error))from error
+                    elif item.xinfa_fragment is not None:raise PurchaseError('Xinfa fragment data on unrelated normal extension')
+                    if item.subtype==17:
+                        from identity_pet_cage_extension import validate_item
+                        try:
+                            validate_item(item.template_id,item.pet_pro)
+                            if item.count!=1 or item.fish_weight or item.use_count:raise ValueError('Pet cage must be an independent original extended item')
+                            if any(item.pet_pro[k]!=self.actor for k in ('invitor_actor','acceptor_actor')):raise ValueError('Foreign local pet cage owner')
+                        except ValueError as error:raise PurchaseError(str(error)) from error
+                    elif item.pet_pro is not None:raise PurchaseError('Pet data on non-pet normal extension')
+                    integer(item.fish_weight,0,2**31-1,'fish weight')
+                    if item.fish_weight:
+                        if item.template_id not in fish_templates():raise PurchaseError('Weight on nonfish template')
+                else:
+                    integer(item.durability,0,p.durability,'item durability')
+                    from identity_craft_affixes import validate_item_fields as validate_affixes
+                    try:validate_affixes(item.affixes,item.affix_additions,item.affix_reset_id)
+                    except ValueError as error:raise PurchaseError(str(error))from error
+                    if item.lingshi is not None:
+                        from lingshi_protocol import validate_item
+                        try:validate_item(item.lingshi)
+                        except ValueError as error:raise PurchaseError(str(error)) from error
+            self._cached_bag_guids=frozenset(guids)
         if type(s.wallets) is not dict:raise PurchaseError('Invalid wallets')
         for k,v in s.wallets.items():token(k,'currency',64);integer(v,0,MAX_MONEY,'balance')
         if type(s.receipts) is not dict or len(s.receipts)>MAX_RECEIPTS:raise PurchaseError('Receipt bound')
@@ -1320,19 +1334,27 @@ class PurchaseStore:
         if current!=self.persisted_sha256:
             raise PurchaseError('角色存档已在其他会话更新，请重新登录。')
 
-    def _serialize(self,s):
-        self._validate(s);wall=self.wall_clock();mono=self.mono_clock()
+    def _serialize(self,s,prev=None):
+        self._validate(s,prev=prev);wall=self.wall_clock();mono=self.mono_clock()
         doc=self._legacy_shell(s,wall,mono)
-        doc.update(schema=SCHEMA,version=VERSION,items=sorted(map(row,s.items),key=lambda r:r['position']),
-                   equipped=sorted(map(row,s.equipped),key=lambda r:r['position']),
+        rc=getattr(self,'_row_cache',None)
+        if rc is None:rc={};self._row_cache=rc
+        def _rows(key,lst):
+            hit=rc.get(key)
+            if hit is not None and hit[0]==lst:return hit[1]
+            res=sorted(map(row,lst),key=lambda r:r['position'])
+            rc[key]=(list(lst),res)
+            return res
+        doc.update(schema=SCHEMA,version=VERSION,items=_rows('items',s.items),
+                   equipped=_rows('equipped',s.equipped),
                    fashion_owned={str(k):v for k,v in sorted(s.fashion_owned.items())},
                    fashion_sets={str(k):v for k,v in sorted(s.fashion_sets.items())},fashion_active=s.fashion_active,
                    wallets=s.wallets,receipts=s.receipts,next_guid=s.next_guid,gm_history=s.gm_history,
                    shenbing=encode_progress(s.shenbing),shenbing_history=s.shenbing_history,
                    cultivation=s.cultivation,cultivation_history=s.cultivation_history,travel=s.travel,identity=s.identity,
-                   bag_slots=s.bag_slots,installed_bags=sorted(map(row,s.installed_bags),key=lambda r:r['position']),
+                   bag_slots=s.bag_slots,installed_bags=_rows('installed_bags',s.installed_bags),
                    bag_expansion_history=s.bag_expansion_history,skill_books=s.skill_books,shenbing_runtime=s.shenbing_runtime,
-                   xinfa_fragments=sorted(map(row,s.xinfa_fragments),key=lambda r:r['position']),
+                   xinfa_fragments=_rows('xinfa_fragments',s.xinfa_fragments),
                    fitting_lottery=s.fitting_lottery,fashion_encore=s.fashion_encore,weekly_calendar=s.weekly_calendar,
                    actor_experience=s.actor_experience,daily_calendar=s.daily_calendar,welfare=s.welfare,
                    fashion_dyes={str(k):v for k,v in sorted(s.fashion_dyes.items())},membership=s.membership,monthly_welfare=s.monthly_welfare,
@@ -1541,8 +1563,15 @@ class PurchaseStore:
     def _commit(self,s,*,duel_victory=None,manor_victory=None,manor_kill_counts=None):
         with purchase_save_guard:
             _recover_family_save(self.path.parent)
-            if _save_digest(_read_purchase_bytes(self.path))!=self.persisted_sha256:
-                raise PurchaseError('角色存档已在其他会话更新，请重新登录。')
+            try:
+                _st=self.path.stat()
+                _stat_sig=(_st.st_mtime_ns,_st.st_size)
+            except OSError:
+                _stat_sig=None
+            if _stat_sig is None or _stat_sig!=getattr(self,'_persisted_stat',None):
+                if _save_digest(_read_purchase_bytes(self.path))!=self.persisted_sha256:
+                    raise PurchaseError('角色存档已在其他会话更新，请重新登录。')
+                self._persisted_stat=_stat_sig
             if s._social_revision!=self.social_revision:
                 raise PurchaseError('帮派成员身份已更新，请重新发起当前操作。')
             if s is self.state:s=copy.deepcopy(s)
@@ -1559,18 +1588,32 @@ class PurchaseStore:
                 if manor_kill_counts:
                     # 新回执可能已包含在受方存档中，消费后再用历史记录补下限。
                     restore_historical_counts(s, 212, manor_kill_counts)
-                record_changes(self.state,s,self)
-                if outbox is None and self._noop_commit_eligible and self.persisted_sha256 is not None and s==self.state:
+                _prev_valid=self.state if self._noop_commit_eligible and self.persisted_sha256 is not None else None
+                if outbox is None and _prev_valid is not None and s==self.state:
                     self.state=s
                     committed=True
                     return
-                data=self._serialize(s)
+                _only_powers=(outbox is None and _prev_valid is not None
+                    and s.travel==_prev_valid.travel and s.items==_prev_valid.items
+                    and s.equipped==_prev_valid.equipped and s.wallets==_prev_valid.wallets
+                    and s.cultivation==_prev_valid.cultivation and s.partners==_prev_valid.partners
+                    and s.children==_prev_valid.children and s.social==_prev_valid.social
+                    and s.identity==_prev_valid.identity and s.fashion_owned==_prev_valid.fashion_owned
+                    and s.achievements==_prev_valid.achievements)
+                if not _only_powers:
+                    record_changes(self.state,s,self)
+                data=self._serialize(s,prev=_prev_valid)
                 digest=_save_digest(data)
                 if outbox is not None:
                     journal_rows=begin(self.path,self.persisted_sha256,data,outbox)
                 elif digest!=self.persisted_sha256:_replace_purchase_bytes(self.path,data)
                 self.state=s
                 self.persisted_sha256=digest
+                try:
+                    _st2=self.path.stat()
+                    self._persisted_stat=(_st2.st_mtime_ns,_st2.st_size)
+                except OSError:
+                    self._persisted_stat=None
                 self._noop_commit_eligible=True
                 committed=True
                 if outbox is not None:
