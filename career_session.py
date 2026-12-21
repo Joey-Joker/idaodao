@@ -1807,7 +1807,7 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 if (mid==0x4e25 and self.instances is not None and self.instances.context is not None
                         and 'drunk_visit' not in self.instances.context
                         and not self.active[2].store.state.travel.get('pending')):
-                    from travel_protocol import decode_teleport, teleport_response
+                    from static.travel.travel_protocol import decode_teleport, teleport_response
                     from native_travel import route as travel_route
                     try:
                         cmd=decode_teleport(inner,self.travel.actor)
@@ -3240,6 +3240,11 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                     if self.world_mobs and self.world_mobs.league_cannons is not None:self.world_mobs.league_cannons.close()
                     if self.portal:self.portal.close();self.portal=None
             finally:
+                if len(self.active)>2:
+                    _flusher=getattr(self.active[2].store,'flush',None)
+                    if callable(_flusher):
+                        try:_flusher()
+                        except Exception:pass
                 self.connection=None
                 self._request_observations.clear()
                 if self._azhu_scheduler is not None:self._azhu_scheduler.close();self._azhu_scheduler=None

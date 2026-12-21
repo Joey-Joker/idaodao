@@ -344,7 +344,7 @@ class ReplaySession:
                 packets=handler.decorate_replies(mid,packets)
         return packets
 
-    def next_skill_poll_delay(self,*,maximum=.02):
+    def next_skill_poll_delay(self,*,maximum=.008):
         delay=maximum
         for handler in self.handlers:
             reader=getattr(handler,'next_skill_poll_delay',None)
@@ -428,6 +428,7 @@ class LocalServer:
         self.lock = threading.RLock()
         self._log_stream = None
         self._log_closed = False
+        self._log_last_flush = 0.0
         self.log_write_error = None
         self.connections_lock = threading.Lock()
         self.control_lock = threading.Lock()
@@ -452,7 +453,10 @@ class LocalServer:
                 if self._log_stream is None:
                     self._log_stream = self.log_path.open('a', encoding='utf-8')
                 self._log_stream.write(line)
-                self._log_stream.flush()
+                now_mono = time.monotonic()
+                if kind not in ('response', 'scheduled_response') or (now_mono - self._log_last_flush) >= 0.5:
+                    self._log_stream.flush()
+                    self._log_last_flush = now_mono
             except OSError as error:
                 import logging
                 self.log_write_error=(kind,error)
@@ -533,6 +537,10 @@ class LocalServer:
         # A factory may capture a shared registry, but must return fresh handlers.
         def emit(kind,**fields):self.emit(kind,connection_id=connection_id,**fields)
         connection.settimeout(RESPONSE_SEND_TIMEOUT)
+        try:
+            connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
         counts=Counter();session=None;handlers=()
         try:
             if address[0] != '127.0.0.1':raise ValueError('Non-loopback peer rejected')

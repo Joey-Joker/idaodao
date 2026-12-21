@@ -549,6 +549,7 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
             team_registry=Registry()
             youyu_casts=Casts(Peers(team_registry))
             player_combat=PlayerCombatService(youyu_casts)
+            os.environ.setdefault('TD_DEFERRED_SAVE', '1')
             local_server = LocalServer(record['snapshot'], RUNS / (token+'.server.jsonl'),
                                        lambda emit:create_handlers(record['snapshot'],emit,terrain=terrain.new_bridge(),autoselect_actor=native_actor,team_registry=team_registry,youyu_casts=youyu_casts,player_combat=player_combat))
             terrain=TerrainRoutes(local_server.port)

@@ -127,10 +127,7 @@ class Wanxiangsheng:
             bonus = self.spec['weak_bonus']
             return replace(
                 combatant,
-                outer_attack_min=int(combatant.outer_attack_min * bonus),
-                outer_attack_max=int(combatant.outer_attack_max * bonus),
-                inner_attack_min=int(combatant.inner_attack_min * bonus),
-                inner_attack_max=int(combatant.inner_attack_max * bonus),
+                outgoing_hp_multiplier=combatant.outgoing_hp_multiplier * bonus,
                 adapter_notes=(*combatant.adapter_notes, 'wanxiangsheng-weak'),
             )
         return combatant

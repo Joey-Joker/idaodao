@@ -360,6 +360,11 @@ def commit_role_edit(store, proposed, roles_data):
     proposed._social_revision = store.social_revision
     store.state = proposed
     store.persisted_sha256 = after
+    store._dirty = False
+    store._last_flushed_state = proposed
+    if getattr(store, '_flush_timer', None) is not None:
+        store._flush_timer.cancel()
+        store._flush_timer = None
     _finish_family_save(journal, rows)
 
 @dataclass(frozen=True)
@@ -589,6 +594,10 @@ class PurchaseStore:
             self.persisted_sha256=_save_digest(raw)
             self._noop_commit_eligible=False
             self._duel_recovery_enabled=False
+            self._dirty=False
+            self._flush_timer=None
+            self._last_flushed_state=None
+            self._deferred_writeback_interval=2.0 if os.environ.get('TD_DEFERRED_SAVE')=='1' else 0.0
             self.social_revision=0
             if raw is None:
                 from achievement_duel_store import has_pending
@@ -1560,7 +1569,48 @@ class PurchaseStore:
         if len(data)>MAX_BYTES:raise PurchaseError('Purchase save exceeds size bound')
         return data
 
-    def _commit(self,s,*,duel_victory=None,manor_victory=None,manor_kill_counts=None):
+    def enable_deferred_writeback(self, interval=2.0):
+        with purchase_save_guard:
+            self._deferred_writeback_interval = float(interval)
+
+    def _schedule_deferred_flush(self):
+        if self._flush_timer is not None or self._deferred_writeback_interval <= 0:
+            return
+        timer = threading.Timer(self._deferred_writeback_interval, self._deferred_flush_cb)
+        timer.daemon = True
+        self._flush_timer = timer
+        timer.start()
+
+    def _deferred_flush_cb(self):
+        try:
+            self.flush()
+        except Exception:
+            pass
+
+    def flush(self):
+        with purchase_save_guard:
+            timer = self._flush_timer
+            self._flush_timer = None
+            if timer is not None:
+                timer.cancel()
+            if not self._dirty:
+                return False
+            prev = self._last_flushed_state if self.persisted_sha256 is not None else None
+            data = self._serialize(self.state, prev=prev)
+            digest = _save_digest(data)
+            if digest != self.persisted_sha256:
+                _replace_purchase_bytes(self.path, data)
+            self.persisted_sha256 = digest
+            self._last_flushed_state = self.state
+            self._dirty = False
+            try:
+                st = self.path.stat()
+                self._persisted_stat = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                self._persisted_stat = None
+            return True
+
+    def _commit(self,s,*,duel_victory=None,manor_victory=None,manor_kill_counts=None,force_sync=False):
         with purchase_save_guard:
             _recover_family_save(self.path.parent)
             try:
@@ -1602,6 +1652,17 @@ class PurchaseStore:
                     and s.achievements==_prev_valid.achievements)
                 if not _only_powers:
                     record_changes(self.state,s,self)
+                if outbox is None and not force_sync and self._deferred_writeback_interval > 0:
+                    self._validate(s,prev=_prev_valid)
+                    self.state=s
+                    self._noop_commit_eligible=True
+                    self._dirty=True
+                    committed=True
+                    self._schedule_deferred_flush()
+                    return
+                if self._flush_timer is not None:
+                    self._flush_timer.cancel()
+                    self._flush_timer=None
                 data=self._serialize(s,prev=_prev_valid)
                 digest=_save_digest(data)
                 if outbox is not None:
@@ -1609,6 +1670,8 @@ class PurchaseStore:
                 elif digest!=self.persisted_sha256:_replace_purchase_bytes(self.path,data)
                 self.state=s
                 self.persisted_sha256=digest
+                self._last_flushed_state=s
+                self._dirty=False
                 try:
                     _st2=self.path.stat()
                     self._persisted_stat=(_st2.st_mtime_ns,_st2.st_size)
