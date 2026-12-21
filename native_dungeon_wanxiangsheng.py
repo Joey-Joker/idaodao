@@ -106,8 +106,19 @@ class Wanxiangsheng:
             return 600.0 <= dist <= 2500.0
         return None
 
+    def quote(self, sid, npc, defender, *, policy=None, rng=None, now=None, **incoming_args):
+        return self.r.attack_provider.quote_npc_attack(
+            self.r.context['map_id'], self.boss_id, sid, npc, defender,
+            policy=policy, rng=rng, now=now, **incoming_args,
+        )
+
     def block(self, job, position, plan):
         return None
+
+    def cleanup(self, reason=None):
+        self.weak_until = 0.0
+        self.weak_cd_until = 0.0
+        return []
 
     def project(self, combatant):
         if not self.active() or 'wanxiangsheng-weak' in combatant.adapter_notes:
@@ -124,9 +135,11 @@ class Wanxiangsheng:
             )
         return combatant
 
-    def poll(self, position, now):
+    def poll(self, position=None, now=None):
         if not self.active():
             return []
+        if now is None:
+            now = self.r.clock()
         packets = []
         hp_cur, hp_max = self.boss['hp']
         if hp_max > 0:
