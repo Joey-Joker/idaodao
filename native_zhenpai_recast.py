@@ -102,6 +102,16 @@ def finalize(controller,plan):
     return plan
 
 
+def _cd_override_ms(controller=None,owner=None):
+    for obj in (owner,getattr(controller,'_career_cast_owner',None),getattr(controller,'_town_cooldown_owner',None)):
+        store=getattr(obj,'store',None)
+        if store is not None and getattr(store,'state',None) is not None:
+            ov=store.state.travel.get('skill_cd_overrides',{}).get('zhenpai')
+            if type(ov) is int and ov>=0:return ov*1000
+            return None
+    return None
+
+
 def charge_metadata(controller,plan,mp,cd):
     value=plan.get('_town_window')
     if value is None:return mp,cd,False
@@ -114,6 +124,8 @@ def charge_metadata(controller,plan,mp,cd):
             raise ValueError('镇派二次施放窗口已失效')
         return 0,0,True
     if before is not None:raise ValueError('镇派首次施放窗口发生变化')
+    ov=_cd_override_ms(controller)
+    if ov is not None:return mp,ov,False
     return mp,cd,False
 
 
@@ -123,10 +135,56 @@ def cooldown_bindings(window):
 
 
 def cooldown_packets(owner,bindings,*,clear=False,at=None):
-    ready=owner.cooldowns[bindings[0]['cd_id']]
+    ready=owner.cooldowns.get(bindings[0]['cd_id'],0)
     remaining=0 if clear else max(0,round((ready-(owner.clock()if at is None else at))*1000))
-    return [build_skill_cooldown(row,total_ms=max(row['native_cd_ms'],remaining),remaining_ms=remaining)
+    ov=_cd_override_ms(owner=owner)
+    return [build_skill_cooldown(row,total_ms=(max(ov,remaining) if ov is not None and ov>0 else max(row['native_cd_ms'],remaining)),remaining_ms=remaining)
         for row in bindings]
+
+
+def apply_cd_override(coordinator):
+    if coordinator is None or not getattr(coordinator,'profile',None):return []
+    town=coordinator.profile.get('_equipment_town')
+    ids=[2500400]
+    if town and town.get('id'):ids.insert(0,town['id'])
+    rows=[]
+    for sid in dict.fromkeys(ids):
+        try:
+            row=binding(sid)
+            if row is not None:rows.append(row)
+        except Exception:pass
+    if not rows:return []
+    try:
+        ov=coordinator.active[1].store.state.travel.get('skill_cd_overrides',{}).get('zhenpai')
+    except Exception:
+        ov=None
+    cd_ms=ov*1000 if type(ov) is int and ov>=0 else None
+    packets=[]
+    seen_cd=set()
+    for owner in (getattr(coordinator,'dungeon',None),getattr(coordinator,'world_mobs',None)):
+        if owner is None or not hasattr(owner,'cooldowns'):continue
+        now=owner.clock()
+        for row in rows:
+            cd_id=row['cd_id']
+            if cd_ms==0:
+                owner.cooldowns.pop(cd_id,None)
+                if cd_id not in seen_cd:
+                    seen_cd.add(cd_id)
+                    packets.append(build_skill_cooldown(row,total_ms=row['native_cd_ms'],remaining_ms=0))
+            elif cd_ms is not None:
+                rem_ms=max(0,round((owner.cooldowns.get(cd_id,0)-now)*1000))
+                if rem_ms>cd_ms:
+                    owner.cooldowns[cd_id]=now+cd_ms/1000
+                    rem_ms=cd_ms
+                if cd_id not in seen_cd:
+                    seen_cd.add(cd_id)
+                    packets.append(build_skill_cooldown(row,total_ms=max(cd_ms,rem_ms),remaining_ms=rem_ms))
+            else:
+                rem_ms=max(0,round((owner.cooldowns.get(cd_id,0)-now)*1000))
+                if cd_id not in seen_cd:
+                    seen_cd.add(cd_id)
+                    packets.append(build_skill_cooldown(row,total_ms=max(row['native_cd_ms'],rem_ms),remaining_ms=rem_ms))
+    return packets
 
 
 def committed(owner,controller,plan,packets,*,active_bindings=None):

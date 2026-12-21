@@ -56,6 +56,10 @@ function commandLabel(c,names){
   if(c.operation==='jump_stage')return `副本跳关 · 第 ${c.stage} 王`;
   if(c.operation==='force_leave')return '强制离开副本';
  }
+ if(c.action==='set_skill_cd'){
+  const nm={peacock:'孔雀翎',dabei:'大悲赋',zhenpai:'镇派技能',all:'神兵/镇派全部'}[c.target]||c.target;
+  return `冷却设置 · ${nm} → `+(c.seconds===null?'正常':c.seconds===0?'0秒(无CD)':`${c.seconds}秒`);
+ }
  return {restore:'恢复气血 / 内息',clear_item_cooldowns:'清除道具冷却',sort_bag:'整理背包',clear_bag:'一键清空背包',max_base_xinfa:'一键点满基础心法',resync_skills:'重新同步职业技能'}[c.action]||c.action;
 }
 function showTab(name){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id===name))}
@@ -65,11 +69,19 @@ function dungeonControl(){
  const d=state?.selected?.dungeon;
  if(!$('dungeon-status'))return;
  if(!d){$('dungeon-status').textContent='未选择角色';return}
- $('dungeon-status').textContent='当前难度：'+(d.difficulty_label||d.difficulty)+(d.in_dungeon?` · 副本中（地图 ${d.map_id}，已击杀 ${d.dead_count} 王）`:' · 当前不在副本中');
+ const bossInfo=d.boss_name?` · 第 ${d.stage}/${d.total_stages} 王 ${d.boss_name}（HP ${Number(d.boss_hp||0).toLocaleString()}/${Number(d.boss_max_hp||0).toLocaleString()}）`:`（地图 ${d.map_id}，已击杀 ${d.dead_count} 王）`;
+ $('dungeon-status').textContent='当前难度：'+(d.difficulty_label||d.difficulty)+(d.in_dungeon?` · 副本中${bossInfo}`:' · 当前不在副本中');
  if($('dungeon-difficulty')&&document.activeElement!==$('dungeon-difficulty'))$('dungeon-difficulty').value=d.difficulty||'solo';
  if($('dungeon-reset-boss'))disabled($('dungeon-reset-boss'),!(d.in_dungeon&&state?.selected?.online));
  if($('dungeon-jump-stage'))disabled($('dungeon-jump-stage'),!(d.in_dungeon&&state?.selected?.online));
  if($('dungeon-force-leave'))disabled($('dungeon-force-leave'),!d.in_dungeon);
+}
+function skillCdControl(){
+ const el=$('skill-cd-status');if(!el)return;
+ const ov=state?.selected?.skill_cd_overrides;
+ if(!ov){el.textContent='未选择角色';return}
+ const fmt=v=>v===null||v===undefined?'正常':(v===0?'0秒（无CD）':`${v}秒`);
+ el.textContent=`当前：孔雀翎 [${fmt(ov.peacock)}] · 大悲赋 [${fmt(ov.dabei)}] · 镇派 [${fmt(ov.zhenpai)}]`;
 }
 function fireControl(){
  const fire=state?.selected?.yulingong_fire;
@@ -500,7 +512,7 @@ function controls(){
  growthControl();
  seasonControl();
  smelterControl();
- fireControl();dungeonControl();
+ fireControl();dungeonControl();skillCdControl();
  promotionControl();
  document.querySelectorAll('[data-v2]').forEach(b=>disabled(b,!canV2()));
  document.querySelectorAll('[data-v3]').forEach(b=>disabled(b,!canV3()));
@@ -529,7 +541,7 @@ function draw(data){
  growthControl();
  seasonControl();
  smelterControl();
- fireControl();dungeonControl();
+ fireControl();dungeonControl();skillCdControl();
  Object.assign(walletNames,data.currencies);
  for(const [key,label] of Object.entries({...data.effect_filters,...role?.preset_labels})){
   if(!Array.from($('support').options).some(o=>o.value===key))$('support').add(new Option(label,key));
@@ -656,6 +668,8 @@ if($('dungeon-set-diff'))$('dungeon-set-diff').onclick=()=>submit({action:'dunge
 if($('dungeon-reset-boss'))$('dungeon-reset-boss').onclick=()=>submit({action:'dungeon_control',operation:'reset_boss'},$('dungeon-reset-boss'));
 if($('dungeon-jump-stage'))$('dungeon-jump-stage').onclick=()=>{const stage=Number($('dungeon-stage').value);if(!Number.isInteger(stage)||stage<1||stage>20){toast('目标阶段须为1–20的整数',true);return}submit({action:'dungeon_control',operation:'jump_stage',stage},$('dungeon-jump-stage'))};
 if($('dungeon-force-leave'))$('dungeon-force-leave').onclick=()=>{if(!confirm('确定要强制离开当前副本并恢复满状态吗？'))return;submit({action:'dungeon_control',operation:'force_leave'},$('dungeon-force-leave'))};
+document.querySelectorAll('[data-cd-target]').forEach(btn=>{btn.onclick=()=>{const target=btn.dataset.cdTarget;const raw=btn.dataset.cdSec;const seconds=raw==='normal'?null:Number(raw);submit({action:'set_skill_cd',target,seconds},btn)}});
+document.querySelectorAll('[data-cd-apply]').forEach(btn=>{btn.onclick=()=>{const target=btn.dataset.cdApply;const inp=$('cd-input-'+target);const raw=(inp?.value||'').trim();if(raw===''){submit({action:'set_skill_cd',target,seconds:null},btn);return}const seconds=Number(raw);if(!Number.isInteger(seconds)||seconds<0||seconds>3600){toast('冷却秒数须为 0–3600 的整数',true);return}submit({action:'set_skill_cd',target,seconds},btn)}});
 $('history').onclick=async e=>{const b=e.target.closest('.cancel');if(b)try{await api('/api/cancel',{request_id:b.dataset.id});refresh()}catch(error){toast(error.message,true)}};
 $('quit').onclick=async()=>{try{await api('/api/shutdown',{});clearInterval(pollTimer);$('server-status').textContent='GM已关闭';$('server-dot').className='dot';toast('GM服务已关闭，可以关闭本页')}catch(e){toast(e.message,true)}};
 refresh();search();const pollTimer=setInterval(refresh,2000);

@@ -204,18 +204,45 @@ class GroundCast:
             raise ValueError('正在切换地图')
         return plan
 
-    def cooldown_update(self, plan, remaining):
+    def effective_cooldown_ms(self, plan):
+        try:
+            ov = self.c.active[1].store.state.travel.get('skill_cd_overrides', {}).get('peacock')
+        except Exception:
+            ov = None
+        if type(ov) is int and ov >= 0:
+            return ov * 1000
+        return plan.cooldown
+
+    def cooldown_update(self, plan, remaining, total=None):
         bindings = cooldown_bindings()
         ids = [GROUP, plan.root]
         if plan.target_root is not None:
             ids.append(plan.target_root)
-        return build_cooldown_instance(CooldownRow(1, bindings[sid]['cd_id'], remaining, plan.cooldown)
+        tot = plan.cooldown if total is None else max(remaining, total if total > 0 else plan.cooldown)
+        return build_cooldown_instance(CooldownRow(1, bindings[sid]['cd_id'], remaining, tot)
                                        for sid in ids)
 
     def clear_cooldown(self, actor):
         self.cooldowns.pop(actor, None)
         plan = self._owned_rank()
         return [self.cooldown_update(plan, 0)] if plan else []
+
+    def apply_cd_override(self, actor):
+        plan = self._owned_rank()
+        if not plan:
+            return []
+        cd_ms = self.effective_cooldown_ms(plan)
+        if cd_ms <= 0:
+            self.cooldowns.pop(actor, None)
+            return [self.cooldown_update(plan, 0)]
+        now = self.clock()
+        rem_ms = math.ceil((self.cooldowns.get(actor, 0) - now) * 1000)
+        if rem_ms > cd_ms:
+            self.cooldowns[actor] = now + cd_ms / 1000
+            return [self.cooldown_update(plan, cd_ms, total=cd_ms)]
+        if rem_ms > 0:
+            return [self.cooldown_update(plan, rem_ms, total=max(cd_ms, rem_ms))]
+        return [self.cooldown_update(plan, 0)]
 
     def sync_cooldown(self):
         scope = self._scope()
@@ -369,8 +396,12 @@ class GroundCast:
         visual = _targeted_visual(plan.visual, scope[0], (actor,), flow, direction)
         warning = build_buff_add(actor, plan.warning, scope[0], 1, plan.lifetime)
         follow = build_buff_add(actor, plan.followup_buff, scope[0], 2, plan.followup_lifetime)
-        cooldown = self.cooldown_update(plan, plan.cooldown)
-        self.cooldowns[scope[0]] = now + plan.cooldown / 1000
+        cd_ms = self.effective_cooldown_ms(plan)
+        cooldown = self.cooldown_update(plan, cd_ms, total=cd_ms if cd_ms > 0 else plan.cooldown)
+        if cd_ms > 0:
+            self.cooldowns[scope[0]] = now + cd_ms / 1000
+        else:
+            self.cooldowns.pop(scope[0], None)
         self.seen[job['key']] = True
         if len(self.seen) > 256:
             self.seen.pop(next(iter(self.seen)))

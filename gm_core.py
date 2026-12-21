@@ -28,7 +28,7 @@ WALLETS={'points':'点券','bound_points':'绑定点券','score':'积分','silve
 # Original MoneyLimitInfo +C8/+E8, identical at levels 1–200.
 WALLET_LIMITS={'qingmei_tokens':1000000,'langwen_smelt_points':10000000}
 POWER_LABELS={0:'气血',1:'内息',3:'定力',4:'杀意',9:'职业资源1',10:'职业资源2',11:'职业资源3',12:'职业资源4'}
-ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','sort_bag','clear_bag','max_base_xinfa','dungeon_control','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
+ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','set_skill_cd','sort_bag','clear_bag','max_base_xinfa','dungeon_control','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
 
 def validate_grant(row,policies):
     if type(row) is not dict or set(row)!={'template_id','count','bound'}:raise ValueError('批量道具字段错误')
@@ -58,7 +58,7 @@ def validate_command(command,policies):
                 {'difficulty'} if command.get('operation')=='set_difficulty' else
                 {'stage'} if command.get('operation')=='jump_stage' else set()),
             'wallet':{'action','currency','amount'},'restore':{'action'},
-            'clear_item_cooldowns':{'action'},'complete_partner_story':{'action','partner_id'},
+            'clear_item_cooldowns':{'action'},'set_skill_cd':{'action','target','seconds'},'complete_partner_story':{'action','partner_id'},
             'yulingong_fire':{'action','operation','instance_id'},
             'yulingong_hunyuan':{'action','operation'} | (
                 {'layer','drop_index'} if command.get('operation')=='challenge' else
@@ -106,6 +106,10 @@ def validate_command(command,policies):
             if command.get('difficulty') not in DIFFICULTIES:raise ValueError('无效的副本难度档位')
         elif op=='jump_stage':
             integer(command['stage'],1,20,'副本阶段')
+    if action=='set_skill_cd':
+        if command.get('target') not in ('peacock','dabei','zhenpai','all'):raise ValueError('无效的技能冷却目标')
+        sec=command.get('seconds')
+        if sec is not None and (type(sec) is not int or not 0<=sec<=3600):raise ValueError('技能冷却秒数须为0–3600的整数或空（恢复正常）')
     if action=='set_mentor':
         name,rid=command['master_name'],command['master_id']
         if type(name) is not str or not name.strip() or '\0' in name or len(name.encode('utf-8'))>31:
@@ -396,6 +400,18 @@ def _execute(mall,command,request_id,profile,role,coordinator=None):
     elif action=='clear_item_cooldowns':
         proposed.ready_at={}
         result={'message':'已清除已支持的道具冷却'}
+    elif action=='set_skill_cd':
+        target=command['target'];sec=command['seconds']
+        ov=dict(proposed.travel.get('skill_cd_overrides') or {})
+        keys=('peacock','dabei','zhenpai') if target=='all' else (target,)
+        for k in keys:
+            if sec is None:ov.pop(k,None)
+            else:ov[k]=sec
+        if ov:proposed.travel['skill_cd_overrides']=ov
+        else:proposed.travel.pop('skill_cd_overrides',None)
+        names={'peacock':'孔雀翎','dabei':'大悲赋','zhenpai':'镇派技能','all':'孔雀翎 / 大悲赋 / 镇派技能'}
+        desc='恢复正常冷却' if sec is None else ('设为无冷却（0秒）' if sec==0 else f'设为 {sec} 秒')
+        result={'message':f'{names[target]}冷却已{desc}'}
     proposed.gm_history[request_id]={'command':copy.deepcopy(command),'result':result}
     if action in ('cloud_city_exchange','max_base_xinfa'):
         if coordinator is None:
@@ -510,6 +526,18 @@ def sync_packets(mall,command,*,profile=None,coordinator=None):
             if coordinator is not None and getattr(coordinator,'instances',None) is not None and coordinator.instances.context is not None:
                 return coordinator.instances._leave(b'gm-force-leave:'+str(time.time_ns()).encode('ascii'),voluntary=True)
             return []
+    if action=='set_skill_cd':
+        if coordinator is None:return []
+        target=command['target']
+        updates=[]
+        if target in ('peacock','all') and getattr(coordinator,'shenbing_ground',None) is not None:
+            updates.extend(coordinator.shenbing_ground.apply_cd_override(mall.actor))
+        if target in ('dabei','all') and getattr(coordinator,'shenbing_dabei',None) is not None:
+            updates.extend(coordinator.shenbing_dabei.apply_cd_override(mall.actor))
+        if target in ('zhenpai','all'):
+            from native_zhenpai_recast import apply_cd_override as apply_zhenpai_cd
+            updates.extend(apply_zhenpai_cd(coordinator))
+        return updates
     if action in ('complete_partner_story','set_mentor'):return []
     if action in ('grant','grant_batch','sort_bag','clear_bag','open_zongxiang'):return mall.snapshot_packets()
     if action=='wallet':
@@ -586,6 +614,12 @@ def snapshot(mall,role,profile,online=False):
         'dead_count':len(_inst.get('dead',[])) if _inst else 0,
         'difficulty':_diff,
         'difficulty_label':DUNGEON_DIFF_LABELS.get(_diff,_diff),
+    }
+    _ov=state.travel.get('skill_cd_overrides') or {}
+    result['skill_cd_overrides']={
+        'peacock':_ov.get('peacock'),
+        'dabei':_ov.get('dabei'),
+        'zhenpai':_ov.get('zhenpai'),
     }
     result['yulingong_hunyuan']=None
     return result
@@ -675,7 +709,7 @@ class CommandBus:
                         raise ValueError('请使用新版在线 GM 或退出游戏后兑换。')
                     result,updates=execute(mall,command,row['id'],profile=profile,role=role,coordinator=coordinator)
                     profile=mall.items.profile
-                else:result,updates=execute(mall,command,row['id'],profile=profile,role=role)
+                else:result,updates=execute(mall,command,row['id'],profile=profile,role=role,coordinator=coordinator)
                 # Save is already committed, even if status update is interrupted.
                 self.finish(row['id'],'applied',dict(result,delivery='online' if online else 'offline'))
                 packets.extend(updates)
@@ -706,6 +740,11 @@ class LiveGM:
     def snapshot(self):
         result=snapshot(self.mall,self.role,self.profile,True)
         if self.coordinator is not None:
+            if getattr(self.coordinator,'dungeon',None) is not None:
+                from dungeon_difficulty import LABELS as DUNGEON_DIFF_LABELS
+                live_d=self.coordinator.dungeon.gm_snapshot()
+                live_d['difficulty_label']=DUNGEON_DIFF_LABELS.get(live_d.get('difficulty','original'),live_d.get('difficulty','original'))
+                result['dungeon'].update(live_d)
             result['yulingong_hunyuan']=self.coordinator.hunyuan.query()
             from native_raid_team import RaidTeam
             team=self.coordinator.team

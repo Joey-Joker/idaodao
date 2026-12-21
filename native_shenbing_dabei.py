@@ -122,8 +122,33 @@ class DabeifuCast(GroundCast):
         self.pending=dict(key=key,spell=spell,request=request,plan=plan,point=point,ticket=ticket,scope=scope,deadline=self.clock()+8)
         return []
 
-    def cooldown_update(self,plan,remaining):
-        return build_cooldown_instance([CooldownRow(1,sid,remaining,plan.cooldown)for sid in(GROUP,plan.root)])
+    def effective_cooldown_ms(self,plan):
+        try:
+            ov=self.c.active[1].store.state.travel.get('skill_cd_overrides',{}).get('dabei')
+        except Exception:
+            ov=None
+        if type(ov) is int and ov>=0:return ov*1000
+        return plan.cooldown
+
+    def cooldown_update(self,plan,remaining,total=None):
+        tot=plan.cooldown if total is None else max(remaining,total if total>0 else plan.cooldown)
+        return build_cooldown_instance([CooldownRow(1,sid,remaining,tot)for sid in(GROUP,plan.root)])
+
+    def apply_cd_override(self,actor):
+        plan=self._owned_rank()
+        if not plan:return []
+        cd_ms=self.effective_cooldown_ms(plan)
+        if cd_ms<=0:
+            self.cooldowns.pop(actor,None)
+            return [self.cooldown_update(plan,0)]
+        now=self.clock()
+        rem_ms=math.ceil((self.cooldowns.get(actor,0)-now)*1000)
+        if rem_ms>cd_ms:
+            self.cooldowns[actor]=now+cd_ms/1000
+            return [self.cooldown_update(plan,cd_ms,total=cd_ms)]
+        if rem_ms>0:
+            return [self.cooldown_update(plan,rem_ms,total=max(cd_ms,rem_ms))]
+        return [self.cooldown_update(plan,0)]
 
     def _cast(self,job,ground,now):
         plan=job['plan'];scope=job['scope'];sample=self._check_point(scope,plan,job['point'])
@@ -139,7 +164,10 @@ class DabeifuCast(GroundCast):
         eye=(2<<48)|int.from_bytes(sha256(f'dabei:{self.c.session_nonce}:{self.serial}'.encode()).digest()[:6],'big')
         spawn=build_npc_spawn(NpcSpawn(eye,2300,*destination[:3],layer=destination[3],name='大悲赋阵眼',level=120,direction=direction))
         marker=build_buff_add(eye,plan.eye,scope[0],self.serial,plan.duration*1000)
-        self.cooldowns[scope[0]]=now+plan.cooldown/1000;self.seen[job['key']]=True
+        cd_ms=self.effective_cooldown_ms(plan)
+        if cd_ms>0:self.cooldowns[scope[0]]=now+cd_ms/1000
+        else:self.cooldowns.pop(scope[0],None)
+        self.seen[job['key']]=True
         if len(self.seen)>256:self.seen.pop(next(iter(self.seen)))
         self.field=dict(scope=scope,plan=plan,position=physical,wire=destination,eye=eye,created=now,until=now+plan.duration,key=f'{scope[0]}:{self.serial}')
         self.field['origin']=(*sample['physical_position'],sample['position'][3])
@@ -149,7 +177,7 @@ class DabeifuCast(GroundCast):
                 self.field['recipients'][str(peer['scope'][0])]=dict(lease=peer['lease_token'],position=peer['position'])
         self.last_tick=now
         self.emit('dabei_cast_committed',spell=job['spell'],root=plan.root,level=plan.level,target=list(destination),duration=plan.duration,radius=plan.radius)
-        return [ack,visual,spawn,marker,self.cooldown_update(plan,plan.cooldown)]
+        return [ack,visual,spawn,marker,self.cooldown_update(plan,cd_ms,total=cd_ms if cd_ms>0 else plan.cooldown)]
 
     def sources(self,scope,position,now):
         field=self.field
