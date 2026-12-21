@@ -2862,6 +2862,37 @@ class DungeonRuntime:
                 finished=self._finish_boss_stage(b,job,now,phase)
                 return [*phase_packets,visual,*finished]
             original_motion_npc_quote=plan
+            from dungeon_difficulty import scale_boss_damage
+            from native_dungeon_wanxiangsheng import Wanxiangsheng
+            _powers_pre=dict(self.effect.powers);_powers_pre.update(self.store.state.powers)
+            _cur_hp,_max_hp=_powers_pre[0]
+            _orig_dmg=plan['incoming_damage']if full_incoming else plan['damage']
+            _scaled_dmg=_orig_dmg
+            if now<self.revive_invulnerable_until:
+                _scaled_dmg=0
+            elif environment is None:
+                _scaled_dmg=scale_boss_damage(_orig_dmg,_max_hp,self.difficulty(),
+                    scripted=self.document_mechanics is not None and type(self.document_mechanics) is not Wanxiangsheng)
+            if _scaled_dmg!=_orig_dmg:
+                _hits=[]
+                _src_hits=plan.get('hits') or []
+                if _scaled_dmg<=0:
+                    _hits=[dict(h,damage=0,incoming_damage=0) for h in _src_hits]
+                elif _src_hits:
+                    _rem=_scaled_dmg
+                    _sum_h=sum(max(0,int(h.get('incoming_damage',h.get('damage',0)))) for h in _src_hits)
+                    for _idx,_h in enumerate(_src_hits):
+                        _hv=max(0,int(_h.get('incoming_damage',_h.get('damage',0))))
+                        if _idx==len(_src_hits)-1:
+                            _nv=_rem
+                        elif _sum_h>0:
+                            _nv=min(_rem,int(round(_scaled_dmg*_hv/_sum_h)))
+                        else:
+                            _nv=0
+                        _rem-=_nv
+                        _hits.append(dict(_h,damage=min(_nv,_cur_hp),incoming_damage=_nv))
+                plan=dict(plan,damage=min(_scaled_dmg,_cur_hp),incoming_damage=_scaled_dmg,hits=_hits)
+                original_motion_npc_quote=plan
             if career_defence is not None:
                 if environment is not None and not environment.ordinary_skill:career_defence.attach_environment_quote(plan)
                 else:career_defence.attach_npc_quote(plan)
@@ -2875,14 +2906,7 @@ class DungeonRuntime:
             fourth=puppet_mechanic is not None and puppet_mechanic.would_fourth(plan,environment)
             incoming_id=f'npc:{scope[2]}:{self.instance}:{b["actor"]}:{sid}:{self.flow}'
             if environment is not None and type(environment)in(PuppetXiaoHit,MingyuexinHit,LiyutangHit,YezhiqiuHit):incoming_id+=':'+environment.receipt
-            from dungeon_difficulty import scale_boss_damage
             raw_hit=powers[0][0]if fourth else 0 if document_shield is not None else plan['incoming_damage']if full_incoming else plan['damage']
-            if now<self.revive_invulnerable_until and not fourth:
-                raw_hit=0
-            elif environment is None and not fourth and document_shield is None:
-                from native_dungeon_wanxiangsheng import Wanxiangsheng
-                raw_hit=scale_boss_damage(raw_hit,powers[0][1],self.difficulty(),
-                    scripted=self.document_mechanics is not None and type(self.document_mechanics) is not Wanxiangsheng)
             incoming=quote_incoming(scope,incoming_id,
                 raw_hit,
                 powers,()if fourth or document_shield is not None else(career_defence,document_support,shield,god),action_read=defense_read)

@@ -824,9 +824,8 @@ def commit(p,*,action=None,npc_position_at=None):
             validate_remote_image(p.owner,p.controller,p.context)
             from native_career_image_periodic import validate_tick as validate_remote_periodic
             validate_remote_periodic(p.owner,p.controller,p.context)
-            if p.action.applied or p.changes or p.death_receipts or p.store!=p.owner.store.state:
-                if p.context['private']:p.owner._commit(p.store)
-                else:p.owner.store._commit(p.store)
+            if p.context['private']:p.owner._commit(p.store)
+            else:p.owner.store._commit(p.store)
             return installed(p,action=action)
     from native_dungeon_luxiaofeng import current as lu_current
     from native_dungeon_huamanlou import current as hua_current
