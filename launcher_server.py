@@ -100,15 +100,24 @@ def _launch_stage_text():
     return ''
 
 
+def _pick_active_role(roles):
+    if not roles:
+        return None
+    def _mtime(r):
+        p = HERE / f"role_inventory_{r.get('actor_id')}.mall.json"
+        return p.stat().st_mtime if p.exists() else 0.0
+    return max(roles, key=_mtime)
+
+
 def _active_role_summary():
     try:
         from native_role_store import load_roles
         roles = load_roles(HERE / 'offline_roles.json')
     except Exception:
         roles = []
-    if not roles:
+    role = _pick_active_role(roles)
+    if not role:
         return None
-    role = roles[0]
     actor_id = role.get('actor_id')
     save_path = HERE / f'role_inventory_{actor_id}.mall.json'
     diff = 'original'
@@ -211,9 +220,10 @@ def _submit_gm_command(command):
     from gm_core import CommandBus, validate_command
     from native_role_store import load_roles
     roles = load_roles(HERE / 'offline_roles.json')
-    if not roles:
+    active_role = _pick_active_role(roles)
+    if not active_role:
         raise ValueError('未找到本地角色存档')
-    actor_id = roles[0]['actor_id']
+    actor_id = active_role['actor_id']
     validate_command(command, {})
     bus = CommandBus(HERE / 'gm_commands.sqlite3')
     req_id = bus.submit(actor_id, command)
@@ -235,7 +245,7 @@ def _submit_gm_command(command):
         cat = MallCatalog()
         store = PurchaseStore(HERE / f'role_inventory_{actor_id}.mall.json', actor_id, cat.policies)
         mall = _OfflineMall(store, actor_id, cat)
-        res, _ = gm_execute(mall, command, req_id, role=roles[0])
+        res, _ = gm_execute(mall, command, req_id, role=active_role)
         bus.finish(req_id, 'applied', dict(res, delivery='offline'))
         return res.get('message', '已离线保存，下次进游戏生效')
     # Wait up to 2.5s for live server to consume command
