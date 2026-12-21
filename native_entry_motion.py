@@ -261,7 +261,16 @@ def prepare(r,packet,phase,context):
                 reply=append_events(packet,[*events,build_move_event(points,job['direction'])])
             elif preserve_behavior:
                 wire_points=[points[0],points[-1]] if liyuan else points
-                reply=append_events(packet,[build_move_event(wire_points,job['direction'])])
+                move_heading=job['direction']
+                pkt=packet
+                if os.environ.get('TD_FAST_MOVEMENT')=='1' and roll_spell in (1107001,1107006,1107003,1107007):
+                    move_heading=(move_heading+math.pi)%(2*math.pi)
+                    if move_heading>math.pi:move_heading-=2*math.pi
+                    if len(pkt)==53 and pkt[37]==1 and pkt[38:40]==b'\x24\x00':
+                        buf=bytearray(pkt)
+                        struct.pack_into('>f',buf,40,float(move_heading))
+                        pkt=bytes(buf)
+                reply=append_events(pkt,[build_move_event(wire_points,move_heading)])
             else:reply=build(packet,points,job['direction'],job['behavior'])
         except ValueError as error:reason=str(error)
     if reason is not None:
