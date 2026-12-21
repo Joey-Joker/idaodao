@@ -2136,7 +2136,7 @@ class StoryOpening:
                 # 客户端切门派/进图后会批量发送上万条非当前主线 ACCEPT_REQ(0x1b64)；
                 # 避免深拷贝 3MB 存档并每条回发 9.3KB 快照灌爆 TCP 缓冲。
                 if mid == quest.ACCEPT_REQ and rsp is not None:
-                    return [quest.build_result(rsp, qid, -1)]
+                    return []
                 raise ValueError('请先完成当前主线桥段')
             state = copy.deepcopy(live_state)
             row = state.story_opening
