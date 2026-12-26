@@ -108,6 +108,7 @@ class DungeonRuntime:
         self._leizang_final_timing=None
         self.intros=None;self.heart_sword_drinking_rewards={};self.heart_sword_drinking_serial=0x48550000
         self.revive_invulnerable_until=0.0
+        self.player_last_roll_at=-1e9
         self.reset();self.claim_at=0;self.shewang_buff_serial=0x554D0000
         if introductions:
             from native_dungeon_intros import BossIntroductions
@@ -681,6 +682,13 @@ class DungeonRuntime:
             from native_dungeon_heart_sword import LOCAL_DAMAGE_NOTE,LOCAL_PLAYER_DAMAGE_MULTIPLIER
             player=replace(player,outgoing_hp_multiplier=player.outgoing_hp_multiplier*LOCAL_PLAYER_DAMAGE_MULTIPLIER,
                 adapter_notes=(*player.adapter_notes,LOCAL_DAMAGE_NOTE))
+        import native_pve_boss_engine as pve_engine
+        if (pve_engine.enabled() and self.boss is not None
+                and 'wanxiangsheng-weak' not in player.adapter_notes
+                and pve_engine.is_weak(self.boss, self.clock())):
+            player=replace(player,
+                outgoing_hp_multiplier=player.outgoing_hp_multiplier*pve_engine.BOSS_WEAK_DAMAGE_MULTIPLIER,
+                adapter_notes=(*player.adapter_notes,'pve-boss-dingli-weak'))
         return player
 
     def _npc(self,node=None,*,context=None):
@@ -1240,7 +1248,9 @@ class DungeonRuntime:
             self.emit('dungeon_boss_spawned',instance=self.instance,stage=row['boss_id'],actor=rid,template=row['template_id'],name=row['name'],hp=hp,position=list(wire))
             if 'heart_sword'in self.context:
                 return [*cleared,*self._notice(f'心剑第{row["boss_id"]}场：先与燕南飞交谈，准备好后清除两波心魔，再挑战{row["name"]}。')]
-            return [*cleared,build_npc_spawn(n),build_unit_powers(rid,hp=hp,dingli=(current_dp,md)),*self._notice(f'第{row["boss_id"]}位首领：{row["name"]}，地图约（{round(wire[0]/100)}，{round(wire[1]/100)}）。')]
+            import native_pve_boss_engine as pve_engine
+            bati_packets=pve_engine.init_unit(self,self.boss,self.clock())
+            return [*cleared,build_npc_spawn(n),build_unit_powers(rid,hp=hp,dingli=(current_dp,md)),*bati_packets,*self._notice(f'第{row["boss_id"]}位首领：{row["name"]}，地图约（{round(wire[0]/100)}，{round(wire[1]/100)}）。')]
         if azhu_start:return self.document_mechanics.begin_initialize(draft=proposed,after_store=publish_spawn)
         return publish_spawn()
 
@@ -1296,6 +1306,9 @@ class DungeonRuntime:
         if is_mechanic(self.document_mechanics) and not self.document_mechanics.ready:
             return [build_cast_failure(req['spell_id'],req['request_flow'])]
         if int.from_bytes(inner[16:24],'big')!=self.mall.actor:return []
+        import native_pve_boss_engine as pve_engine
+        if req['spell_id'] in pve_engine.ROLL_SKILL_IDS:
+            self.player_last_roll_at=self.clock()
         if 'wood' in self.context.get('yulingong', {}):
             from native_dungeon_units import request_target
             from native_yulingong import WOOD_CAPTURE_TEMPLATES
@@ -2263,6 +2276,14 @@ class DungeonRuntime:
                                         routine=0x21,caster_direction=job['direction'])]
 
     def _finish_boss_stage(self,b,job,now,phase):
+        if job.get('unified_pve'):
+            import native_pve_boss_engine as pve_engine
+            stage=job['stages'][job['index']]
+            flow=job.pop('visual_flow',None)
+            packets=[] if flow is None else [build_cast_visual_probe(stage['skill_id'],b['actor'],flow,
+                routine=0x400,caster_direction=job['direction'])]
+            pve_engine.finish_unified_attack(b,job['skill_meta'],now)
+            return packets
         from native_dungeon_mechanics import attack_pace
         stage=job['stages'][job['index']]
         flow=job.pop('visual_flow',None)
@@ -2284,6 +2305,10 @@ class DungeonRuntime:
     def _finish_direct_boss_attack(self,b,now,phase,job,node,offset,skill_count):
         if job is not None:
             return self._finish_boss_stage(b,job,now,phase)
+        if node is not None and node.get('_unified_meta') is not None:
+            import native_pve_boss_engine as pve_engine
+            pve_engine.finish_unified_attack(b,node['_unified_meta'],now)
+            return []
         from native_dungeon_mechanics import attack_pace
         cd=node.get('cooldown',{}).get('length_ms') or 0
         if self.context and 'shensi' in self.context:
@@ -2319,6 +2344,9 @@ class DungeonRuntime:
         could otherwise strand an NPC just outside a narrow original range.
         Legacy five-map behavior stays at its existing200/3500/50 defaults.
         """
+        import native_pve_boss_engine as pve_engine
+        if pve_engine.should_use_unified_skills(self,self.boss):
+            return pve_engine.desired_spacing(self,self.boss,distance,self.clock())
         choices=self._phase_attack_choices()
         if not choices:return 200.,3500.,50.
         choice=min(enumerate(choices),key=lambda pair:(
@@ -2572,7 +2600,40 @@ class DungeonRuntime:
         from native_zhenwu_visual_resources import npc_shangshan_skill_out
         phase=self._npc_phase()
         job=b.get('battle_sequence');options={}
-        if environment is not None:
+        import native_pve_boss_engine as pve_engine
+        unified_meta=None;unified_node=None
+        if environment is None and pve_engine.should_use_unified_skills(self,b):
+            if job is not None and job.get('unified_pve'):
+                if now<b['next_attack']:return []
+                dodged,dodge_reason=pve_engine.check_counterplay_dodged(self,job,position,now)
+                if dodged:
+                    meta=job['skill_meta'];sid=int(meta['skill_id'])
+                    self.flow=(self.flow+1)&65535
+                    visual=build_cast_visual_probe(sid,b['actor'],self.flow,routine=0x101,caster_direction=job['direction'])
+                    finished=self._finish_boss_stage(b,job,now,phase)
+                    notices=[]
+                    if meta.get('role') in ('ultimate','ring','directional','aoe_circle'):
+                        notices=pve_engine._emit_notice(self,b,'dodged',
+                            f'【成功规避】躲开了{row["name"]}的蓄力招式！',now,min_gap=2.0)
+                    self.emit('pve_boss_skill_dodged',actor=b['actor'],spell=sid,reason=dodge_reason)
+                    return [visual,*finished,*notices]
+                unified_meta=job['skill_meta']
+                unified_node=pve_engine.damage_node_for_skill(unified_meta['skill_id'])
+                unified_node['_unified_meta']=unified_meta
+                skills=[int(unified_meta['skill_id'])]
+            else:
+                distance=math.dist(b['physical'][:3],position[:3])
+                meta=pve_engine.select_next_skill(self,b,distance,now)
+                if meta is None:
+                    b['next_attack']=now+0.5
+                    return []
+                if meta['telegraph_ms']>0:
+                    return pve_engine.begin_telegraph(self,b,meta,position,now)
+                unified_meta=meta
+                unified_node=pve_engine.damage_node_for_skill(meta['skill_id'])
+                unified_node['_unified_meta']=unified_meta
+                skills=[int(meta['skill_id'])]
+        elif environment is not None:
             from native_dungeon_hazard import HazardHit
             from native_dungeon_juezhi_combo import ComboHit
             from native_dungeon_juezhi_arrows import ArrowHit
@@ -2710,9 +2771,9 @@ class DungeonRuntime:
         # Rebuilt HP phases unlock progressively more of the original skill
         # list. Unknown summon/buff-only expressions are never damage skills.
         for offset in range(len(skills)):
-            sid=skills[(b['skill_index']+offset)%len(skills)]
-            if environment is None and job is None and now<b['skill_ready'].get(sid,0):continue
-            node=data['nodes'].get(str(sid))
+            sid=skills[(b['skill_index']+offset)%len(skills)] if unified_meta is None else skills[offset]
+            if environment is None and job is None and unified_meta is None and now<b['skill_ready'].get(sid,0):continue
+            node=unified_node if unified_node is not None else data['nodes'].get(str(sid))
             mode,until=npc_shangshan_skill_out(b,node,now,entry=entry) if environment is None else (None,0)
             if mode=='All':
                 if job is not None:return [*phase_packets,*self._interrupt_boss_stage(b,now)]
@@ -2755,9 +2816,9 @@ class DungeonRuntime:
                         job['next_skill_index']=tuple(options).index(YAOYUE_FAN)
                 finished=self._finish_boss_stage(b,job,now,phase)
                 return [*phase_packets,visual,*finished,*effect]
-            if environment is None and not data['nodes'][str(sid)].get('behavior_id'):continue
+            if environment is None and not (node.get('behavior_id') if node is not None else 0):continue
             if mode=='OnlyEffect':
-                if job is None and sid not in options:
+                if job is None and sid not in options and unified_meta is None:
                     selection=node['selection']
                     distance=math.dist(b['physical'][:3],position[:3])
                     if b['physical'][3]!=position[3] or not selection['distanceMin']<=distance<=(selection['distanceMax'] or selection['range']):
@@ -2786,7 +2847,7 @@ class DungeonRuntime:
                                                         azhu_aim=azhu_aim)]
             entry=getattr(self.c.active[0],'entry_skills',None)
             from native_career_sister_incoming import prepare_attack as prepare_sister_attack,validate as validate_sister_attack,installed as install_sister_attack
-            selection=(data['nodes'][str(sid)].get('selection')or{})if environment is None else {}
+            selection=((node.get('selection') or {}) if node is not None else {})if environment is None else {}
             area_kind=(selection.get('method')in(2,5)and selection.get('modelType')in(2,3,4))
             from native_dungeon_shewang import Shewang,ROOTS as SHEWANG_THUNDER
             thunder=type(self.document_mechanics)is Shewang and job is not None and job['root']in SHEWANG_THUNDER
@@ -2838,10 +2899,11 @@ class DungeonRuntime:
                         from native_taibai_current_source import check_feiyan_npc_target
                         check_feiyan_npc_target(entry,selection,scope,now)
                     self.document_control.avoid(sid,position)
-                if mechanic_inside is False or (mechanic_inside is None and job and job['stages'][job['index']]['cast_ms'] and not
-                    self.attack_provider.inside_windup(sid,b['physical'],position,job['direction'])):
+                if unified_meta is None and (mechanic_inside is False or (mechanic_inside is None and job and job['stages'][job['index']]['cast_ms'] and not
+                    self.attack_provider.inside_windup(sid,b['physical'],position,job['direction']))):
                     raise DamageRejected('outside_original_aim_at_impact')
                 plan=(environment.quote(defender,incoming=full_incoming,incoming_modifiers=incoming_args.get('incoming_modifiers'))if environment is not None else
+                    pve_engine.quote_unified_npc_attack(sid,self._npc(),defender,policy=POLICY,rng=self.rng,now=now,**incoming_args)if unified_meta is not None else
                     self.document_control.quote_knee(sid,self._npc(),defender,policy=POLICY,rng=self.rng,now=now,**incoming_args)if self.document_control.knee(sid)else
                     self.document_mechanics.quote(sid,self._npc(),defender,policy=POLICY,rng=self.rng,now=now,**incoming_args)if mechanic_inside is not None else
                     self.attack_provider.quote_npc_attack(self.context['map_id'],row['boss_id'],sid,self._npc(),defender,policy=POLICY,rng=self.rng,now=now,**incoming_args)
@@ -3781,6 +3843,8 @@ class DungeonRuntime:
         packets.extend(landing_packets)
         if type(self.document_mechanics)in(Shewang,Hanyingying)and landing_packets:return packets
         if b['hp'][0]<=0:return packets
+        import native_pve_boss_engine as pve_engine
+        packets.extend(pve_engine.tick_unit(self,b,now))
         entry=getattr(self.c.active[0],'entry_skills',None)
         if (entry and entry.controlled(b['actor'],include_npc_suppression=False)
             or self.shared_npc is not None and now<b.get('career_control_until',0)):

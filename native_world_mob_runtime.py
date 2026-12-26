@@ -1080,6 +1080,8 @@ class WorldMobRuntime:
                 ground = dict(physical_z=p['z'], wire_z=int(p['z']/sample['z_factor']))
                 self.heights[key] = ground
             if e['actor'] in self.visible:
+                import native_pve_boss_engine as pve_engine
+                packets.extend(pve_engine.sync_world_mob_super_armor(self.state['mobs'][e['actor']], now))
                 if escort is not None and key == self.league_siege_point:
                     packets.extend(self._move_league_escort(self.state['mobs'][e['actor']], escort, sample['z_factor']))
                 continue
@@ -1109,6 +1111,8 @@ class WorldMobRuntime:
                                  for buff in feitian.TIANSHU_BUFFS)
             mob.update(owned_facing_radians=float(spawn.direction),owned_facing_verified=True,
                 owned_facing_origin='server-authored original NpcSpawn direction;not client observation')
+            import native_pve_boss_engine as pve_engine
+            generated.extend(pve_engine.init_world_mob(mob))
             if escort is not None and key == self.league_siege_point:
                 generated.extend(self._move_league_escort(mob, escort, sample['z_factor']))
             self.state['mobs'][e['actor']]=mob;self.visible.add(e['actor']);packets.extend(generated)
@@ -1604,6 +1608,9 @@ class WorldMobRuntime:
         self.state=newstate;self.state['receipts']=self.state['receipts'][-512:];self.state['deaths']=self.state['deaths'][-512:]
         for mob,e,quote in updates:
             e.update(hp=mob['hp'],dingli=mob['dingli'],alive=mob['alive'])
+            if mob['alive']:
+                import native_pve_boss_engine as pve_engine
+                tracking_packets.extend(pve_engine.sync_world_mob_super_armor(mob,now))
             if not mob['alive']:
                 from native_career_wudu_tracking import cleanup as cleanup_tracking
                 tracking_packets.extend(cleanup_tracking(self,quote['target']))

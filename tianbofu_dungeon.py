@@ -456,6 +456,8 @@ class TianbofuDungeon(StoryDungeon):
                     if 'yulingong' in self.context:
                         from native_yulingong import npc_spawn_buffs
                         spawned.extend(npc_spawn_buffs(node['actor'],node['row']))
+                    import native_pve_boss_engine as pve_engine
+                    spawned.extend(pve_engine.init_unit(self,node,now))
                 self._living_primary()
                 self.checkpoint=tuple(round(v) for v in player)
                 packets.extend(spawned)
@@ -477,13 +479,22 @@ class TianbofuDungeon(StoryDungeon):
             primary=self.boss;self.boss=node
             self.pending_height,self.retry_height=self.tianbofu_walks.get(node['actor'],(None,0))
             try:
+                import native_pve_boss_engine as pve_engine
+                packets.extend(pve_engine.tick_unit(self,node,now))
                 if blocks_ai(self,entry,node['actor'])or entry and entry.controlled(node['actor'],include_npc_suppression=False):
-                    self._cancel_walk_query();continue
+                    self._cancel_walk_query()
+                    packets.extend(self._interrupt_boss_stage(node,now))
+                    continue
                 attrs=node['row']['original_definition']['attributes']
                 distance=math.dist(player[:3],node['physical'][:3])
                 if player[3]!=node['physical'][3]:continue
                 if distance<=int(attrs['nAlertRange']):node['aggro']=True
                 if not node['aggro']:continue
+                if node.get('battle_sequence') is not None:
+                    self._cancel_walk_query()
+                    if now>=node['next_attack']:
+                        attacks=self._attack(player);packets.extend(attacks)
+                    continue
                 _,reach,_=self._attack_spacing(distance)
                 if distance<=reach and not node['step']and now>=node['next_attack']:
                     if not self._deferred_wave_attack:
