@@ -333,11 +333,12 @@ def clear_failed_air_state(r,phase,result,state,packets):
     lease=getattr(r,'_air_landing',None)
     if lease and lease.get('owner')is e and lease.get('scope')==e.scope and r.clock()<lease['deadline']:return
     from native_buff_protocol import build_buff_remove
-    for bid in(11007,11008,11053):
+    for bid in(11007,11008,11053,19019):
         old=state['buffs'].get(str(e.actor),{}).pop(str(bid),None)
         if old and old.get('native'):packets.append(build_buff_remove(e.actor,bid,old['serial']))
     state['combos'].pop('1101700',None);state['air_until']=0.
     state['status'].pop('owned_air_geometry',None)
+    state['status'].pop('career_flight_launch_until',None)
 
 def committed(r,phase,result,*,accepted=True):
     if result and result.get('mount_flight_native'):return

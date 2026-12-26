@@ -5,7 +5,7 @@ The1.2s fallback preserves airborne paths; air-rush contact may finish earlier.
 New airborne phases replace the sole lease; scene/role/death/loading revoke it.
 No destination is persisted or presented as an observed native position.
 """
-import math
+import math,os
 from skill_movement_protocol import MovePoint,build_move_event
 from common_motion_protocol import append_events,build_descend_event
 POLICY='offline-owned-air-entry-native-ground-transition-v5'
@@ -19,7 +19,8 @@ def arm(r,phase,job):
         armed_at=now,due=now+wait,deadline=now+wait+3.8,ticket=None,answer=None,begin=None,point=None,queries=0,direction=job['direction'],
         seen_air=False,owned_air_until=state['air_until'],
         owned_serials={int(bid):row['serial']for bid,row in state['buffs'].get(str(owner.actor),{}).items()},
-        first_flight=geometry.get('kind')=='career_flight'and geometry.get('stage')==1,
+        first_flight=geometry.get('kind')=='career_flight'and (geometry.get('stage')==1 or os.environ.get('TD_FAST_MOVEMENT')=='1'),
+        export_flight=geometry.get('kind')=='career_export_path'and os.environ.get('TD_FAST_MOVEMENT')=='1',
         keep_altitude=bool(geometry.get('keep_altitude')),
         descend_args=geometry.get('descend_args'),
         seen_dash=False,descend_sent_at=None,descend_origin_z=None,
@@ -51,7 +52,9 @@ def poll(r):
     except ValueError:return finish('scene_death_or_loading')
     air=s.get('native_air',{})
     if air.get('known')is True and air.get('value')is True:job['seen_air']=True
-    grounded=job['first_flight']and job['seen_air']and air.get('known')is True and air.get('value')is False
+    grounded=(job['first_flight']or job.get('export_flight'))and job['seen_air']and air.get('known')is True and air.get('value')is False
+    if job['first_flight'] and air.get('value') is True and air.get('touchdown_ready') is not True:
+        job['seen_dash']=True
     if now>=job['deadline']:return finish('ground_query_deadline')
     if job.get('touchdown_sent'):
         if s.get('native_air',{}).get('value') is not False:return []
@@ -97,7 +100,8 @@ def poll(r):
         if (s['native_air'].get('touchdown_ready')is not True or
                 math.dist(s['physical_position'],job['descent_origin'])<=25):return[]
     early=now<job['due']
-    if early and not ((job['root']==1103200 or job['first_flight'])and air.get('touchdown_ready')is True or grounded):return[]
+    first_ready=job['first_flight']and air.get('touchdown_ready')is True and (job.get('seen_dash') or now>=job['armed_at']+0.35)
+    if early and not ((job['root']==1103200 and air.get('touchdown_ready')is True) or first_ready or grounded):return[]
     # The original alternate cast consumes the current lift marker. Keep
     # the bounded landing job open while its accepted charge is in progress.
     alternate=(e.state or {}).get('combos',{}).get('1101800',{})
@@ -126,9 +130,10 @@ def poll(r):
     delta=s['physical_position'][2]-point['physical_z']
     # A resting airborne controller can still be high above a lower floor.
     # Keep the checked answer for this position; never shorten that descent.
-    if early and not job.get('keep_altitude') and (not job['first_flight']or grounded)and not -20<=delta<=60:
+    if early and not job.get('keep_altitude') and (not (job['first_flight'] or job.get('export_flight')) or grounded) and not -20<=delta<=60:
         job['answer']=answer;return[]
-    if not -80<=delta<=8000:return finish('ground_height_bound')
+    max_delta=25000 if (job['first_flight'] or job.get('export_flight')) else 8000
+    if not -80<=delta<=max_delta:return finish('ground_height_bound')
     packets=[]
     native_air=s.get('native_air',{}).get('value')
     if job.get('natural_touchdown') and native_air is None:

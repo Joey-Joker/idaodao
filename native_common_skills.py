@@ -364,6 +364,7 @@ def apply_transition(e,profile,root,row,state,context,damageplan,packets,changes
     elif root==1101800 or row.get('career_flight_stage'):
         if row.get('career_flight_stage'):
             state['status']['career_flight_active']=row['career_flight_stage']
+            state['status']['career_flight_started_at']=now
             state['status'].pop('career_flight_launch_until',None)
         for op in _ops(e,row,'CostExtraFunc',state,context):
             values=args(op)
@@ -428,7 +429,9 @@ def proposed_stop(e,scope,*,owned_serials=None):
     state=e.fresh_state(scope);packets=[]
     from native_buff_protocol import build_buff_remove
     flight=state['status'].pop('career_flight_active',False)
-    for bid in (11028,11053,11007,11008,11009,*((11110,19016)if flight else())):
+    state['status'].pop('career_flight_started_at',None)
+    state['status'].pop('career_flight_launch_until',None)
+    for bid in (11028,11053,11007,11008,11009,*((11110,19016,19019)if flight else())):
         rows=state['buffs'].get(str(e.actor),{});old=rows.get(str(bid))
         if old is None or (owned_serials is not None and old['serial']!=owned_serials.get(bid)):continue
         rows.pop(str(bid))

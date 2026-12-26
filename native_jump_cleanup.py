@@ -46,6 +46,14 @@ def require_cleanup(entry,state,context):
     hp=context.get('powers',{}).get(0,())
     if len(hp)!=2 or hp[0]<=0:raise ValueError('jump cleanup owner is not alive')
     if context.get('source_sequence',0)!=0:raise ValueError('unverified jump cleanup sequence')
+    if os.environ.get('TD_FAST_MOVEMENT')=='1':
+        now=entry.clock();status=state.get('status',{})
+        if now<status.get('career_flight_launch_until',0):
+            raise ValueError('jump cleanup blocked during active career flight')
+        if status.get('career_flight_active') and (
+            context.get('original_native_is_air') is not False
+            or now<status.get('career_flight_started_at',0)+1.2):
+            raise ValueError('jump cleanup blocked during active career flight')
     token=state.get('status',{}).get(STATUS_KEY);row=state.get('buffs',{}).get(str(entry.actor),{}).get(str(BUFF))
     if(not token or token.get('source_skill')!=START or tuple(token.get('scope',()))!=scope
        or not row or row['group']!=GROUP or row['until']<=entry.clock()or row['serial']!=token.get('serial')):

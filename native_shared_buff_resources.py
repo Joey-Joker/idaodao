@@ -99,6 +99,12 @@ def definition(buff_id):
     if row is None:
         from native_mount_flight import buff_definition as mount_flight_buff
         row=mount_flight_buff(buff_id)
+    if row is None and buff_id in (11110,19019):
+        # Career flight stage-4 lock (11110) and Taibai sword-flight timer (19019);
+        # zero categories so active flight buffs never poison Category IsHaveBuff checks.
+        row=dict(id=buff_id,group=buff_id,behavior=0,param=0,level=1,max_stack=0,show=False,
+            categories=[0,0,0,0],all_categories=[0],extra_categories=[],extra_categories_captured=True,
+            functions={})
     if row is None and buff_id in (11009,11012,11013):
         from native_special_jump import alternate_resources
         row=copy.deepcopy(alternate_resources()[1][buff_id])
