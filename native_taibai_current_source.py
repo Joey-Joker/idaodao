@@ -1,5 +1,5 @@
 """太白当前增距、接续及苍龙接雨落的凭据进入封存原阶段。"""
-import copy,json,math,struct
+import copy,json,math,os,struct
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
@@ -677,13 +677,22 @@ def adapt(e,plan,context,mechanic):
   if cast['feiyan_special']:
    # 本次施放实际消耗的初次无痕强化决定破军读条，剑意取消费前的已结算数量。
    reading=_pojun_feiyan_reading(row,cast['sword_spent'])
+  channel_ms=reading
+  fast_channel=os.environ.get('TD_FAST_MOVEMENT')=='1'
+  if fast_channel:
+   # 飞燕逐月原表 castType=5 (CT_CHANNEL)，ReadingTime 表示引导总时长（如 5 剑意 1600ms），
+   # 并非首击前蓄力前摇；实时模式下第 1 击立即触发，后续按 160ms 间隔连续结算。
+   reading=0
   for index,stage in enumerate(out['stages']):
    if stage['skill']!=tb.FEIYAN:raise ValueError('飞燕连击必须沿本次原技能阶段')
    delay=reading if index==0 else 0
    stage.update(delay=delay,hold=delay/1000+interval,career_minimum_gap=0,
     open_routine=3 if delay else 0x101,default_routine=0x101)
-  out['_current_taibai_feiyan_timing']=dict(reading_ms=reading,interval_ms=interval_ms,policy=FEIYAN_TIMING,
+  timing=dict(reading_ms=reading,interval_ms=interval_ms,policy=FEIYAN_TIMING,
       reading_branch='wuhen_pojun' if cast['feiyan_special'] else 'entry_precast')
+  if fast_channel:
+   timing['channel_ms']=channel_ms
+  out['_current_taibai_feiyan_timing']=timing
   return out
  if plan['spell']==tb.CANGLONG:
   from native_career_missing_damage import _lease,NS

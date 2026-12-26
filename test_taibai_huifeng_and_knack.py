@@ -119,6 +119,116 @@ class TestTaibaiHuifengInstantCastAndKnack(unittest.TestCase):
         with self.assertRaises(ValueError):
             knack_state.change(role, prog, {'action': 'select', 'slot': 0, 'knack_id': 36103})
 
+    def test_04_feiyan_normal_one_to_five_swords_fires_first_hit_immediately(self):
+        import native_taibai_mechanics as tb
+        from native_skill_cooldowns import binding as cd_binding
+        from skill_cast_routines import DEFAULT, FINISH, PREPARE, START
+        from static.skill_semantics import test_taibai_feiyan_timing as ft
+
+        ft.FeiyanTimingTests.setUpClass()
+        for sword, count in enumerate((2, 3, 4, 6, 11), 1):
+            with self.subTest(sword=sword):
+                case = ft.FeiyanTimingTests()
+                try:
+                    h, f, e = case.ready(sword=sword, group=False, empowered=False)
+                    times = case.record(f)
+                    start = f.clock()
+                    packets = h.cast(f, e, tb.FEIYAN)
+
+                    # Hit #1 MUST fire immediately at t=0ms with no 320/480/800/1600ms pre-cast dead wait
+                    self.assertEqual(ft.feiyan_routines(packets, e.actor, 1), [START | PREPARE, START | DEFAULT])
+                    self.assertEqual(times, [start])
+                    self.assertEqual(e.pending['mode'], 'open')
+                    self.assertAlmostEqual(e.pending['next_at'] - start, 0.16, places=6)
+                    self.assertTrue(all(s['delay'] == 0 for s in e.pending['plan']['stages']))
+                    self.assertIn('161060', e.state['buffs'].get(str(e.actor), {}))
+
+                    outgoing = []
+                    while e.pending:
+                        outgoing.extend(f.r.accepted(case.next(f, e, accept=False)))
+                    self.assertEqual(
+                        ft.feiyan_routines(outgoing, e.actor, 1),
+                        [START | DEFAULT] * (count - 1) + [FINISH],
+                    )
+                    self.assertEqual(len(times), count)
+                    for i, at in enumerate(times):
+                        self.assertAlmostEqual(at - start, i * 0.16, places=5)
+                    self.assertEqual(f.effect.powers[9], (0, 5))
+                    self.assertAlmostEqual(
+                        f.r.cooldowns[cd_binding(tb.FEIYAN)['cd_id']],
+                        start + e.row(tb.FEIYAN)['cdLength'] / 1000 - sword,
+                        places=5,
+                    )
+                finally:
+                    case.doCleanups()
+
+    def test_05_feiyan_wuhen_pojun_twenty_two_hits_instant_start_and_immunity(self):
+        import native_taibai_mechanics as tb
+        from native_career_sequence_immunity import active as immunity_active
+        from skill_cast_routines import DEFAULT, FINISH, PREPARE, START
+        from static.skill_semantics import test_taibai_feiyan_timing as ft
+
+        ft.FeiyanTimingTests.setUpClass()
+        case = ft.FeiyanTimingTests()
+        try:
+            h, f, e = case.ready(sword=5, group=True, empowered=True)
+            times = case.record(f)
+            start = f.clock()
+            packets = h.cast(f, e, tb.FEIYAN)
+            lease = case.lease(e)
+
+            # Hit #1 fires at t=0ms (instead of waiting 3200ms) and immunity covers all 22 hits
+            self.assertEqual(ft.feiyan_routines(packets, e.actor, 1), [START | PREPARE, START | DEFAULT])
+            self.assertEqual(times, [start])
+            self.assertEqual(e.pending['plan']['_current_taibai_feiyan_timing']['channel_ms'], 3200)
+            self.assertIsNotNone(lease)
+            self.assertAlmostEqual(lease['until'] - start, 22 * 0.16, places=5)
+            self.assertTrue(immunity_active(e, lease, f.clock()))
+
+            outgoing = []
+            while len(times) < 21:
+                outgoing.extend(f.r.accepted(case.next(f, e, accept=False)))
+            self.assertTrue(immunity_active(e, lease, f.clock()))
+            outgoing.extend(f.r.accepted(case.next(f, e, accept=False)))
+
+            self.assertEqual(len(times), 22)
+            self.assertAlmostEqual(times[-1] - start, 21 * 0.16, places=5)
+            self.assertEqual(ft.feiyan_routines(outgoing, e.actor, 1), [START | DEFAULT] * 21 + [FINISH])
+            self.assertIsNone(case.lease(e))
+            self.assertEqual(f.effect.powers[9], (0, 5))
+        finally:
+            case.doCleanups()
+
+    def test_06_feiyan_public_mobs_five_swords_instant_start(self):
+        import native_taibai_mechanics as tb
+        from static.skill_semantics import test_taibai_current_area as public_fixture
+
+        public_fixture.CurrentAreaTests.setUpClass()
+        h = public_fixture.CurrentAreaTests()
+        try:
+            f, w, e, _ = h.ready(16122300)
+            f.effect.powers[9] = (5, 5)
+            times = []
+            original = w.emit
+
+            def emit(kind, **values):
+                original(kind, **values)
+                if kind == 'world_mob_hit' and values['spell'] == tb.FEIYAN:
+                    times.append((f.f.clock(), values['actor']))
+
+            w.emit = emit
+            start = f.f.clock()
+            h.cast(f, w, e, tb.FEIYAN, 9301)
+
+            # Hit #1 damages immediately at t=0ms before any pump()
+            self.assertTrue(any(abs(t - start) < 1e-6 for t, _ in times))
+            h.pump(f, w, 2.0)
+            self.assertEqual(len(times), 11)
+            self.assertLessEqual(times[-1][0] - start, 1.70)
+            self.assertIsNone(e.pending)
+        finally:
+            h.doCleanups()
+
 
 if __name__ == '__main__':
     unittest.main()
