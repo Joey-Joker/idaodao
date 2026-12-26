@@ -3,330 +3,655 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>天涯明月刀 · 本地离线江湖控制台</title>
+<title>天涯明月刀 · 一体化江湖总控台</title>
 <style>
 :root{
-  --ink:#090d14;
-  --panel:rgba(13,20,30,.74);
-  --panel-strong:rgba(11,17,26,.86);
-  --border:rgba(216,177,100,.24);
-  --border-bright:rgba(216,177,100,.52);
-  --gold:#dfba6f;
-  --gold-soft:#b9934c;
-  --jade:#59c9b4;
-  --crimson:#e05a54;
-  --text:#eef2f7;
-  --muted:#9aa9ba;
+  --ink:#070b11;
+  --ink-2:#0b111a;
+  --panel:rgba(12,19,29,.84);
+  --panel-solid:#0d1520;
+  --panel-soft:rgba(16,25,38,.66);
+  --line:rgba(218,179,102,.20);
+  --line-bright:rgba(224,186,111,.55);
+  --gold:#e2bd72;
+  --gold-deep:#9a6f28;
+  --gold-pale:#f7e5bc;
+  --jade:#4fd1b5;
+  --jade-soft:rgba(79,209,181,.14);
+  --crimson:#e25b55;
+  --crimson-soft:rgba(226,91,85,.15);
+  --text:#edf2f8;
+  --muted:#8fa1b5;
+  --dim:#5e7085;
+  --serif:"STKaiti","KaiTi","Songti SC","SimSun",serif;
+  --sans:"Microsoft YaHei UI","PingFang SC","Noto Sans SC",sans-serif;
+  --mono:"Cascadia Mono","Consolas","Courier New",monospace;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--text);font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans SC",sans-serif;user-select:none}
-.backdrop{
-  position:fixed;inset:0;
-  background:
-    radial-gradient(ellipse at 78% 28%, rgba(223,186,111,.10), transparent 48%),
-    linear-gradient(100deg, rgba(7,11,18,.93) 0%, rgba(9,14,22,.78) 46%, rgba(9,14,22,.32) 78%, rgba(7,11,18,.68) 100%),
-    url('/bg.png') center right / cover no-repeat;
-  z-index:0;
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--text);font-family:var(--sans);font-size:13px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-thumb{background:rgba(218,179,102,.26);border-radius:6px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* App Shell */
+.app{
+  height:100%;display:grid;grid-template-columns:224px minmax(0,1fr);
+  background:var(--ink);position:relative;
 }
-.backdrop::after{
-  content:"";position:absolute;inset:0;
-  background:linear-gradient(180deg, rgba(8,12,19,.55) 0%, transparent 18%, transparent 78%, rgba(7,10,16,.88) 100%);
+
+/* Left Vertical Navigation Rail */
+.rail{
+  background:linear-gradient(180deg, #0b111b 0%, #080d14 100%);
+  border-right:1px solid var(--line);
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:18px 14px 14px;position:relative;z-index:3;user-select:none;
+}
+.rail::after{
+  content:"";position:absolute;top:0;right:-1px;width:1px;height:100%;
+  background:linear-gradient(180deg, rgba(226,189,114,.55) 0%, rgba(226,189,114,.08) 45%, rgba(79,209,181,.25) 100%);
   pointer-events:none;
 }
-.shell{
-  position:relative;z-index:1;height:100%;display:grid;
-  grid-template-rows:64px 1fr 40px;
-  padding:0 28px;
+.brand{
+  display:flex;align-items:center;gap:12px;padding:2px 4px 16px;
+  border-bottom:1px solid rgba(218,179,102,.14);margin-bottom:14px;
 }
-header{
-  display:flex;align-items:center;justify-content:space-between;
-  border-bottom:1px solid rgba(216,177,100,.16);
-}
-.brand{display:flex;align-items:center;gap:14px}
 .seal{
-  width:36px;height:36px;border-radius:6px;
+  width:40px;height:40px;border-radius:8px;flex-shrink:0;
   border:1.5px solid var(--gold);
-  background:linear-gradient(135deg, rgba(223,186,111,.22), rgba(145,42,38,.28));
+  background:linear-gradient(135deg, rgba(226,189,114,.22), rgba(145,42,38,.30));
   display:grid;place-items:center;
-  font-family:"STKaiti","KaiTi","SimSun",serif;
-  font-size:20px;font-weight:700;color:var(--gold);
-  box-shadow:0 0 18px rgba(223,186,111,.18);
+  font-family:var(--serif);font-size:22px;font-weight:700;color:var(--gold-pale);
+  box-shadow:0 0 20px rgba(226,189,114,.18), inset 0 1px 0 rgba(255,244,214,.35);
 }
-.brand-title{
-  font-family:"STKaiti","KaiTi","Songti SC","SimSun",serif;
-  font-size:24px;letter-spacing:4px;font-weight:700;
-  background:linear-gradient(180deg,#f8e4b3 0%,#cfa04c 100%);
+.brand-name{
+  font-family:var(--serif);font-size:19px;letter-spacing:3px;font-weight:700;
+  background:linear-gradient(180deg,#fae8bc 0%,#cca04d 100%);
   -webkit-background-clip:text;-webkit-text-fill-color:transparent;
 }
-.brand-sub{font-size:11px;color:var(--muted);letter-spacing:2px;margin-top:2px}
-.pills{display:flex;align-items:center;gap:10px}
-.pill{
-  display:flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;
-  background:rgba(13,20,30,.72);border:1px solid rgba(255,255,255,.10);
-  font-size:12px;color:var(--muted);backdrop-filter:blur(10px);
-}
-.dot{width:8px;height:8px;border-radius:50%;background:#516071;transition:.25s}
-.dot.on{background:var(--jade);box-shadow:0 0 10px rgba(89,201,180,.8)}
-.dot.gold{background:var(--gold);box-shadow:0 0 10px rgba(223,186,111,.8)}
-.btn-ghost{
-  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
-  color:var(--muted);padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;transition:.2s;
-}
-.btn-ghost:hover{border-color:var(--border-bright);color:var(--text)}
+.brand-tag{font-size:10px;color:var(--muted);letter-spacing:2px;margin-top:2px}
 
-main{
-  display:grid;grid-template-columns:560px 1fr;gap:24px;
-  padding:22px 0 16px;min-height:0;
+.nav{display:flex;flex-direction:column;gap:6px}
+.nav-btn{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  width:100%;padding:11px 12px;border-radius:9px;text-align:left;
+  background:transparent;border:1px solid transparent;color:var(--muted);
+  transition:.18s ease;position:relative;
 }
-.left-col{display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto;padding-right:4px}
-.left-col::-webkit-scrollbar{width:4px}
-.left-col::-webkit-scrollbar-thumb{background:rgba(216,177,100,.28);border-radius:4px}
+.nav-btn:hover{background:rgba(226,189,114,.06);color:var(--text);border-color:rgba(218,179,102,.16)}
+.nav-btn.active{
+  background:linear-gradient(90deg, rgba(226,189,114,.18) 0%, rgba(226,189,114,.05) 100%);
+  border-color:var(--line-bright);color:var(--gold-pale);font-weight:600;
+  box-shadow:inset 3px 0 0 var(--gold);
+}
+.nav-left{display:flex;align-items:center;gap:10px;min-width:0}
+.nav-ico{
+  width:22px;height:22px;border-radius:6px;display:grid;place-items:center;
+  font-family:var(--serif);font-size:13px;flex-shrink:0;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+}
+.nav-btn.active .nav-ico{background:rgba(226,189,114,.18);border-color:rgba(226,189,114,.55);color:var(--gold)}
+.nav-pill{
+  font-size:10px;padding:1px 6px;border-radius:999px;
+  background:rgba(255,255,255,.06);color:var(--dim);letter-spacing:.3px;
+}
+.nav-pill.ok{background:var(--jade-soft);color:var(--jade)}
+.nav-pill.warn{background:rgba(226,189,114,.15);color:var(--gold)}
 
-.card{
-  background:var(--panel);border:1px solid var(--border);border-radius:12px;
-  padding:16px 18px;backdrop-filter:blur(14px);
-  box-shadow:0 12px 32px rgba(0,0,0,.38);
+.rail-foot{
+  border-top:1px solid rgba(218,179,102,.14);padding-top:12px;display:flex;flex-direction:column;gap:10px;
 }
-.card-title{
-  display:flex;align-items:center;justify-content:space-between;
-  font-size:13px;letter-spacing:2px;color:var(--gold);margin-bottom:12px;font-weight:600;
+.status-stack{
+  display:grid;grid-template-columns:1fr 1fr;gap:6px;
 }
-.card-title span.sub{font-size:11px;color:var(--muted);letter-spacing:0;font-weight:400}
-
-.hero-actions{display:grid;grid-template-columns:1fr 128px;gap:10px}
-.btn-launch{
-  position:relative;overflow:hidden;border:1px solid rgba(248,228,179,.65);
-  border-radius:10px;padding:15px 20px;cursor:pointer;
-  background:linear-gradient(135deg,#c99a45 0%,#8f6120 55%,#b88735 100%);
-  color:#110c05;font-weight:700;font-size:17px;letter-spacing:3px;
-  font-family:"STKaiti","KaiTi","Microsoft YaHei UI",serif;
-  box-shadow:0 8px 24px rgba(201,154,69,.32), inset 0 1px 0 rgba(255,244,214,.5);
-  transition:.22s;
-}
-.btn-launch:hover{transform:translateY(-1px);filter:brightness(1.08);box-shadow:0 10px 28px rgba(223,186,111,.45)}
-.btn-launch:active{transform:translateY(0)}
-.btn-launch:disabled{opacity:.65;cursor:not-allowed;transform:none}
-.btn-stop{
-  border:1px solid rgba(224,90,84,.42);border-radius:10px;
-  background:rgba(224,90,84,.14);color:#f3a29e;font-size:13px;font-weight:600;
-  cursor:pointer;transition:.2s;
-}
-.btn-stop:hover{background:rgba(224,90,84,.28);color:#fff;border-color:rgba(224,90,84,.75)}
-.stage-bar{
-  margin-top:10px;font-size:12px;color:var(--muted);
-  display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}
-
-.quick-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.seg-label{font-size:12px;color:var(--muted);margin-bottom:7px;display:flex;justify-content:space-between}
-.seg-label b{color:var(--jade);font-weight:500}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.seg button{
-  padding:7px 4px;border-radius:7px;font-size:12px;cursor:pointer;
-  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.10);
-  color:#cdd8e5;transition:.18s;
-}
-.seg button:hover{border-color:var(--border-bright);color:#fff}
-.seg button.active{
-  background:rgba(223,186,111,.20);border-color:var(--gold);color:var(--gold);font-weight:600;
-}
-
-.tools-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.tool-btn{
-  display:flex;flex-direction:column;align-items:flex-start;gap:5px;
-  padding:12px 13px;border-radius:10px;cursor:pointer;text-align:left;
-  background:rgba(16,25,38,.72);border:1px solid rgba(216,177,100,.18);
-  color:var(--text);transition:.2s;position:relative;
-}
-.tool-btn:hover{
-  background:rgba(24,37,54,.86);border-color:var(--border-bright);
-  transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.35);
-}
-.tool-icon{font-size:18px;line-height:1}
-.tool-name{font-size:13px;font-weight:600;letter-spacing:.5px}
-.tool-desc{font-size:11px;color:var(--muted);line-height:1.35}
-
-.right-col{
-  display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;
-  padding:8px 0 4px;pointer-events:none;
-}
-.poem{
-  text-align:right;pointer-events:auto;
-  padding:10px 16px;border-right:2px solid rgba(223,186,111,.45);
-  background:linear-gradient(270deg, rgba(9,14,22,.62), transparent);
-}
-.poem .line{
-  font-family:"STKaiti","KaiTi","SimSun",serif;
-  font-size:20px;letter-spacing:5px;color:rgba(246,232,199,.92);line-height:1.65;
-  text-shadow:0 2px 12px rgba(0,0,0,.85);
-}
-.poem .note{font-size:11px;color:var(--gold-soft);letter-spacing:3px;margin-top:4px}
-
-.role-card{
-  pointer-events:auto;width:320px;
-  background:var(--panel-strong);border:1px solid var(--border);border-radius:12px;
-  padding:14px 16px;backdrop-filter:blur(14px);
-  box-shadow:0 14px 36px rgba(0,0,0,.5);
-}
-.role-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
-.role-name{
-  font-family:"STKaiti","KaiTi","SimSun",serif;
-  font-size:22px;color:#f5e1b0;letter-spacing:2px;font-weight:700;
-}
-.role-meta{font-size:12px;color:var(--jade)}
-.role-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:12px;color:var(--muted)}
-.role-grid b{color:var(--text);font-weight:500}
-
-footer{
-  display:flex;align-items:center;justify-content:space-between;
-  border-top:1px solid rgba(216,177,100,.12);
+.st-item{
+  display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);
   font-size:11px;color:var(--muted);
 }
+.dot{width:7px;height:7px;border-radius:50%;background:#4a5969;flex-shrink:0;transition:.25s}
+.dot.on{background:var(--jade);box-shadow:0 0 8px rgba(79,209,181,.85)}
+.dot.gold{background:var(--gold);box-shadow:0 0 8px rgba(226,189,114,.85)}
+.dot.err{background:var(--crimson);box-shadow:0 0 8px rgba(226,91,85,.85)}
+.rail-actions{display:flex;gap:6px}
+.rail-mini{
+  flex:1;padding:7px 8px;border-radius:7px;font-size:11px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.10);color:var(--muted);
+  transition:.18s;
+}
+.rail-mini:hover{border-color:var(--line-bright);color:var(--text)}
+.rail-mini.danger:hover{border-color:rgba(226,91,85,.7);color:#ffb3af;background:var(--crimson-soft)}
+.ver-line{font-size:10px;color:var(--dim);display:flex;justify-content:space-between;padding:0 2px}
+
+/* Main Content Stage */
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.tab-view{display:none;flex:1;min-height:0;position:relative;overflow:hidden}
+.tab-view.active{display:flex;flex-direction:column}
+
+/* ===== TAB 1: OVERVIEW ===== */
+.overview-wrap{
+  flex:1;min-height:0;overflow-y:auto;position:relative;padding:22px 26px 26px;
+}
+.overview-bg{
+  position:fixed;left:224px;right:0;top:0;bottom:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(ellipse at 82% 20%, rgba(226,189,114,.12), transparent 46%),
+    linear-gradient(102deg, rgba(7,11,17,.94) 0%, rgba(9,14,22,.82) 52%, rgba(9,14,22,.46) 82%, rgba(7,11,17,.78) 100%),
+    url('/bg.jpg') center right / cover no-repeat;
+}
+.overview-inner{position:relative;z-index:1;max-width:1180px;display:flex;flex-direction:column;gap:16px;animation:fadeUp .35s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(300px,.72fr);gap:16px}
+.card{
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:18px 20px;backdrop-filter:blur(14px);
+  box-shadow:0 14px 34px rgba(0,0,0,.42);position:relative;
+}
+.card-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;
+}
+.card-title{
+  font-family:var(--serif);font-size:17px;letter-spacing:2.5px;color:var(--gold-pale);font-weight:700;
+  display:flex;align-items:center;gap:8px;
+}
+.card-title::before{
+  content:"";width:3px;height:14px;border-radius:2px;
+  background:linear-gradient(180deg, var(--gold-pale), var(--gold-deep));
+}
+.card-sub{font-size:11px;color:var(--muted)}
+
+.launch-row{display:grid;grid-template-columns:1fr 112px 96px;gap:10px}
+.btn-hero{
+  border:1px solid rgba(248,228,179,.72);border-radius:10px;padding:15px 18px;
+  background:linear-gradient(135deg,#d6a851 0%,#936420 55%,#bf8d38 100%);
+  color:#110b04;font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:3.5px;
+  box-shadow:0 10px 26px rgba(201,154,69,.32), inset 0 1px 0 rgba(255,246,220,.55);
+  transition:.2s;
+}
+.btn-hero:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.07);box-shadow:0 12px 30px rgba(226,189,114,.46)}
+.btn-hero:disabled{opacity:.66;cursor:default;transform:none}
+.btn-danger{
+  border:1px solid rgba(226,91,85,.45);border-radius:10px;padding:10px;
+  background:var(--crimson-soft);color:#ffb3af;font-weight:600;transition:.18s;
+}
+.btn-danger:hover:not(:disabled){background:rgba(226,91,85,.28);color:#fff;border-color:var(--crimson)}
+.btn-sub{
+  border:1px solid rgba(218,179,102,.25);border-radius:10px;padding:10px;
+  background:rgba(255,255,255,.04);color:#cbd6e4;font-size:12px;transition:.18s;
+}
+.btn-sub:hover:not(:disabled){border-color:var(--line-bright);color:var(--gold-pale);background:rgba(226,189,114,.09)}
+
+/* 4-step launch progress timeline */
+.stepper{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px;
+}
+.step-node{
+  padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.03);
+  border:1px solid rgba(255,255,255,.07);font-size:11px;color:var(--dim);
+  display:flex;align-items:center;gap:6px;transition:.25s;
+}
+.step-node.done{border-color:rgba(79,209,181,.38);color:var(--jade);background:rgba(79,209,181,.08)}
+.step-node.cur{border-color:var(--gold);color:var(--gold-pale);background:rgba(226,189,114,.12)}
+.stage-line{
+  margin-top:10px;padding:8px 11px;border-radius:8px;
+  background:rgba(7,11,17,.58);border:1px solid rgba(255,255,255,.07);
+  font-family:var(--mono);font-size:11px;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+/* Role Dossier Card */
+.role-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.role-title-wrap{display:flex;align-items:baseline;gap:10px}
+.role-name{font-family:var(--serif);font-size:25px;color:var(--gold-pale);letter-spacing:2px;font-weight:700}
+.role-career{font-size:12px;color:var(--jade);font-weight:600}
+.role-select{
+  background:#0d1622;border:1px solid var(--line);border-radius:7px;padding:5px 8px;
+  font-size:11px;color:var(--text);max-width:130px;
+}
+.role-stats{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;font-size:12px;color:var(--muted);
+}
+.role-stat{
+  padding:7px 10px;border-radius:7px;background:rgba(255,255,255,.03);
+  border:1px solid rgba(255,255,255,.06);display:flex;justify-content:space-between;gap:6px;
+}
+.role-stat b{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
+.poem-mini{
+  margin-top:12px;padding-top:10px;border-top:1px dashed rgba(218,179,102,.18);
+  display:flex;justify-content:space-between;align-items:center;
+  font-family:var(--serif);font-size:13px;letter-spacing:3px;color:rgba(247,229,188,.72);
+}
+
+/* Control Grid */
+.ctrl-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.seg-group{margin-bottom:12px}
+.seg-label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:7px}
+.seg-label b{color:var(--jade);font-weight:500}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.seg button{
+  padding:8px 6px;border-radius:8px;font-size:12px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.10);color:#cdd8e5;transition:.18s;
+}
+.seg button:hover{border-color:var(--line-bright);color:#fff}
+.seg button.active{
+  background:rgba(226,189,114,.20);border-color:var(--gold);color:var(--gold-pale);font-weight:600;
+}
+
+.cd-matrix{display:flex;flex-direction:column;gap:7px}
+.cd-row{
+  display:grid;grid-template-columns:62px repeat(3,1fr) 64px 52px;gap:6px;align-items:center;
+}
+.cd-row span{font-size:12px;color:var(--muted)}
+.cd-row button{
+  padding:6px 4px;border-radius:7px;font-size:11px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.10);color:#cfd9e6;transition:.16s;
+}
+.cd-row button:hover{border-color:var(--line-bright);color:var(--gold-pale)}
+.cd-row button.active{background:rgba(79,209,181,.16);border-color:var(--jade);color:var(--jade);font-weight:600}
+.cd-row input{
+  padding:5px 7px;border-radius:7px;background:#0b121c;border:1px solid rgba(255,255,255,.12);
+  font-size:11px;text-align:center;min-width:0;
+}
+.cd-row input:focus{outline:none;border-color:var(--gold)}
+
+.quick-actions{
+  display:grid;grid-template-columns:repeat(5,1fr);gap:10px;
+}
+.qa-btn{
+  display:flex;flex-direction:column;align-items:flex-start;gap:4px;
+  padding:12px 13px;border-radius:10px;text-align:left;
+  background:rgba(14,22,34,.78);border:1px solid rgba(218,179,102,.18);transition:.18s;
+}
+.qa-btn:hover{border-color:var(--line-bright);background:rgba(22,34,50,.90);transform:translateY(-2px)}
+.qa-btn .t{font-size:13px;font-weight:600;color:var(--gold-pale)}
+.qa-btn .d{font-size:11px;color:var(--muted);line-height:1.4}
+
+/* ===== EMBEDDED IFRAME TABS (GM & PORTAL) ===== */
+.embed-bar{
+  height:44px;flex-shrink:0;padding:0 18px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:#0a1018;border-bottom:1px solid var(--line);
+}
+.embed-title{
+  display:flex;align-items:center;gap:10px;font-family:var(--serif);
+  font-size:16px;letter-spacing:2px;color:var(--gold-pale);
+}
+.embed-meta{font-family:var(--sans);font-size:11px;color:var(--muted);letter-spacing:0}
+.embed-actions{display:flex;align-items:center;gap:8px}
+.btn-sm{
+  padding:5px 11px;border-radius:7px;font-size:12px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(218,179,102,.24);color:#dce5f0;transition:.16s;
+}
+.btn-sm:hover{border-color:var(--gold);color:var(--gold-pale)}
+.btn-sm.gold{background:rgba(226,189,114,.16);border-color:var(--gold);color:var(--gold-pale);font-weight:600}
+.btn-sm.danger{border-color:rgba(226,91,85,.45);color:#ffb3af;background:var(--crimson-soft)}
+.btn-sm.danger:hover{background:rgba(226,91,85,.3);color:#fff}
+.embed-frame{flex:1;width:100%;border:0;background:#090e15}
+
+/* ===== TAB 4: SAVES & BACKUPS ===== */
+.pane-body{flex:1;min-height:0;overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:16px}
+.save-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.save-card{
+  background:var(--panel-solid);border:1px solid var(--line);border-radius:10px;padding:14px 16px;
+}
+.save-card-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.save-card-name{font-family:var(--serif);font-size:18px;color:var(--gold-pale)}
+.save-card-meta{font-size:12px;color:var(--jade)}
+.save-card-info{font-size:11px;color:var(--muted);line-height:1.7;font-variant-numeric:tabular-nums}
+
+.table-card{background:var(--panel-solid);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.table-toolbar{
+  padding:12px 16px;border-bottom:1px solid rgba(218,179,102,.14);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.search-inp{
+  background:#090f17;border:1px solid rgba(218,179,102,.24);border-radius:7px;
+  padding:6px 11px;font-size:12px;min-width:220px;color:var(--text);
+}
+.search-inp:focus{outline:none;border-color:var(--gold)}
+table.data-tbl{width:100%;border-collapse:collapse;text-align:left}
+table.data-tbl th{
+  font-size:11px;color:var(--muted);font-weight:500;padding:10px 14px;
+  border-bottom:1px solid rgba(218,179,102,.14);background:rgba(255,255,255,.02);
+}
+table.data-tbl td{
+  padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+table.data-tbl tbody tr:hover{background:rgba(226,189,114,.05)}
+.mono{font-family:var(--mono);font-size:11px}
+
+/* ===== TAB 5: LIVE LOGS ===== */
+.log-bar{
+  padding:10px 18px;background:#0a1018;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;flex-shrink:0;
+}
+.log-tabs{display:flex;gap:6px}
+.log-tab{
+  padding:6px 12px;border-radius:7px;font-size:12px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);color:var(--muted);
+}
+.log-tab.active{background:rgba(226,189,114,.18);border-color:var(--gold);color:var(--gold-pale);font-weight:600}
+.log-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chk{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+.log-console{
+  flex:1;min-height:0;overflow:auto;padding:14px 18px;background:#060a0f;
+  font-family:var(--mono);font-size:12px;line-height:1.65;user-select:text;
+}
+.log-line{white-space:pre-wrap;word-break:break-all;padding:1px 0;color:#c3d0df}
+.log-line.hdr{color:var(--gold);font-weight:600;margin-top:6px}
+.log-line.err{color:#ff9e99}
+.log-line.ok{color:#7fe3cb}
+
+/* Toast */
 .toast{
-  position:fixed;left:50%;bottom:54px;transform:translateX(-50%) translateY(16px);
-  background:rgba(13,22,34,.95);border:1px solid var(--gold);color:#f8e8c0;
-  padding:10px 20px;border-radius:999px;font-size:13px;letter-spacing:.5px;
-  box-shadow:0 10px 30px rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:.25s;z-index:20;
+  position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(14px);
+  background:rgba(11,18,28,.96);border:1px solid var(--gold);color:var(--gold-pale);
+  padding:10px 22px;border-radius:999px;font-size:13px;letter-spacing:.4px;
+  box-shadow:0 12px 34px rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:.22s;z-index:50;
+  max-width:720px;text-align:center;
 }
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.err{border-color:var(--crimson);color:#ffc6c3}
 </style>
 </head>
 <body>
-<div class="backdrop"></div>
-<div class="shell">
-  <header>
-    <div class="brand">
-      <div class="seal">刀</div>
-      <div>
-        <div class="brand-title">天涯明月刀 · 江湖控制台</div>
-        <div class="brand-sub">LOCAL OFFLINE COMMAND CENTER</div>
+<div class="app">
+  <!-- Left Navigation Rail -->
+  <aside class="rail">
+    <div>
+      <div class="brand">
+        <div class="seal">刀</div>
+        <div>
+          <div class="brand-name">天涯明月刀</div>
+          <div class="brand-tag">一体化总控台 · ZERO CMD</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="main-nav">
+        <button class="nav-btn active" data-tab="overview">
+          <span class="nav-left"><span class="nav-ico">侠</span><span>江湖总览</span></span>
+          <span class="nav-pill" id="pill-game">待命</span>
+        </button>
+        <button class="nav-btn" data-tab="gm">
+          <span class="nav-left"><span class="nav-ico">宝</span><span>GM 百宝箱</span></span>
+          <span class="nav-pill" id="pill-gm">加载</span>
+        </button>
+        <button class="nav-btn" data-tab="portal">
+          <span class="nav-left"><span class="nav-ico">阵</span><span>话本导航</span></span>
+          <span class="nav-pill" id="pill-portal">待机</span>
+        </button>
+        <button class="nav-btn" data-tab="saves">
+          <span class="nav-left"><span class="nav-ico">卷</span><span>存档管理</span></span>
+          <span class="nav-pill" id="pill-saves">—</span>
+        </button>
+        <button class="nav-btn" data-tab="logs">
+          <span class="nav-left"><span class="nav-ico">录</span><span>实时日志</span></span>
+          <span class="nav-pill">内置</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="rail-foot">
+      <div class="status-stack">
+        <div class="st-item"><span class="dot" id="dot-game"></span><span>客户端</span></div>
+        <div class="st-item"><span class="dot" id="dot-server"></span><span>离线服</span></div>
+        <div class="st-item"><span class="dot" id="dot-gm"></span><span>内置GM</span></div>
+        <div class="st-item"><span class="dot" id="dot-portal"></span><span>话本门户</span></div>
+      </div>
+      <div class="rail-actions">
+        <button class="rail-mini" id="rail-backup" title="立即备份全部角色存档">备份存档</button>
+        <button class="rail-mini danger" id="btn-quit" title="仅关闭控制台，不影响运行中的游戏">关闭窗口</button>
+      </div>
+      <div class="ver-line">
+        <span id="git-ver">读取版本…</span>
+        <span id="refresh-ts">—</span>
       </div>
     </div>
-    <div class="pills">
-      <div class="pill"><span class="dot" id="dot-game"></span><span id="txt-game">客户端未启动</span></div>
-      <div class="pill"><span class="dot" id="dot-server"></span><span id="txt-server">离线服务离线</span></div>
-      <div class="pill"><span class="dot" id="dot-gm"></span><span id="txt-gm">GM 未启动</span></div>
-      <button class="btn-ghost" id="btn-quit">关闭控制台</button>
-    </div>
-  </header>
+  </aside>
 
-  <main>
-    <div class="left-col">
-      <section class="card">
-        <div class="card-title">
-          <span>江湖启程</span>
-          <span class="sub" id="git-ver">读取版本…</span>
-        </div>
-        <div class="hero-actions">
-          <button class="btn-launch" id="btn-start">踏入江湖 · 启动游戏</button>
-          <button class="btn-stop" id="btn-stop">安全停止</button>
-        </div>
-        <div class="stage-bar">
-          <span class="dot gold" id="dot-stage"></span>
-          <span id="txt-stage">就绪：点击「踏入江湖」将独立拉起本地离线服务与游戏客户端</span>
-        </div>
-      </section>
+  <!-- Right Main Stage -->
+  <main class="stage">
+    <!-- TAB 1: OVERVIEW -->
+    <section class="tab-view active" id="view-overview">
+      <div class="overview-bg"></div>
+      <div class="overview-wrap">
+        <div class="overview-inner">
+          <div class="hero-grid">
+            <!-- Game Lifecycle Card -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">江湖启程</div>
+                <span class="card-sub">静默拉起本地离线服务与游戏客户端 · 无需弹窗 CMD</span>
+              </div>
+              <div class="launch-row">
+                <button class="btn-hero" id="btn-start">踏入江湖 · 启动游戏</button>
+                <button class="btn-danger" id="btn-stop">安全停止</button>
+                <button class="btn-sub" id="btn-recover" title="检测并清理上次异常退出的残留会话">异常恢复</button>
+              </div>
+              <div class="stepper" id="stepper">
+                <div class="step-node" data-step="1"><span class="dot"></span>1. 加载数据</div>
+                <div class="step-node" data-step="2"><span class="dot"></span>2. 准备服务</div>
+                <div class="step-node" data-step="3"><span class="dot"></span>3. 启动客户端</div>
+                <div class="step-node" data-step="4"><span class="dot"></span>4. 已入江湖</div>
+              </div>
+              <div class="stage-line" id="txt-stage">就绪：点击「踏入江湖」后将在此实时显示启动阶段，关闭本窗口不影响游戏运行。</div>
+            </div>
 
-      <section class="card">
-        <div class="card-title">
-          <span>快捷江湖开关</span>
-          <span class="sub">在线实时生效 · 离线自动存盘</span>
-        </div>
-        <div class="quick-row">
-          <div>
-            <div class="seg-label"><span>副本难度</span><b id="cur-diff">—</b></div>
-            <div class="seg" id="seg-diff">
-              <button data-diff="solo">单人标准</button>
-              <button data-diff="story">剧情轻松</button>
-              <button data-diff="original">原版团本</button>
+            <!-- Active Role Dossier Card -->
+            <div class="card">
+              <div class="role-top">
+                <div class="role-title-wrap">
+                  <span class="role-name" id="r-name">读取侠士…</span>
+                  <span class="role-career" id="r-meta">—</span>
+                </div>
+                <select class="role-select" id="role-select" title="切换快捷操作目标角色"></select>
+              </div>
+              <div class="role-stats">
+                <div class="role-stat"><span>场景状态</span><b id="r-dung">—</b></div>
+                <div class="role-stat"><span>存档大小</span><b id="r-size">—</b></div>
+                <div class="role-stat"><span>副本难度</span><b id="r-diff">—</b></div>
+                <div class="role-stat"><span>角色编号</span><b id="r-id">—</b></div>
+              </div>
+              <div class="poem-mini">
+                <span>明月天涯刀光寒 · 一剑霜尘自在间</span>
+                <button class="btn-sm" id="btn-roaming" style="font-family:var(--sans);letter-spacing:0;font-size:11px" title="旧版漫游模式（仅探索）">旧版漫游</button>
+              </div>
             </div>
           </div>
-          <div>
-            <div class="seg-label"><span>神兵 / 镇派 CD</span><b id="cur-cd">—</b></div>
-            <div class="seg" id="seg-cd">
-              <button data-cd="0">0秒无CD</button>
-              <button data-cd="30">30秒</button>
-              <button data-cd="normal">恢复正常</button>
+
+          <!-- Instant Combat & CD Controls -->
+          <div class="ctrl-grid">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">副本与角色快捷调参</div>
+                <span class="card-sub">在线实时生效 · 离线自动存盘</span>
+              </div>
+              <div class="seg-group">
+                <div class="seg-label"><span>当前副本难度档位</span><b id="cur-diff">—</b></div>
+                <div class="seg" id="seg-diff">
+                  <button data-diff="solo">单人标准（推荐）</button>
+                  <button data-diff="story">剧情轻松</button>
+                  <button data-diff="original">原版团本</button>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">
+                <button class="btn-sub" id="btn-restore-all">一键补满气血/定力</button>
+                <button class="btn-sub" id="btn-max-xinfa">基础心法一键满重</button>
+                <button class="btn-danger" id="btn-leave-dung" style="font-size:12px;padding:8px">强制离开副本</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">神兵 / 镇派冷却实时控制</div>
+                <div style="display:flex;gap:6px">
+                  <button class="btn-sm gold" data-cd-all="0">全部 0 秒</button>
+                  <button class="btn-sm" data-cd-all="normal">全部正常</button>
+                </div>
+              </div>
+              <div class="cd-matrix">
+                <div class="cd-row" data-cd-row="peacock">
+                  <span>孔雀翎</span>
+                  <button data-sec="0">0秒</button>
+                  <button data-sec="30">30秒</button>
+                  <button data-sec="normal">正常</button>
+                  <input type="number" min="0" max="3600" placeholder="秒" id="cd-in-peacock">
+                  <button data-apply="peacock">应用</button>
+                </div>
+                <div class="cd-row" data-cd-row="dabei">
+                  <span>大悲赋</span>
+                  <button data-sec="0">0秒</button>
+                  <button data-sec="30">30秒</button>
+                  <button data-sec="normal">正常</button>
+                  <input type="number" min="0" max="3600" placeholder="秒" id="cd-in-dabei">
+                  <button data-apply="dabei">应用</button>
+                </div>
+                <div class="cd-row" data-cd-row="zhenpai">
+                  <span>镇派技</span>
+                  <button data-sec="0">0秒</button>
+                  <button data-sec="30">30秒</button>
+                  <button data-sec="normal">正常</button>
+                  <input type="number" min="0" max="3600" placeholder="秒" id="cd-in-zhenpai">
+                  <button data-apply="zhenpai">应用</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Integrated Workspace Shortcuts -->
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">一体化功能直达</div>
+              <span class="card-sub">全部在同一界面内完成，不再跳出外部黑框与浏览器标签</span>
+            </div>
+            <div class="quick-actions">
+              <button class="qa-btn" data-jump="gm">
+                <span class="t">GM 道具与养成</span>
+                <span class="d">3.9万道具搜索、货币、等级、背包、羽林宫全功能</span>
+              </button>
+              <button class="qa-btn" data-jump="portal">
+                <span class="t">离线话本导航</span>
+                <span class="d">话本一键传送、BOSS 机制雷达与馥郁战利品</span>
+              </button>
+              <button class="qa-btn" data-jump="saves">
+                <span class="t">存档快照与回档</span>
+                <span class="d">查看所有角色存档、一键备份与离线安全回档</span>
+              </button>
+              <button class="qa-btn" data-jump="logs">
+                <span class="t">实时日志与抓包流</span>
+                <span class="d">直接查看启动日志、异常告警与实机协议事件</span>
+              </button>
+              <button class="qa-btn" id="btn-backup-hero">
+                <span class="t">立即备份当前存档</span>
+                <span class="d">复制全部角色存档至 gm_backups 保险库</span>
+              </button>
             </div>
           </div>
         </div>
-      </section>
-
-      <section class="card">
-        <div class="card-title">
-          <span>百宝工具阁</span>
-          <span class="sub">常用工具与目录一键直达</span>
-        </div>
-        <div class="tools-grid">
-          <button class="tool-btn" data-act="open_gm">
-            <span class="tool-icon">⚙</span>
-            <span class="tool-name">打开 GM 工具</span>
-            <span class="tool-desc">物品、心法、副本与技能调参</span>
-          </button>
-          <button class="tool-btn" data-act="restart_gm">
-            <span class="tool-icon">↻</span>
-            <span class="tool-name">重启 GM 服务</span>
-            <span class="tool-desc">更新代码后强制刷新后台服务</span>
-          </button>
-          <button class="tool-btn" data-act="open_portal">
-            <span class="tool-icon">⚔</span>
-            <span class="tool-name">离线话本导航</span>
-            <span class="tool-desc">话本机制说明与快捷传送门户</span>
-          </button>
-          <button class="tool-btn" data-act="backup_save">
-            <span class="tool-icon">🛡</span>
-            <span class="tool-name">一键备份存档</span>
-            <span class="tool-desc">立即复制当前角色存档至备份库</span>
-          </button>
-          <button class="tool-btn" data-act="open_folder" data-which="logs">
-            <span class="tool-icon">📜</span>
-            <span class="tool-name">运行日志目录</span>
-            <span class="tool-desc">查看 offline_sessions 抓包日志</span>
-          </button>
-          <button class="tool-btn" data-act="open_folder" data-which="backups">
-            <span class="tool-icon">📦</span>
-            <span class="tool-name">备份与根目录</span>
-            <span class="tool-desc">打开 gm_backups 存档快照目录</span>
-          </button>
-        </div>
-      </section>
-    </div>
-
-    <div class="right-col">
-      <div class="poem">
-        <div class="line">明月天涯刀光寒</div>
-        <div class="line">一剑霜尘自在间</div>
-        <div class="note">单机离线 · 独行江湖</div>
       </div>
+    </section>
 
-      <div class="role-card" id="role-card">
-        <div class="role-head">
-          <span class="role-name" id="r-name">读取侠士…</span>
-          <span class="role-meta" id="r-meta">—</span>
+    <!-- TAB 2: EMBEDDED GM SUITE -->
+    <section class="tab-view" id="view-gm">
+      <div class="embed-bar">
+        <div class="embed-title">
+          <span>GM 百宝箱</span>
+          <span class="embed-meta" id="gm-bar-meta">内置同进程 GM 引擎 · 无需额外启动 GM 窗口</span>
         </div>
-        <div class="role-grid">
-          <div>副本状态：<b id="r-dung">—</b></div>
-          <div>存档体积：<b id="r-size">—</b></div>
-          <div>孔雀翎：<b id="r-cd-p">—</b></div>
-          <div>大悲赋：<b id="r-cd-d">—</b></div>
-          <div>镇派技：<b id="r-cd-z">—</b></div>
-          <div>角色ID：<b id="r-id">—</b></div>
+        <div class="embed-actions">
+          <button class="btn-sm" id="btn-gm-reload">刷新 GM 界面</button>
         </div>
       </div>
-    </div>
+      <iframe class="embed-frame" id="frame-gm" title="内置 GM 工具"></iframe>
+    </section>
+
+    <!-- TAB 3: EMBEDDED DUNGEON PORTAL -->
+    <section class="tab-view" id="view-portal">
+      <div class="embed-bar">
+        <div class="embed-title">
+          <span>离线话本导航</span>
+          <span class="embed-meta" id="portal-bar-meta">等待游戏进入角色场景…</span>
+        </div>
+        <div class="embed-actions">
+          <button class="btn-sm gold" id="btn-portal-reload">重新连接话本导航</button>
+        </div>
+      </div>
+      <iframe class="embed-frame" id="frame-portal" title="内置离线话本导航"></iframe>
+    </section>
+
+    <!-- TAB 4: SAVES & BACKUPS -->
+    <section class="tab-view" id="view-saves">
+      <div class="embed-bar">
+        <div class="embed-title">
+          <span>存档与备份管理</span>
+          <span class="embed-meta">支持一键备份、离线安全回档（回档前自动留存保险副本）</span>
+        </div>
+        <div class="embed-actions">
+          <button class="btn-sm gold" id="btn-saves-backup">立即备份全部存档</button>
+          <button class="btn-sm" id="btn-saves-refresh">刷新列表</button>
+          <button class="btn-sm" id="btn-open-backup-dir">打开目录</button>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div>
+          <div class="card-title" style="margin-bottom:10px">本地角色存档</div>
+          <div class="save-cards" id="save-cards"></div>
+        </div>
+        <div class="table-card">
+          <div class="table-toolbar">
+            <div class="card-title" style="font-size:15px">历史备份快照（gm_backups）</div>
+            <input class="search-inp" id="backup-filter" placeholder="按文件名或角色ID筛选备份…">
+          </div>
+          <div style="overflow:auto;max-height:460px">
+            <table class="data-tbl">
+              <thead><tr><th>备份文件名</th><th>角色ID</th><th>大小</th><th>备份时间</th><th style="width:155px">操作</th></tr></thead>
+              <tbody id="backup-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: LIVE LOGS -->
+    <section class="tab-view" id="view-logs">
+      <div class="log-bar">
+        <div class="log-tabs" id="log-tabs">
+          <button class="log-tab active" data-kind="session">启动进程</button>
+          <button class="log-tab" data-kind="error">异常告警</button>
+          <button class="log-tab" data-kind="events">实机事件流</button>
+          <button class="log-tab" data-kind="gm_history">GM 执行记录</button>
+        </div>
+        <div class="log-controls">
+          <input class="search-inp" id="log-query" placeholder="关键字过滤（如 identity / 0x4383）" style="min-width:190px">
+          <label class="chk"><input type="checkbox" id="log-err-only"> 仅异常/拒单</label>
+          <label class="chk"><input type="checkbox" id="log-auto" checked> 自动刷新</label>
+          <button class="btn-sm" id="btn-log-refresh">刷新</button>
+          <button class="btn-sm" id="btn-log-copy">复制</button>
+          <button class="btn-sm" id="btn-open-log-dir">日志目录</button>
+        </div>
+      </div>
+      <div class="log-console" id="log-console">正在读取日志…</div>
+    </section>
   </main>
-
-  <footer>
-    <span>LOCAL ONLY · 127.0.0.1 · 关闭本窗口不影响已运行的游戏</span>
-    <span id="refresh-ts">同步中…</span>
-  </footer>
 </div>
 <div class="toast" id="toast"></div>
 
 <script>
 const TOKEN = '__LAUNCHER_TOKEN__';
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let currentTab = 'overview';
+let selectedActor = '';
+let lastStatus = null;
+let gmLoaded = false;
+let portalLoaded = false;
+let lastPortalReady = false;
+let currentLogKind = 'session';
+let backupsCache = [];
 let toastTimer = null;
 
 function toast(msg, err = false) {
@@ -334,7 +659,7 @@ function toast(msg, err = false) {
   el.textContent = msg;
   el.className = 'toast show' + (err ? ' err' : '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
 }
 
 async function callApi(path, method = 'GET', body = null) {
@@ -349,21 +674,96 @@ async function callApi(path, method = 'GET', body = null) {
   return data;
 }
 
-function fmtCd(v) {
-  if (v === null || v === undefined) return '正常';
-  return v === 0 ? '0秒(无CD)' : `${v}秒`;
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('#main-nav .nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
+  if (tab === 'gm' && !gmLoaded) {
+    gmLoaded = true;
+    $('frame-gm').src = '/gm/';
+  }
+  if (tab === 'portal' && !portalLoaded) {
+    portalLoaded = true;
+    $('frame-portal').src = '/portal/';
+  }
+  if (tab === 'saves') refreshSaves();
+  if (tab === 'logs') refreshLogs();
 }
 
-async function refresh() {
+function renderRole(roles) {
+  const sel = $('role-select');
+  if (!roles || !roles.length) {
+    $('r-name').textContent = '暂无角色';
+    $('r-meta').textContent = '请先进入游戏创建';
+    return;
+  }
+  if (!selectedActor || !roles.some(r => r.actor_id === selectedActor)) {
+    selectedActor = roles[0].actor_id;
+  }
+  const optsHtml = roles.map(r => `<option value="${esc(r.actor_id)}">${esc(r.name)} (${esc(r.career_name)})</option>`).join('');
+  if (sel.innerHTML !== optsHtml) sel.innerHTML = optsHtml;
+  sel.value = selectedActor;
+
+  const r = roles.find(x => x.actor_id === selectedActor) || roles[0];
+  $('r-name').textContent = r.name;
+  $('r-meta').textContent = `${r.career_name} · Lv.${r.level}`;
+  $('r-dung').textContent = r.in_dungeon ? `副本 ${r.dungeon_map}` : '江湖大世界';
+  $('r-size').textContent = `${r.save_mb} MB`;
+  $('r-diff').textContent = r.difficulty_label;
+  $('r-id').textContent = r.actor_id.slice(-8);
+  $('cur-diff').textContent = r.difficulty_label;
+
+  document.querySelectorAll('#seg-diff button').forEach(b => {
+    b.classList.toggle('active', b.dataset.diff === r.difficulty);
+  });
+
+  const ov = r.skill_cd_overrides || {};
+  for (const key of ['peacock', 'dabei', 'zhenpai']) {
+    const val = ov[key];
+    const row = document.querySelector(`.cd-row[data-cd-row="${key}"]`);
+    if (!row) continue;
+    row.querySelectorAll('button[data-sec]').forEach(b => {
+      const s = b.dataset.sec;
+      const active = (s === 'normal' && (val === null || val === undefined)) || (s !== 'normal' && val === Number(s));
+      b.classList.toggle('active', active);
+    });
+  }
+}
+
+async function refreshStatus() {
   try {
     const s = await callApi('/api/status');
+    lastStatus = s;
+
     $('dot-game').className = 'dot' + (s.game_running ? ' on' : '');
-    $('txt-game').textContent = s.game_running ? '客户端运行中' : '客户端未启动';
     $('dot-server').className = 'dot' + (s.server_running ? ' on' : '');
-    $('txt-server').textContent = s.server_running ? '离线服务在线' : '离线服务离线';
-    $('dot-gm').className = 'dot' + (s.gm_running ? ' gold' : '');
-    $('txt-gm').textContent = s.gm_running ? 'GM 运行中' : 'GM 未启动';
-    $('git-ver').textContent = s.git ? ('版本 ' + s.git) : '本地离线版';
+    $('dot-gm').className = 'dot' + (s.gm_ready ? ' on' : (s.gm_error ? ' err' : ' gold'));
+    $('dot-portal').className = 'dot' + (s.portal_ready ? ' on' : (s.game_running ? ' gold' : ''));
+
+    const pillGame = $('pill-game');
+    pillGame.textContent = s.game_running ? '运行中' : (s.server_running ? '启动中' : '待命');
+    pillGame.className = 'nav-pill' + (s.game_running ? ' ok' : (s.server_running ? ' warn' : ''));
+
+    const pillGm = $('pill-gm');
+    pillGm.textContent = s.gm_ready ? '就绪' : (s.gm_error ? '异常' : '加载中');
+    pillGm.className = 'nav-pill' + (s.gm_ready ? ' ok' : ' warn');
+
+    const pillPortal = $('pill-portal');
+    pillPortal.textContent = s.portal_ready ? '在线' : '待机';
+    pillPortal.className = 'nav-pill' + (s.portal_ready ? ' ok' : '');
+
+    $('gm-bar-meta').textContent = s.gm_ready
+      ? '内置同进程 GM 引擎已就绪 · 在线即时同步 / 离线自动落盘'
+      : (s.gm_error ? ('初始化异常：' + s.gm_error) : '正在后台加载 39,693 条道具库…');
+    $('portal-bar-meta').textContent = s.portal_ready
+      ? '已连接当前在线角色的话本传送门与 BOSS 机制面板'
+      : (s.portal_reason || '请先启动游戏并进入角色场景');
+
+    // Auto-reload portal frame the moment character enters scene
+    if (s.portal_ready && !lastPortalReady && portalLoaded) {
+      $('frame-portal').src = '/portal/';
+    }
+    lastPortalReady = !!s.portal_ready;
 
     const startBtn = $('btn-start');
     if (s.game_running) {
@@ -377,46 +777,34 @@ async function refresh() {
       startBtn.disabled = false;
     }
 
-    if (s.launch_stage) {
-      $('txt-stage').textContent = s.launch_stage;
-    }
+    const activeStep = s.game_running ? 4 : (s.server_running ? Math.max(1, s.launch_step || 1) : 0);
+    document.querySelectorAll('#stepper .step-node').forEach(node => {
+      const n = Number(node.dataset.step);
+      const isDone = activeStep >= n && (s.game_running || n < activeStep);
+      const isCur = !s.game_running && s.server_running && n === activeStep;
+      node.className = 'step-node' + (isDone ? ' done' : (isCur ? ' cur' : ''));
+      const d = node.querySelector('.dot');
+      if (d) d.className = 'dot' + (isDone ? ' on' : (isCur ? ' gold' : ''));
+    });
 
-    const r = s.role;
-    if (r) {
-      $('r-name').textContent = r.name;
-      $('r-meta').textContent = `${r.career_name} · Lv.${r.level}`;
-      $('r-dung').textContent = r.in_dungeon ? `副本 ${r.dungeon_map}` : '大世界';
-      $('r-size').textContent = `${r.save_mb} MB`;
-      $('r-id').textContent = r.actor_id.slice(-8);
-      $('cur-diff').textContent = r.difficulty_label;
-      const ov = r.skill_cd_overrides || {};
-      $('r-cd-p').textContent = fmtCd(ov.peacock);
-      $('r-cd-d').textContent = fmtCd(ov.dabei);
-      $('r-cd-z').textContent = fmtCd(ov.zhenpai);
-      const allSame = ov.peacock === ov.dabei && ov.dabei === ov.zhenpai;
-      $('cur-cd').textContent = allSame ? fmtCd(ov.peacock) : '自定义';
-
-      document.querySelectorAll('#seg-diff button').forEach(b => {
-        b.classList.toggle('active', b.dataset.diff === r.difficulty);
-      });
-      document.querySelectorAll('#seg-cd button').forEach(b => {
-        const key = b.dataset.cd;
-        const match = allSame && ((key === 'normal' && ov.peacock == null) || (key !== 'normal' && ov.peacock === Number(key)));
-        b.classList.toggle('active', match);
-      });
-    }
-    $('refresh-ts').textContent = '上次刷新 ' + new Date().toLocaleTimeString();
+    if (s.launch_stage) $('txt-stage').textContent = s.launch_stage;
+    $('git-ver').textContent = s.git ? ('版本 ' + s.git) : '本地离线版';
+    $('pill-saves').textContent = s.roles ? (s.roles.length + ' 角色') : '—';
+    renderRole(s.roles || []);
+    $('refresh-ts').textContent = new Date().toLocaleTimeString();
   } catch (e) {
-    $('refresh-ts').textContent = '控制台连接中断';
+    $('refresh-ts').textContent = '连接中断';
   }
 }
 
 async function runAction(payload, btn) {
   if (btn) btn.disabled = true;
   try {
-    const res = await callApi('/api/action', 'POST', payload);
+    const res = await callApi('/api/action', 'POST', { actor_id: selectedActor || undefined, ...payload });
     toast(res.message || '操作已完成');
-    setTimeout(refresh, 400);
+    setTimeout(refreshStatus, 350);
+    if (currentTab === 'saves') setTimeout(refreshSaves, 400);
+    if (currentTab === 'logs') setTimeout(refreshLogs, 400);
   } catch (e) {
     toast(e.message, true);
   } finally {
@@ -424,25 +812,165 @@ async function runAction(payload, btn) {
   }
 }
 
+async function refreshSaves() {
+  try {
+    const data = await callApi('/api/saves');
+    const roles = data.roles || [];
+    $('save-cards').innerHTML = roles.map(r => `
+      <div class="save-card">
+        <div class="save-card-head">
+          <span class="save-card-name">${esc(r.name)}</span>
+          <span class="save-card-meta">${esc(r.career_name)} · Lv.${r.level}</span>
+        </div>
+        <div class="save-card-info">
+          <div>文件：<span class="mono">${esc(r.save_file)}</span></div>
+          <div>体积：${r.save_mb} MB · 难度：${esc(r.difficulty_label)}</div>
+          <div>最近保存：${esc(r.mtime_text)}</div>
+        </div>
+      </div>
+    `).join('') || '<div class="card-sub">暂无本地角色存档</div>';
+    backupsCache = data.backups || [];
+    renderBackupRows();
+  } catch (e) {
+    toast('读取存档列表失败：' + e.message, true);
+  }
+}
+
+function renderBackupRows() {
+  const q = ($('backup-filter').value || '').trim().toLowerCase();
+  const running = !!(lastStatus && (lastStatus.game_running || lastStatus.server_running));
+  const rows = backupsCache.filter(b => !q || b.name.toLowerCase().includes(q) || b.actor_id.includes(q));
+  $('backup-tbody').innerHTML = rows.map(b => `
+    <tr>
+      <td class="mono">${esc(b.name)}</td>
+      <td class="mono">${esc(b.actor_id ? b.actor_id.slice(-8) : '—')}</td>
+      <td>${b.size_mb} MB</td>
+      <td>${esc(b.mtime_text)}</td>
+      <td>
+        <button class="btn-sm gold" data-restore="${esc(b.name)}" ${running || !b.actor_id ? 'disabled title="游戏运行时不可回档"' : ''}>回档</button>
+        <button class="btn-sm danger" data-delbak="${esc(b.name)}">删除</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">暂无匹配的备份快照</td></tr>';
+}
+
+async function refreshLogs() {
+  try {
+    const q = encodeURIComponent($('log-query').value || '');
+    const errOnly = $('log-err-only').checked ? '1' : '0';
+    const data = await callApi(`/api/logs?kind=${currentLogKind}&q=${q}&errors_only=${errOnly}`);
+    const box = $('log-console');
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    box.innerHTML = (data.lines || []).map(ln => {
+      let cls = 'log-line';
+      if (ln.startsWith('===')) cls += ' hdr';
+      else if (/error|reject|fail|traceback|exception|崩溃/i.test(ln)) cls += ' err';
+      else if (/applied|connected|ready|ok/i.test(ln)) cls += ' ok';
+      return `<div class="${cls}">${esc(ln)}</div>`;
+    }).join('');
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  } catch (e) {
+    $('log-console').textContent = '读取日志失败：' + e.message;
+  }
+}
+
+/* Wire Events */
+document.querySelectorAll('#main-nav .nav-btn').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+document.querySelectorAll('.qa-btn[data-jump]').forEach(b => b.onclick = () => switchTab(b.dataset.jump));
+$('role-select').onchange = e => { selectedActor = e.target.value; if (lastStatus) renderRole(lastStatus.roles); };
+
 $('btn-start').onclick = () => runAction({ action: 'start_game' }, $('btn-start'));
 $('btn-stop').onclick = () => runAction({ action: 'stop_game' }, $('btn-stop'));
-$('btn-quit').onclick = async () => {
-  try { await callApi('/api/shutdown', 'POST', {}); window.close(); toast('控制台服务已关闭，可关闭本窗口'); }
-  catch (e) { toast(e.message, true); }
-};
+$('btn-recover').onclick = () => runAction({ action: 'recover_session' }, $('btn-recover'));
+$('btn-roaming').onclick = () => runAction({ action: 'start_roaming' }, $('btn-roaming'));
+$('btn-restore-all').onclick = () => runAction({ action: 'quick_restore_all' }, $('btn-restore-all'));
+$('btn-max-xinfa').onclick = () => runAction({ action: 'quick_max_xinfa' }, $('btn-max-xinfa'));
+$('btn-leave-dung').onclick = () => runAction({ action: 'quick_leave_dungeon' }, $('btn-leave-dung'));
+$('btn-backup-hero').onclick = () => runAction({ action: 'backup_save' }, $('btn-backup-hero'));
+$('rail-backup').onclick = () => runAction({ action: 'backup_save' }, $('rail-backup'));
 
 document.querySelectorAll('#seg-diff button').forEach(b => {
   b.onclick = () => runAction({ action: 'quick_difficulty', difficulty: b.dataset.diff }, b);
 });
-document.querySelectorAll('#seg-cd button').forEach(b => {
-  b.onclick = () => runAction({ action: 'quick_cd', target: 'all', seconds: b.dataset.cd === 'normal' ? null : Number(b.dataset.cd) }, b);
+document.querySelectorAll('[data-cd-all]').forEach(b => {
+  b.onclick = () => runAction({ action: 'quick_cd', target: 'all', seconds: b.dataset.cdAll === 'normal' ? null : Number(b.dataset.cdAll) }, b);
 });
-document.querySelectorAll('.tool-btn').forEach(b => {
-  b.onclick = () => runAction({ action: b.dataset.act, which: b.dataset.which || 'root' }, b);
+document.querySelectorAll('.cd-row').forEach(row => {
+  const target = row.dataset.cdRow;
+  row.querySelectorAll('button[data-sec]').forEach(b => {
+    b.onclick = () => runAction({ action: 'quick_cd', target, seconds: b.dataset.sec === 'normal' ? null : Number(b.dataset.sec) }, b);
+  });
+  const applyBtn = row.querySelector('button[data-apply]');
+  const inp = row.querySelector('input');
+  if (applyBtn && inp) {
+    applyBtn.onclick = () => {
+      const v = inp.value.trim();
+      if (v === '') { toast('请先输入冷却秒数（0–3600）', true); return; }
+      runAction({ action: 'quick_cd', target, seconds: Number(v) }, applyBtn);
+    };
+  }
 });
 
-refresh();
-setInterval(refresh, 2000);
+$('btn-gm-reload').onclick = () => { gmLoaded = true; $('frame-gm').src = '/gm/?_=' + Date.now(); toast('已刷新内置 GM 面板'); };
+$('btn-portal-reload').onclick = () => { portalLoaded = true; $('frame-portal').src = '/portal/?_=' + Date.now(); toast('正在重新连接离线话本导航…'); };
+
+$('btn-saves-backup').onclick = () => runAction({ action: 'backup_save' }, $('btn-saves-backup'));
+$('btn-saves-refresh').onclick = refreshSaves;
+$('btn-open-backup-dir').onclick = () => runAction({ action: 'open_folder', which: 'backups' });
+$('backup-filter').oninput = renderBackupRows;
+$('backup-tbody').onclick = e => {
+  const rBtn = e.target.closest('button[data-restore]');
+  if (rBtn) {
+    const name = rBtn.dataset.restore;
+    if (confirm(`确认回档至备份 ${name}？\n恢复前会自动为当前存档留存一份保险备份。`)) {
+      runAction({ action: 'restore_backup', name }, rBtn);
+    }
+    return;
+  }
+  const dBtn = e.target.closest('button[data-delbak]');
+  if (dBtn) {
+    const name = dBtn.dataset.delbak;
+    if (confirm(`确认删除历史备份 ${name}？`)) {
+      runAction({ action: 'delete_backup', name }, dBtn);
+    }
+  }
+};
+
+document.querySelectorAll('#log-tabs .log-tab').forEach(b => {
+  b.onclick = () => {
+    currentLogKind = b.dataset.kind;
+    document.querySelectorAll('#log-tabs .log-tab').forEach(x => x.classList.toggle('active', x === b));
+    refreshLogs();
+  };
+});
+$('log-query').oninput = refreshLogs;
+$('log-err-only').onchange = refreshLogs;
+$('btn-log-refresh').onclick = refreshLogs;
+$('btn-open-log-dir').onclick = () => runAction({ action: 'open_folder', which: 'logs' });
+$('btn-log-copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('log-console').innerText);
+    toast('已复制当前日志到剪贴板');
+  } catch (e) {
+    toast('复制失败：' + e.message, true);
+  }
+};
+
+$('btn-quit').onclick = async () => {
+  try {
+    await callApi('/api/shutdown', 'POST', {});
+    toast('总控台服务已安全退出，可关闭本窗口');
+    setTimeout(() => window.close(), 250);
+  } catch (e) {
+    toast(e.message, true);
+  }
+};
+
+refreshStatus();
+setInterval(refreshStatus, 2200);
+setInterval(() => {
+  if (currentTab === 'logs' && $('log-auto').checked) refreshLogs();
+}, 3000);
 </script>
 </body>
 </html>
