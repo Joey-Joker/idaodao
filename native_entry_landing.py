@@ -7,7 +7,7 @@ No destination is persisted or presented as an observed native position.
 """
 import math
 from skill_movement_protocol import MovePoint,build_move_event
-from common_motion_protocol import append_events
+from common_motion_protocol import append_events,build_descend_event
 POLICY='offline-owned-air-entry-native-ground-transition-v5'
 
 def arm(r,phase,job):
@@ -20,6 +20,9 @@ def arm(r,phase,job):
         seen_air=False,owned_air_until=state['air_until'],
         owned_serials={int(bid):row['serial']for bid,row in state['buffs'].get(str(owner.actor),{}).items()},
         first_flight=geometry.get('kind')=='career_flight'and geometry.get('stage')==1,
+        keep_altitude=bool(geometry.get('keep_altitude')),
+        descend_args=geometry.get('descend_args'),
+        seen_dash=False,descend_sent_at=None,descend_origin_z=None,
         template=job['packet'],natural_touchdown=geometry.get('kind') in ('air_rush','career_flight','career_export_path'),touchdown_sent=False)
     emit(r,'career_air_landing_armed',root=phase['root'],flow=phase['flow'],policy=POLICY,serial=serial)
 
@@ -34,6 +37,15 @@ def poll(r):
              policy=POLICY,native_position_verified=reason=='native_ground_confirmed',
              elapsed=now-job['armed_at'],early_touchdown=job.get('early_touchdown',False))
         return list(packets)
+    def cleanup_air_state():
+        packets=[]
+        state=e.fresh_state(scope);version=state['version']
+        if e.common:
+            stop=e.common.proposed_stop(e,scope,owned_serials=job['owned_serials']);state=stop['state'];packets+=stop['packets']
+        if e.fresh_state(scope)['version']==version:
+            if state['air_until']==job['owned_air_until']:state['air_until']=now
+            state['version']+=1;e.scope=scope;e.state=state
+        return packets
     if e is not job['owner']:return finish('role_or_controller_changed')
     try:s=sample(r,scope)
     except ValueError:return finish('scene_death_or_loading')
@@ -44,6 +56,43 @@ def poll(r):
     if job.get('touchdown_sent'):
         if s.get('native_air',{}).get('value') is not False:return []
         return finish('native_ground_confirmed')
+    if job.get('keep_altitude'):
+        if job['seen_air'] and air.get('known') is True and air.get('value') is False:
+            return finish('native_ground_confirmed',cleanup_air_state())
+        if job.get('descend_sent_at') is None:
+            if air.get('value') is True and air.get('touchdown_ready') is not True:
+                job['seen_dash']=True
+            dash_done=(air.get('touchdown_ready') is True and (job.get('seen_dash') or now>=job['armed_at']+0.30))
+            if air.get('value') is True and job.get('descend_args'):
+                if not (dash_done or now>=job['due']):
+                    return []
+                try:
+                    descend_pkt=append_events(job['template'],[build_descend_event(**job['descend_args'])])
+                except ValueError:
+                    descend_pkt=None
+                if descend_pkt is not None:
+                    job.update(descend_sent_at=now,descend_origin_z=s['physical_position'][2],
+                               due=now,deadline=max(job['deadline'],now+10.0),ticket=None,answer=None,queries=0)
+                    emit(r,'career_air_descend_issued',root=job['root'],flow=job['flow'],serial=job['serial'],
+                         elapsed=now-job['armed_at'],policy=POLICY)
+                    return [descend_pkt]
+            elif now<job['due']:
+                return []
+        else:
+            if air.get('value') is False:
+                return finish('native_ground_confirmed',cleanup_air_state())
+            # Give the client time to enter 0x40003 Slide/Glide and let it land naturally.
+            if now < job['descend_sent_at'] + 0.35:
+                return []
+            if air.get('touchdown_ready') is not True:
+                job['deadline']=max(job['deadline'],min(job['armed_at']+30.0,now+2.0))
+                return []
+            if job.get('descend_origin_z') is not None and s['physical_position'][2] < job['descend_origin_z'] - 20:
+                job['descend_origin_z'] = s['physical_position'][2]
+                job['descend_sent_at'] = now
+                return []
+            # Safety net: if client remained stationary in 0x40004 after Event 46, fall back to terrain landing/vertical 31.
+            job['keep_altitude']=False
     if job.get('descent_origin')is not None and s.get('native_air',{}).get('value')is True:
         if (s['native_air'].get('touchdown_ready')is not True or
                 math.dist(s['physical_position'],job['descent_origin'])<=25):return[]
@@ -77,7 +126,7 @@ def poll(r):
     delta=s['physical_position'][2]-point['physical_z']
     # A resting airborne controller can still be high above a lower floor.
     # Keep the checked answer for this position; never shorten that descent.
-    if early and (not job['first_flight']or grounded)and not -20<=delta<=60:
+    if early and not job.get('keep_altitude') and (not job['first_flight']or grounded)and not -20<=delta<=60:
         job['answer']=answer;return[]
     if not -80<=delta<=8000:return finish('ground_height_bound')
     packets=[]

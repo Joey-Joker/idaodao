@@ -51,6 +51,31 @@ def common_geometry(phase):
         from native_career_flight import geometry
         return geometry(flight)
     if phase['root']==1103200 and any(op['operation'] in ('Ascend','Slide') for op in ops):
+        if os.environ.get('TD_FAST_MOVEMENT')=='1':
+            ascend=next((op for op in ops if op['operation']=='Ascend'),None)
+            slide=next((op for op in ops if op['operation']=='Slide'),None)
+            dist=1200.;rise=0.
+            if ascend and len(ascend.get('arguments',()))>=2:
+                try:
+                    dist=max(600.,min(2000.,float(ascend['arguments'][0])))
+                    rise=max(0.,min(400.,float(ascend['arguments'][1])))
+                except (TypeError,ValueError):
+                    dist,rise=1200.,0.
+            descend_args=dict(velocity=0,gravity=1500,speed_factor=1.0,velocity_max=400,start_time=0)
+            if slide and len(slide.get('arguments',()))>=4:
+                try:
+                    descend_args=dict(
+                        velocity=int(float(slide['arguments'][0])),
+                        gravity=int(float(slide['arguments'][1])),
+                        speed_factor=float(slide['arguments'][2]),
+                        velocity_max=int(float(slide['arguments'][3])),
+                        start_time=0,
+                    )
+                except (TypeError,ValueError):
+                    pass
+            return dict(kind='air_rush',distance=dist,height=rise,arc=40.,air_seconds=1.2,
+                        land_after=max(1.6,dist/800.0+0.4),keep_altitude=True,descend_args=descend_args,
+                        policy='offline-air-rush-keep-altitude-v3')
         return dict(kind='air_rush',distance=600.,height=280.,air_seconds=1.2,
                     policy='offline-air-rush-grounded-arc600-v2')
     soar=next((op for op in ops if op['operation']=='Soar'),None)
@@ -239,7 +264,14 @@ def prepare(r,packet,phase,context):
                     progress=i/3
                     if geometry['kind']=='smash':physical_z=start_z+(p['physical_z']-start_z)*progress
                     elif geometry['kind']=='air_rush':
-                        physical_z=(1-progress)*start_z+progress*(p['physical_z']+24)+geometry['height']*math.sin(math.pi*progress)
+                        if geometry.get('keep_altitude'):
+                            desired_z=start_z+geometry['height']*progress+geometry.get('arc',0.)*math.sin(math.pi*progress)
+                            # Stop before steep walls/cliffs taller than current jump height instead of vaulting up them.
+                            if i>0 and p['physical_z']>desired_z+150:
+                                break
+                            physical_z=max(desired_z,p['physical_z']+24)
+                        else:
+                            physical_z=(1-progress)*start_z+progress*(p['physical_z']+24)+geometry['height']*math.sin(math.pi*progress)
                     else:physical_z=start_z+geometry['height']*progress
                     if physical_z+MAX_STEP<p['physical_z']:raise ValueError('motion_path_below_native_ground')
                     z=round(physical_z/factor)
@@ -257,7 +289,10 @@ def prepare(r,packet,phase,context):
             if len(points)==1:
                 points=[];reply=packet if geometry or preserve_behavior else build(packet,[],job['direction'],job['behavior'])
             elif geometry:
-                events=([build_smash_event()]if geometry['kind']=='smash'else [] if geometry['kind']=='air_rush' else [build_ascend_event()])
+                events=([build_smash_event()]if geometry['kind']=='smash'
+                        else [build_ascend_event()] if geometry.get('keep_altitude')
+                        else [] if geometry['kind']=='air_rush'
+                        else [build_ascend_event()])
                 reply=append_events(packet,[*events,build_move_event(points,job['direction'])])
             elif preserve_behavior:
                 wire_points=[points[0],points[-1]] if liyuan else points
