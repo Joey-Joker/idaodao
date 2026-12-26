@@ -43,9 +43,9 @@ def _phase_done(c):
    return receipt in o.state['receipts']
  return False
 
-def lease(e,root,scope,now,*,own=None):
+def lease(e,root,scope,now,*,own=None,for_ui=False):
  from native_career_manual_groups import spec,lease as grouped_lease
- if spec(e,root):return grouped_lease(e,root,scope,now,own=own)
+ if spec(e,root):return grouped_lease(e,root,scope,now,own=own,for_ui=for_ui)
  stages=_spec(e,root);c=_rows(e).get(root)
  if not stages:return None
  resumed=resume_lease(e,root,scope,now,own=own)

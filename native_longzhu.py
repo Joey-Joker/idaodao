@@ -94,7 +94,7 @@ def quote(role,progress,command,now):
     if action in ('langwen_smelt','langwen_swap','langwen_scheme_switch','langwen_scheme_create','langwen_scheme_delete','langwen_scheme_rename'):
         from langwen_advanced import quote as advanced_quote
         return advanced_quote(role,current,command,now)
-    if action in ('fumo_learn','fumo_reset','fumo_confirm'):
+    if action in ('fumo_learn','fumo_reset','fumo_confirm','fumo_txz_pull','fumo_txz_confirm'):
         from native_fumo import quote as fumo_quote
         return fumo_quote(role,current,command,now)
     if action=='info':
@@ -134,7 +134,7 @@ def failure(command,error):
     if command['action']in ('langwen_smelt','langwen_swap','langwen_scheme_switch','langwen_scheme_create','langwen_scheme_delete','langwen_scheme_rename'):
         from langwen_advanced import failure as advanced_failure
         return advanced_failure(command,error)
-    if command['action']in ('fumo_learn','fumo_reset','fumo_confirm'):
+    if command['action']in ('fumo_learn','fumo_reset','fumo_confirm','fumo_txz_pull','fumo_txz_confirm'):
         from native_fumo import failure as fumo_failure
         return fumo_failure(command,error)
     if command['action']=='switch_effect':return p.switch_response(command['state'],-120008)

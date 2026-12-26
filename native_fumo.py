@@ -86,6 +86,8 @@ def quote(role,progress,command,now):
         return dict(progress=out,consumes=[dict(guid=item['guid'],count=1)],
             response=[p.learned_notification(changed),*initial(role['actor_id'],out)])
     if action=='fumo_reset':return quote_reset_candidate(role,progress,command,now)
+    if action=='fumo_txz_pull':return quote_txz_pull(role,progress,command,now)
+    if action=='fumo_txz_confirm':return quote_txz_confirm(role,progress,command,now)
     if action!='fumo_confirm':raise ValueError('未知天心铸操作')
     slot,equip_type=_target(role,command);learn=_learned_row(out,slot,equip_type)
     sub=_sub(out,slot,equip_type,command['subposition']);current=_set(sub,out['cur_fumo_plan'])
@@ -143,8 +145,79 @@ def quote_reset_candidate(role,progress,command,now,*,randbelow=secrets.randbelo
         fumo_result=dict(slot=slot,equip_type=equip_type,subposition=subposition,score=score,attr_id=attribute,
             random_row=row['nID'],policy=copy.deepcopy(CANDIDATE_POLICY),source_sha256=SOURCE_SHA256))
 
+def _roll_fumo_candidate(slot,equip_type,subposition,current_score,current_attr,luck,row,cap,set_id,randbelow):
+    all_pairs=[(d,w)for d,w in zip(row['nDeltaValueArray'],row['nWeightArray'])if w>0]
+    pos_pairs=[(d,w)for d,w in all_pairs if d>0]
+    pairs=pos_pairs if luck>=row['nLuckCredit'] and pos_pairs else all_pairs
+    score=min(cap,current_score+_weighted([d for d,w in pairs],[w for d,w in pairs],randbelow))
+    attrs=[r for r in resources()['EquipFumoAttrTable']if r['nSetID']==set_id and r['nGongliMin']<=score<=r['nGongliMax']and r['nWeight']>0]
+    if current_attr in {r['nID']for r in attrs}and randbelow(2**24)<int(row['fKeepAttrProb']*2**24):attribute=current_attr
+    else:attribute=_weighted([r['nID']for r in attrs],[r['nWeight']for r in attrs],randbelow)
+    return score,attribute
+
+def quote_txz_pull(role,progress,command,now,*,randbelow=secrets.randbelow):
+    """新版天心铸面板 0x4383 单次/十连铸；结果写入 spares (单次len=1，十连len=10)。"""
+    if command['action']!='fumo_txz_pull':raise ValueError('非天心铸铸造命令')
+    out=copy.deepcopy(progress)
+    slot=command['slot'];equip_type=command['equip_type'];subposition=command['subposition'];plan=command['plan']
+    learn=_learned_row(out,slot,equip_type)
+    primary=_set(_sub(out,slot,equip_type,0),plan)
+    if subposition==1 and primary[0]<20:raise ValueError('天心铸壹20级后解锁贰')
+    sub=_sub(out,slot,equip_type,subposition);current=_set(sub,plan)
+    row=_random_row(slot,equip_type,subposition,current[0])
+    cap=learn['nGongliMaxSubPos1'if subposition==0 else'nGongliMaxSubPos2']
+    sets=[r for r in resources()['EquipFumoSetTable']if r['eEquipType']==equip_type and slot in r['nEquipPosArray']and r['eFumoSubPos']==subposition]
+    if len(sets)!=1:raise ValueError('天心铸原属性组不唯一')
+    if row['nMoney17Count']or row['nMoney18Count']:raise ValueError('天心铸特殊货币尚无原账本映射')
+    if row['nItemIDArray']:raise ValueError('本批原表之外的天心铸材料费用尚未核验')
+    count=10 if command['is_ten_pull'] else 1
+    results=[]
+    for i in range(count):
+        score,attribute=_roll_fumo_candidate(slot,equip_type,subposition,current[0],current[1],current[4]+i,row,cap,sets[0]['nSetID'],randbelow)
+        results.append([score,attribute])
+    sub['spares']=results
+    current[2:4]=[0,0]
+    return dict(progress=out,costs={'silver_total':row['nMoney2Count']*count},
+        response=[p.txz_pull_response(command,sub=sub,ret=0)],
+        fumo_result=dict(slot=slot,equip_type=equip_type,subposition=subposition,
+            is_ten_pull=command['is_ten_pull'],count=count,
+            score=results[0][0],attr_id=results[0][1],results=results,
+            random_row=row['nID'],policy=copy.deepcopy(CANDIDATE_POLICY),source_sha256=SOURCE_SHA256))
+
+def quote_txz_confirm(role,progress,command,now):
+    """新版天心铸面板 0x4385 保留(operation=2)/替换(operation=1)单次或十连候选。"""
+    if command['action']!='fumo_txz_confirm':raise ValueError('非天心铸确认命令')
+    out=copy.deepcopy(progress)
+    slot=command['slot'];equip_type=command['equip_type'];subposition=command['subposition'];plan=command['plan']
+    learn=_learned_row(out,slot,equip_type)
+    sub=_sub(out,slot,equip_type,subposition);current=_set(sub,plan)
+    spares=sub.get('spares',[])
+    if not spares:raise ValueError('没有可保留或替换的天心铸结果')
+    random_row=_random_row(slot,equip_type,subposition,current[0])
+    if command['operation']==2:
+        current[4]=min(current[4]+len(spares),random_row['nLuckCredit'])
+    else:
+        idx=command['spare_index']
+        if not 0<=idx<len(spares):raise ValueError('天心铸候选索引越界')
+        chosen_score,chosen_attr=spares[idx]
+        max_primary=learn['nGongliMaxSubPos1'];max_secondary=learn['nGongliMaxSubPos2']
+        primary=_set(_sub(out,slot,equip_type,0),plan)
+        secondary=_set(_sub(out,slot,equip_type,1),plan)
+        full=primary[0]>=max_primary and secondary[0]>=max_secondary
+        destinations=[_set(sub,plan)]if full else sub['sets']
+        old=current[0]
+        for target in destinations:
+            target[0:2]=[chosen_score,chosen_attr]
+            if target[0]>old:target[4]=0
+    sub['spares']=[]
+    current[2:4]=[0,0]
+    return dict(progress=out,response=[p.txz_sub_sync(slot,subposition,equip_type,sub),p.txz_confirm_response(command,ret=0)])
+
 def failure(command,error):
-    return []if command['action']=='fumo_learn'else p.operation_response(command,-120008)
+    if command['action']=='fumo_learn':return []
+    if command['action']=='fumo_txz_pull':return p.txz_pull_response(command,ret=-120008)
+    if command['action']=='fumo_txz_confirm':return p.txz_confirm_response(command,ret=-120008)
+    return p.operation_response(command,-120008)
 
 @lru_cache(maxsize=1)
 def attribute_resources():

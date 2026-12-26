@@ -256,7 +256,12 @@ class EntrySkills:
         rootmax=entry.get('distanceMax')or entry.get('range')or 0
         childmax=selection.get('distanceMax')or selection.get('range')or 0
         if rootmax>0:
-            selection['distanceMax']=min(rootmax,childmax)if childmax>0 else rootmax
+            if root==16101001 and sid!=root and childmax>rootmax and os.environ.get('TD_FAST_MOVEMENT')=='1':
+                # 天峰五云剑续式 16101201-16101501 原表射程 500cm（大于起手 300cm）；
+                # 实时模式下保留续式射程并给足 600cm 容差，避免挥砍位移后中段断连报超出射程。
+                selection['distanceMax']=max(childmax,600)
+            else:
+                selection['distanceMax']=min(rootmax,childmax)if childmax>0 else rootmax
             selection['distanceMin']=max(entry.get('distanceMin',0),selection.get('distanceMin',0))
         return row
     def range_reason(self,root,row,context):

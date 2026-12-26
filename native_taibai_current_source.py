@@ -51,6 +51,8 @@ JIANLV_FIFTH_SECONDS=3.
 
 TIANFENG_ACTOR_BIND=1002
 TIANFENG_ACTOR_BIND_MS=(900,833,800,1000,1600)
+TIANFENG_FAST_BIND_MS=(500,360,440,600,800)
+TIANFENG_FAST_COMBO_MS=(667,433,533,767,800)
 TIANFENG_ACTOR_COMBOS={
  0:(1066,(903,833,800,1000,1600)),
  1:(1024,(903,830,800,1000,1600)),
@@ -137,7 +139,10 @@ def input_actor_packets(entry,phase,stage,now):
  if root==tb.TIANFENG:
   combo,times=TIANFENG_ACTOR_COMBOS[phase['strike_type']]
   index=stage['semantic_ordinal']-1
-  grants=((TIANFENG_ACTOR_BIND,TIANFENG_ACTOR_BIND_MS[index]),(combo,times[index]))
+  if os.environ.get('TD_FAST_MOVEMENT')=='1':
+   grants=((TIANFENG_ACTOR_BIND,TIANFENG_FAST_BIND_MS[index]),(combo,TIANFENG_FAST_COMBO_MS[index]))
+  else:
+   grants=((TIANFENG_ACTOR_BIND,TIANFENG_ACTOR_BIND_MS[index]),(combo,times[index]))
  else:
   from native_career_sequence import enabled
   if not enabled(entry,root):return []

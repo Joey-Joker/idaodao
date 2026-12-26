@@ -2,7 +2,7 @@
 import struct
 from skill_protocol import request_body,response
 
-REQUESTS=frozenset((0x434e,0x4350,0x4352))
+REQUESTS=frozenset((0x434e,0x4350,0x4352,0x4383,0x4385))
 
 def decode_request(mid,raw,actor):
     if mid not in REQUESTS:return None
@@ -13,6 +13,20 @@ def decode_request(mid,raw,actor):
         container,position=struct.unpack('>ii',body)
         if not 0<=container<=255 or not 0<=position<=65535:raise ValueError('Fumo book position')
         return dict(action='fumo_learn',container=container,position=position)
+    if mid==0x4383:
+        if len(body)!=6:raise ValueError('TXZ pull request length')
+        slot,subposition,equip_type_idx,is_ten_pull,plan=struct.unpack('>HBBBB',body)
+        if not 0<=slot<13 or subposition not in (0,1) or equip_type_idx not in (0,1) or is_ten_pull not in (0,1) or plan>=10:
+            raise ValueError('TXZ pull request bounds')
+        return dict(action='fumo_txz_pull',slot=slot,subposition=subposition,
+            equip_type=equip_type_idx+1,is_ten_pull=bool(is_ten_pull),plan=plan)
+    if mid==0x4385:
+        if len(body)!=8:raise ValueError('TXZ confirm request length')
+        slot,subposition,equip_type_idx,plan,b5,spare_index,operation=struct.unpack('>HBBBBBB',body)
+        if not 0<=slot<13 or subposition not in (0,1) or equip_type_idx not in (0,1) or plan>=10 or spare_index>=10 or operation not in (1,2):
+            raise ValueError('TXZ confirm request bounds')
+        return dict(action='fumo_txz_confirm',slot=slot,subposition=subposition,
+            equip_type=equip_type_idx+1,plan=plan,b5=b5,spare_index=spare_index,operation=operation)
     if len(body)!=(4 if mid==0x434e else 6):raise ValueError('Fumo operation request length')
     container,position,subposition=struct.unpack('>BHB',body[:4])
     if subposition not in (0,1):raise ValueError('Fumo subposition')
@@ -22,6 +36,33 @@ def decode_request(mid,raw,actor):
         if operation not in (0,1)or plan>=10:raise ValueError('Fumo replacement operation or plan')
         command.update(operation=operation,plan=plan)
     return command
+
+def txz_sub_wire(sub):
+    """原3918F70单个FumoSub线编码: level(i32) + sets(i32 + n*5i) + spares(u8 + m*2i)。"""
+    sub=sub or {}
+    sets=sub.get('sets',[]);spares=sub.get('spares',[])
+    if len(sets)>10 or len(spares)>10:raise ValueError('TXZ FumoSub count bounds')
+    body=struct.pack('>ii',int(sub.get('level',0)),len(sets))
+    body+=b''.join(struct.pack('>5i',*row)for row in sets)
+    body+=bytes([len(spares)])
+    body+=b''.join(struct.pack('>2i',*row)for row in spares)
+    return body
+
+def txz_pull_response(command,sub=None,ret=0):
+    """原3C13700/29CBBA0 (0x4384): slot(u16) + sub(u8) + type_idx(u8) + is_ten(u8) + ret(i32) + FumoSub。"""
+    head=struct.pack('>HBBBi',command['slot'],command['subposition'],command['equip_type']-1,
+        int(bool(command.get('is_ten_pull'))),ret)
+    return response(0x4384,head+txz_sub_wire(sub))
+
+def txz_sub_sync(slot,subposition,equip_type,sub):
+    """原3C14210/29CB920 (0x4387): slot(u16) + sub(u8) + type_idx(u8) + FumoSub。"""
+    return response(0x4387,struct.pack('>HBB',slot,subposition,equip_type-1)+txz_sub_wire(sub))
+
+def txz_confirm_response(command,ret=0):
+    """原3C13DE0/29CBE00 (0x4386): 回显0x4385的8字节头 + ret(i32)。"""
+    return response(0x4386,struct.pack('>HBBBBBBi',command['slot'],command['subposition'],
+        command['equip_type']-1,command['plan'],command.get('b5',0),
+        command['spare_index'],command['operation'],ret))
 
 def operation_response(command,ret=0):
     target=struct.pack('>BHB',command['container'],command['position'],command['subposition'])

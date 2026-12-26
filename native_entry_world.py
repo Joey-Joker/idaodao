@@ -4,7 +4,7 @@ Uses the same EntrySkills ledger as private instances. Original scalar reach
 and point collision follow the existing offline world policy; no nearest
 target, quest credit, loot or sibling-vector aggregate is introduced.
 """
-import copy,hashlib,math,time
+import copy,hashlib,math,os,time
 from dataclasses import replace
 from native_purchase_store import copy_store_draft
 from native_entry_skills import POLICY,damaging
@@ -159,7 +159,9 @@ def authority(w,action,proposal):
     rose=rose_prepare(e,proposal,context,w.store,proposed,changed)
     if rose is not None:proposed,changed=rose.after_state,rose.changes
     packets=[]
-    if binding and cd and 'bianfu_transition'not in proposal and '_town_window'not in proposal:
+    suppress_tianfeng_cd=(sid==16101001 and os.environ.get('TD_FAST_MOVEMENT')=='1'
+        and proposal.get('original_manual_chain',{}).get('grouped')is True)
+    if binding and cd and 'bianfu_transition'not in proposal and '_town_window'not in proposal and not suppress_tianfeng_cd:
         packets.append(build_skill_cooldown(binding,total_ms=cd))
     resets=[]
     for reset in proposal.get('common_cooldown_resets',[]):

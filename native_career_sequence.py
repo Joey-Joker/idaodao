@@ -102,9 +102,9 @@ def _before(mechanic,e):
     after=json.loads(mechanic.after_namespace).get(str(e.profile['id']),{})
     return before,after
 
-def _lease(e,root,scope,now,namespace,*,require_current_scope=True):
+def _lease(e,root,scope,now,namespace,*,require_current_scope=True,for_ui=False):
     from native_changsheng_five_source import lease as actual_manual_chain_lease
-    manual=actual_manual_chain_lease(e,root,scope,now,own=namespace)
+    manual=actual_manual_chain_lease(e,root,scope,now,own=namespace,for_ui=for_ui)
     if manual is not None:return manual
     from native_changsheng_shadow_owner import enabled as cs_shadow_enabled,lease as cs_shadow_lease
     if root==11152001 and cs_shadow_enabled(e):return cs_shadow_lease(e,scope,now)
@@ -662,7 +662,15 @@ def prepare(e,plan,mechanic,context,*,cooldowns=None,owner=None):
         value=int(_num(mechanic.modifiers['reading_time_ms'],'reading time',-20000,20000));s=out['stages'][0]
         delay=max(0,s['delay']+value)if value<0 else value
         s.update(delay=delay,hold=max(0,s['hold']-s['delay']/1000+delay/1000),open_routine=3 if delay else 0x101)
-    views,packets=_view_diff(e,scope,after,cooldowns,now,state_status=out['state'].get('status'))
+    fast_tianfeng_continue=(
+        root==16101001
+        and os.environ.get('TD_FAST_MOVEMENT')=='1'
+        and out.get('original_manual_chain',{}).get('grouped')is True
+        and not out.get('original_manual_chain',{}).get('terminal')
+        and out.get('original_manual_chain',{}).get('index',4)<4
+    )
+    views,packets=_view_diff(e,scope,after,cooldowns,now,state_status=out['state'].get('status'),
+                             keep_roots=(16101001,) if fast_tianfeng_continue else (),casting_root=root)
     sources={st['skill']:_row_stamp(e,root,st['skill'],st)for st in out['stages']}
     result=Sequence(_SEAL,object(),e,scope,e.scope,copy_transient_state(e.state),copy.deepcopy(e.pending),
        copy.deepcopy(e.issued),e.generation,e.serial,profile_fingerprint(e.profile),out,
@@ -675,7 +683,7 @@ def prepare(e,plan,mechanic,context,*,cooldowns=None,owner=None):
     result=replace(result,cooldown_multiplier=factor,base_cd_ms=int(_num(e.row(root).get('cdLength',0),'original effective cooldown')),
                    cooldown_owner=cooldowns,cooldown_delta_ms=delta,schedule_sha256=_sha(schedule))
     fields=_payload_fields(result);signature=_sha(fields)
-    if out.get('_current_taibai_feiyan_timing'):
+    if out.get('_current_taibai_feiyan_timing') or (root==16101001 and os.environ.get('TD_FAST_MOVEMENT')=='1'):
         # The full repeated schedule is still checked at every handoff.
         result=replace(result,payload_snapshot=(_serialized_hash(fields),signature),
                        schedule_snapshot=(_serialized_hash(schedule),result.schedule_sha256))
@@ -900,18 +908,24 @@ def _yuluo_view_lease(e,scope,now,state_status,*,require_generation=False):
     if require_generation and row.get('generation')!=e.generation and row.get('after_canglong_generation')!=e.generation:return None
     return NS,row
 
-def _view_diff(e,scope,own,cooldowns,now,*,state_status=None):
+def _view_diff(e,scope,own,cooldowns,now,*,state_status=None,keep_roots=(),casting_root=None):
     original=getattr(e,'_career_recast_views',{});views=copy.deepcopy(original);packets=[]
-    roots=set(original)|set(LEASES.get(e.profile['id'],{}))
+    roots=set(original)|set(LEASES.get(e.profile['id'],{}))|set(keep_roots)
     if e.profile['id']==1 and 16113001 in e.profile.get('skills',()):roots.add(16113001)
     from native_changsheng_five_source import view_roots as actual_manual_view_roots
     roots|=set(actual_manual_view_roots(e))
     for root in sorted(roots):
-        if root==16113001:
+        if root in keep_roots:
+            views[root]=dict(scope=scope,until=now+3,profile=profile_fingerprint(e.profile),root=root)
+            continue
+        if (root==16101001 and casting_root is not None and casting_root!=16101001
+            and os.environ.get('TD_FAST_MOVEMENT')=='1'):
+            lease=None
+        elif root==16113001:
             lease=_yuluo_view_lease(e,scope,now,state_status if state_status is not None else (e.state or{}).get('status'),
                                     require_generation=state_status is None)
         else:
-            lease=(_lease(e,root,scope,now,own,require_current_scope=False)
+            lease=(_lease(e,root,scope,now,own,require_current_scope=False,for_ui=True)
                    if root in e.profile['skills']and enabled(e,root)else None)
         if lease:
             views[root]=dict(scope=scope,until=lease[1]['until'],profile=profile_fingerprint(e.profile),root=root)
@@ -985,7 +999,7 @@ def _revoke_diff(e,views,cooldowns,now,*,expired_only):
         own=(e.state or{}).get(NAMESPACE,{}).get(str(e.profile['id']),{})
         if expired_only and same and now<row['until']:
             active=(_yuluo_view_lease(e,e.scope,now,(e.state or{}).get('status'),require_generation=True)
-                    if root==16113001 else _lease(e,root,e.scope,now,own))
+                    if root==16113001 else _lease(e,root,e.scope,now,own,for_ui=True))
             if active:keep[root]=row;continue
         packets.extend(_restore(e,root,cooldowns,now))
     return keep,packets

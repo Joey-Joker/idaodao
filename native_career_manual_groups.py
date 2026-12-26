@@ -1,6 +1,6 @@
 """Source-qualified actual-input groups beyond CS/SD;no global chain rewrite."""
 from dataclasses import replace
-import copy,json
+import copy,json,os
 from native_career_mechanic_state import profile_fingerprint
 
 # Original declared vectors,with only originalGB auto131019 attachedtoinput2.
@@ -104,16 +104,31 @@ def _settled(c):
       for row in getattr(e,'_remote_image_frames',{}).values()):return False
  return True
 
-def lease(e,root,scope,now,*,own=None):
+def lease(e,root,scope,now,*,own=None,for_ui=False):
  m=_module();s=spec(e,root);c=m._rows(e).get(root)
  if not s or c is None:return None
  try:
   mark=_live(e,c)
+  fast_tianfeng=(root==16101001 and os.environ.get('TD_FAST_MOVEMENT')=='1')
+  if fast_tianfeng and for_ui:
+   time_ok=now<c.until
+  elif fast_tianfeng:
+   from native_career_cast_bridge import PRECAST_TOLERANCE
+   time_ok=(c.eligible_at-PRECAST_TOLERANCE)<=now<c.until
+  else:
+   time_ok=c.eligible_at<=now<c.until
   if(mark.get('grouped')is not True or mark.get('terminal')is True or c.index>=len(s['groups'])-1 or c.scope!=tuple(scope)
-   or not c.eligible_at<=now<c.until or not _settled(c)or _future(own,root,c.generation)):return None
-  if e.pending and now<e.pending.get('next_at',now):
-   from native_career_tangmen_owned_channel import manual_pending_allows
-   if not manual_pending_allows(e,c):return None
+   or not time_ok or (not(fast_tianfeng and for_ui) and not _settled(c))or _future(own,root,c.generation)):return None
+  if e.pending and not(fast_tianfeng and for_ui):
+   pending_next=e.pending.get('next_at',now)
+   if fast_tianfeng:
+    from native_career_cast_bridge import PRECAST_TOLERANCE
+    pending_blocked=now+PRECAST_TOLERANCE<pending_next
+   else:
+    pending_blocked=now<pending_next
+   if pending_blocked:
+    from native_career_tangmen_owned_channel import manual_pending_allows
+    if not manual_pending_allows(e,c):return None
   cursor=e.state.get('combos',{}).get(str(root))
   if cursor!=dict(index=c.index+1,until=c.until):return None
   return 'actual_manual_groups',dict(until=c.until,next_index=c.index+1,source_flow=c.flow,source_generation=c.generation,policy=POLICY)

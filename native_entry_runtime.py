@@ -4,7 +4,7 @@ Only original leaf coefficients enter the existing damage calculator. Entry
 and phase Store proposals commit before owned transient statuses advance.
 No hidden child is learned, no arbitrary client child becomes an authority.
 """
-import copy,hashlib,math,struct,time
+import copy,hashlib,math,os,struct,time
 from dataclasses import replace
 from native_entry_skills import POLICY,CONTROL,fields,damaging,healing
 from native_dungeon_damage import quote_player_attack,catalog_from_profile,DamageRejected,damage_row
@@ -402,7 +402,9 @@ def authority(r,action,proposal):
     if rose is not None:proposed,changes=rose.after_state,rose.changes
     packets=[]
     binding=cd_binding(sid)
-    if cd and binding and 'bianfu_transition'not in proposal and '_town_window'not in proposal:
+    suppress_tianfeng_cd=(sid==16101001 and os.environ.get('TD_FAST_MOVEMENT')=='1'
+        and proposal.get('original_manual_chain',{}).get('grouped')is True)
+    if cd and binding and 'bianfu_transition'not in proposal and '_town_window'not in proposal and not suppress_tianfeng_cd:
         packets.append(build_skill_cooldown(binding,total_ms=cd))
     if sid==20162407:
         from cooldown_protocol import CooldownRow,build_cooldown_instance
