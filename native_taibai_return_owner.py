@@ -11,6 +11,7 @@ from native_career_mechanic_state import profile_fingerprint
 from native_career_sequence import _sha,_row_stamp
 from native_career_target_registry import point,bind
 from native_entry_motion import sample,COMMIT_SECONDS,MAX_DRIFT
+from native_purchase_store import copy_store_draft
 
 ROOT=16103001;GROUP=16103300;ATTR='_career_taibai_return';KEY='career_taibai_return';HISTORY='_career_taibai_return_history';_SEAL=object()
 POLICY='LOCAL.8s after forward Store;realpaid Pojun+forward31 sameStore+freshnativepose+original4point terrain;no extraDPS/fee/child'
@@ -177,7 +178,7 @@ def prepare_tick(e,state,context,store_draft):
    if changed or not samepose:
     if reusable:
      new=replace(old,authority=a,state=copy.deepcopy(out),before_state=copy.deepcopy(e.state),before_scope=e.scope,
-      before_store=copy.deepcopy(c.owner.store.state),store_base=copy.deepcopy(store_draft),before_powers=copy.deepcopy(actual),signature='')
+      before_store=copy_store_draft(c.owner.store.state),store_base=copy_store_draft(store_draft),before_powers=copy.deepcopy(actual),signature='')
      new=replace(new,signature=_job_hash(new))
      for k,v in list(s.motion.jobs.items()):
       if v is old:s.motion.jobs[k]=new

@@ -1670,7 +1670,8 @@ class WorldMobRuntime:
                 cast['charge_failed']=True;cast['hit']=True
                 self.emit('world_mob_cast_rejected',spell=key[0],reason=str(error))
                 return[build_cast_failure(*key)]
-        proposed=copy.deepcopy(self.store.state);current,maximum=proposed.powers[1]
+        from native_purchase_store import copy_store_draft
+        proposed=copy_store_draft(self.store.state);current,maximum=proposed.powers[1]
         if current<cost:
             cast['charge_failed']=True;cast['hit']=True
             return [build_cast_failure(*key)]

@@ -6,7 +6,17 @@ implemented only for explicitly configured consumables; item gameplay effects
 must be supplied through effect_handler before acknowledging a use.
 """
 from dataclasses import dataclass, replace
-import struct,json
+import copy,struct,json
+
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain
+except ImportError:
+    _rs_clone_plain = None
+
+def _clone_opt(v, memo):
+    if v is None:
+        return None
+    return _rs_clone_plain(v) if _rs_clone_plain is not None else copy.deepcopy(v, memo)
 
 
 class EffectRejected(Exception):
@@ -38,6 +48,19 @@ class NormalItem:
     villa_furniture: dict | None = None
     furniture_fs: int = 0
 
+    def __deepcopy__(self, memo):
+        if (self.pet_pro is None and self.xinfa_fragment is None and self.affix_card is None
+                and self.house_deed is None and self.villa_furniture is None):
+            return self
+        return replace(
+            self,
+            pet_pro=_clone_opt(self.pet_pro, memo),
+            xinfa_fragment=_clone_opt(self.xinfa_fragment, memo),
+            affix_card=_clone_opt(self.affix_card, memo),
+            house_deed=_clone_opt(self.house_deed, memo),
+            villa_furniture=_clone_opt(self.villa_furniture, memo),
+        )
+
 
 @dataclass(frozen=True)
 class EquipmentItem:
@@ -55,6 +78,15 @@ class EquipmentItem:
     affixes: tuple[int,...] = ()
     affix_additions: tuple[int,...] = ()
     affix_reset_id: int = 0
+
+    def __deepcopy__(self, memo):
+        if self.lingshi is None and self.wenxin is None:
+            return self
+        return replace(
+            self,
+            lingshi=_clone_opt(self.lingshi, memo),
+            wenxin=_clone_opt(self.wenxin, memo),
+        )
 
 
 def normal_extension_key(item):

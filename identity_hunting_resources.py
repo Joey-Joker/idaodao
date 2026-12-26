@@ -6,6 +6,13 @@ dwAnimalID, with exact placement TypeId + C_BaseInstanceName. No random points.
 import json,hashlib,copy,struct
 from pathlib import Path
 from functools import lru_cache
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain
+except ImportError:
+    _rs_clone_plain = None
+
+def _clone(v):
+    return _rs_clone_plain(v) if _rs_clone_plain is not None else copy.deepcopy(v)
 import identity_hunting_catalog as original
 import identity_tools
 from native_family import HOME_MAP, HOME_PLANE
@@ -29,7 +36,7 @@ def _catalog(include_capture=False):
         if nid in npcs:raise ValueError('hunting NPC identity ambiguous')
         npcs[nid]=dict(template_id=nid,animal_id=aid,name=a['szName'],hp=int(a['nMAX_HP']),level=int(a['nLevel']),
             camp=int(a.get('dwGang',0)),nature=int(a.get('dwAttitude',0)),radius=int(a['nPhysicalRadius']),
-            original_definition=copy.deepcopy(row),original=copy.deepcopy(animals[aid]),
+            original_definition=_clone(row),original=_clone(animals[aid]),
             source_sha256=hashlib.sha256(json.dumps(a,sort_keys=True,ensure_ascii=False).encode()).hexdigest())
     if not include_capture and len(npcs)!=63:raise ValueError('original ordinary shooting63 NPC coverage; lord excluded')
     maps={};seen=set()
@@ -47,14 +54,14 @@ def _catalog(include_capture=False):
         seen.add(key)
         point=dict(key=key,point_id=int(p['InstanceID']),map_id=mid,template_id=tid,animal_id=d['animal_id'],
             x=int(p['PosX']),y=int(p['PosY']),z=int(p['PosZ']),layer=0,heading_radians=float(p['Direction'])*3.141592653589793/180,
-            original_placement=copy.deepcopy(p),placement_source=copy.deepcopy(src),definition=copy.deepcopy(d))
+            original_placement=dict(p),placement_source=dict(src),definition=d)
         maps.setdefault(mid,[]).append(point)
     return dict(maps=maps,definitions=npcs,source_file=str(PATH),source_sha256=hashlib.sha256(data).hexdigest(),
         policy='offline-original-animal-point-centres-nearby-v1',native_runtime_equivalence_verified=False)
 
-def map_points(map_id,*,include_capture=False):return copy.deepcopy(_catalog(include_capture)['maps'].get(map_id,[]))
+def map_points(map_id,*,include_capture=False):return _clone(_catalog(include_capture)['maps'].get(map_id,[]))
 def definition(template_id):
-    try:return copy.deepcopy(_catalog()['definitions'][template_id])
+    try:return _clone(_catalog()['definitions'][template_id])
     except KeyError:raise ValueError('original shooting NPC unavailable')from None
 def coverage():return dict(maps={str(mid):len(points)for mid,points in _catalog()['maps'].items()},definitions=len(_catalog()['definitions']),source_sha256=_catalog()['source_sha256'])
 def initial_uses(template_id):

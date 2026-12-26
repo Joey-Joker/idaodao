@@ -7,6 +7,10 @@ attributes from the primary delta, then truncates once per native destination.
 It is an offline reconstruction rule, not a claim of official combat balance.
 """
 import copy,json
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain
+except ImportError:
+    _rs_clone_plain = None
 from dataclasses import asdict
 from decimal import Decimal,localcontext
 from functools import lru_cache
@@ -36,7 +40,7 @@ def _int32(value):
 def compose_profile(base,progress,*,rating_only=False):
     """Always compose from a fresh base profile, never from a previous result."""
     if base.get('_shenbing_composed'):raise PurchaseError('ShenBing profile must use original base')
-    profile=copy.deepcopy(base)
+    profile=_rs_clone_plain(base) if _rs_clone_plain is not None else copy.deepcopy(base)
     if not progress['rows']:return profile
     catalog,effects,fight_map,derivation,enums,careers=resources()
     learned=catalog.granted_skills(progress)

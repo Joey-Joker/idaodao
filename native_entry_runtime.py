@@ -700,7 +700,7 @@ def _accept(r,packet,*,ground_hints=None):
             caster=r._player(context['position'])
             if career_phase is not None:caster,_,_=career_caster(e,caster,row)
             else:
-                data=copy.deepcopy(caster.skill_catalog)
+                data={**caster.skill_catalog,'nodes':dict(caster.skill_catalog['nodes'])}
                 from native_dungeon_damage import _raw_node
                 data['nodes'][str(row['id'])]=_raw_node(row)
                 # The exact selected leaf is quoted,never the entry's full graph.

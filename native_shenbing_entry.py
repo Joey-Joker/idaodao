@@ -6,6 +6,10 @@ call row_overlay after Knack's row overlay, before the existing Entry planner.
 110 is dispatched by the separate local targeting adapter, never a scalar.
 """
 import copy
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain
+except ImportError:
+    _rs_clone_plain = None
 from native_shenbing_advanced import (owned_decorators, resources,
     decorate_entry_row, DAMAGE_IDS, matches, POLICY as ADVANCED_POLICY)
 
@@ -20,7 +24,7 @@ def profile_decorators(profile,progress):
     Normal production composition should always pass a fresh growth profile.
     """
     if type(profile)is not dict:raise ValueError('Fresh composed profile required')
-    out=copy.deepcopy(profile)
+    out=_rs_clone_plain(profile) if _rs_clone_plain is not None else copy.deepcopy(profile)
     previous=out.pop('_shenbing_entry',None)
     base=tuple(out.get('deco_ids',()))
     if previous is not None:

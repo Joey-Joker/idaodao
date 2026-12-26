@@ -109,6 +109,15 @@ def _decode_document(raw, actor, *, allow_inventory_save=False):
     return doc
 
 
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain
+except ImportError:
+    _rs_clone_plain = None
+
+_SOCIAL_READ_CACHE = {}
+_SOCIAL_READ_LOCK = threading.Lock()
+
+
 def _read_document(root, actor):
     from native_purchase_store import read_purchase_save
 
@@ -123,7 +132,35 @@ def _social_progress(doc, actor):
 
 
 def _read(root, actor):
-    return _social_progress(_read_document(root, actor), actor)
+    from native_purchase_store import _FAMILY_JOURNAL, disk_write_seq
+    path = _path(root, actor)
+    has_journal = (path.parent / _FAMILY_JOURNAL).exists()
+    stat_sig = None
+    if not has_journal:
+        try:
+            st = path.stat()
+            stat_sig = (st.st_mtime_ns, st.st_size, disk_write_seq(path))
+        except OSError:
+            stat_sig = None
+    if stat_sig is not None:
+        cache_key = (str(path), actor)
+        with _SOCIAL_READ_LOCK:
+            hit = _SOCIAL_READ_CACHE.get(cache_key)
+        if hit is not None and hit[0] == stat_sig:
+            return _rs_clone_plain(hit[1]) if _rs_clone_plain is not None else copy.deepcopy(hit[1])
+    progress = _social_progress(_read_document(root, actor), actor)
+    try:
+        st2 = path.stat()
+        stat_sig2 = (st2.st_mtime_ns, st2.st_size, disk_write_seq(path))
+    except OSError:
+        stat_sig2 = None
+    if stat_sig2 is not None and not (path.parent / _FAMILY_JOURNAL).exists():
+        cached = _rs_clone_plain(progress) if _rs_clone_plain is not None else copy.deepcopy(progress)
+        with _SOCIAL_READ_LOCK:
+            if len(_SOCIAL_READ_CACHE) > 64:
+                _SOCIAL_READ_CACHE.clear()
+            _SOCIAL_READ_CACHE[(str(path), actor)] = (stat_sig2, cached)
+    return progress
 
 
 def _review(progress, families, actor, entry):

@@ -124,10 +124,12 @@ _transaction_locks_guard = threading.Lock()
 
 def transaction_lock(store):
     """Return the process-wide transaction lock for one purchase save."""
-    try:
-        key = str(store.path.resolve())
-    except AttributeError:
-        key = 'store:' + str(id(store))
+    key = getattr(store, '_resolved_path', None)
+    if key is None:
+        try:
+            key = str(store.path.resolve())
+        except AttributeError:
+            key = 'store:' + str(id(store))
     with _transaction_locks_guard:
         return _transaction_locks.setdefault(key, threading.RLock())
 
@@ -164,6 +166,27 @@ def _save_digest(raw):
     return None if raw is None else hashlib.sha256(raw).hexdigest()
 
 
+_DISK_WRITE_SEQ = {}
+_DISK_WRITE_SEQ_LOCK = threading.Lock()
+
+
+def disk_write_seq(path):
+    try:
+        key = str(Path(path).resolve())
+    except OSError:
+        key = str(path)
+    return _DISK_WRITE_SEQ.get(key, 0)
+
+
+def _bump_disk_write_seq(path):
+    try:
+        key = str(Path(path).resolve())
+    except OSError:
+        key = str(path)
+    with _DISK_WRITE_SEQ_LOCK:
+        _DISK_WRITE_SEQ[key] = _DISK_WRITE_SEQ.get(key, 0) + 1
+
+
 def _replace_purchase_bytes(path, data):
     temp = None
     try:
@@ -173,6 +196,7 @@ def _replace_purchase_bytes(path, data):
             stream.flush()
             os.fsync(stream.fileno())
         legacy.atomic_replace(temp, path)
+        _bump_disk_write_seq(path)
         temp = None
     finally:
         if temp is not None:
@@ -499,9 +523,12 @@ class State:
         result=cls.__new__(cls)
         memo[id(self)]=result
         shallow=('receipts','cultivation_history','gm_history','shenbing_history')
+        item_lists=('items','equipped','installed_bags','xinfa_fragments','wenxin_collection')
         for k,v in self.__dict__.items():
             if k in shallow and type(v) is dict:
                 setattr(result,k,dict(v))
+            elif k in item_lists and type(v) is list:
+                setattr(result,k,[x.__deepcopy__(memo) if type(x) in (NormalItem,EquipmentItem) else _clone_plain(x,memo) for x in v])
             else:
                 setattr(result,k,_clone_plain(v,memo))
         return result
@@ -535,7 +562,7 @@ def _clone_plain(value,memo):
         return value if all(new is old for new,old in zip(items,value))else items
     return copy.deepcopy(value,memo)
 
-_COMBAT_DRAFT_MUTABLE = frozenset(('powers', 'ready_at', 'travel', 'shenbing_runtime', 'story_opening', 'achievements'))
+_COMBAT_DRAFT_MUTABLE = frozenset(('powers', 'ready_at', 'travel', 'shenbing_runtime', 'story_opening', 'achievements', 'world_experience'))
 
 def copy_store_draft(state):
     """Detach a combat transaction draft from its live in-memory Store state.
@@ -592,17 +619,31 @@ def row(item):
     if not item.expire_duration:values.pop('expire_duration')
     return dict(kind='normal' if isinstance(item,NormalItem) else 'equipment',**values)
 
+_VALIDATED_ITEM_POLICIES = set()
+
+
 class PurchaseStore:
     def __init__(self,path,actor,policies,*,initial_items=(),initial_equipped=(),initial_powers=None,initial_ready_at=None,
                  initial_wallets=None,wall_clock=time.time,mono_clock=time.monotonic):
-        self.path=Path(path);self.actor=integer(actor,1,2**64-1,'actor');self.policies=dict(policies)
+        self.path=Path(path);self._resolved_path=str(self.path.resolve())
+        self.actor=integer(actor,1,2**64-1,'actor');self.policies=dict(policies)
         self.wall_clock=wall_clock;self.mono_clock=mono_clock
         self.initial_equipped=list(initial_equipped)
+        _valid_cache=_VALIDATED_ITEM_POLICIES
         for tid,p in self.policies.items():
-            integer(tid,1,2**32-1,'template');self._policy(p)
+            if type(tid) is not int or not 1<=tid<=0xffffffff:raise PurchaseError('Invalid template')
+            if p not in _valid_cache:
+                self._policy(p)
+                if type(p) is ItemPolicy:
+                    _valid_cache.add(p)
         with purchase_save_guard:
             raw=read_purchase_save(self.path)
             self.persisted_sha256=_save_digest(raw)
+            try:
+                _st=self.path.stat()
+                self._persisted_stat=(_st.st_mtime_ns,_st.st_size,disk_write_seq(self.path)) if raw is not None else None
+            except OSError:
+                self._persisted_stat=None
             self._noop_commit_eligible=False
             self._duel_recovery_enabled=False
             self._dirty=False
@@ -1350,9 +1391,22 @@ class PurchaseStore:
         return result
 
     def assert_current_save(self):
-        current=_save_digest(read_purchase_save(self.path))
-        if current!=self.persisted_sha256:
+        try:
+            st = self.path.stat()
+            stat_sig = (st.st_mtime_ns, st.st_size, disk_write_seq(self.path))
+        except OSError:
+            stat_sig = None
+        cached_stat = getattr(self, '_persisted_stat', None)
+        if stat_sig is not None and stat_sig == cached_stat and self.persisted_sha256 is not None:
+            if not (self.path.parent / _FAMILY_JOURNAL).exists():
+                return
+        if stat_sig is None and cached_stat is None and self.persisted_sha256 is None:
+            if not (self.path.parent / _FAMILY_JOURNAL).exists():
+                return
+        current = _save_digest(read_purchase_save(self.path))
+        if current != self.persisted_sha256:
             raise PurchaseError('角色存档已在其他会话更新，请重新登录。')
+        self._persisted_stat = stat_sig
 
     def _serialize(self,s,prev=None):
         self._validate(s,prev=prev);wall=self.wall_clock();mono=self.mono_clock()
@@ -1616,7 +1670,7 @@ class PurchaseStore:
             self._dirty = False
             try:
                 st = self.path.stat()
-                self._persisted_stat = (st.st_mtime_ns, st.st_size)
+                self._persisted_stat = (st.st_mtime_ns, st.st_size, disk_write_seq(self.path))
             except OSError:
                 self._persisted_stat = None
             return True
@@ -1626,7 +1680,7 @@ class PurchaseStore:
             _recover_family_save(self.path.parent)
             try:
                 _st=self.path.stat()
-                _stat_sig=(_st.st_mtime_ns,_st.st_size)
+                _stat_sig=(_st.st_mtime_ns,_st.st_size,disk_write_seq(self.path))
             except OSError:
                 _stat_sig=None
             if _stat_sig is None or _stat_sig!=getattr(self,'_persisted_stat',None):
@@ -1639,7 +1693,10 @@ class PurchaseStore:
             s.children['skills'].setdefault('request_ids',[])
             from achievement_events import record_changes, restore_historical_counts
             achievements=s.achievements
-            s.achievements=copy.deepcopy(achievements)
+            need_achv_copy = bool(duel_victory is not None or manor_victory is not None or manor_kill_counts
+                or (self._duel_recovery_enabled and (self.path.parent / 'offline_achievement_duel.outbox.json').exists()))
+            if need_achv_copy:
+                s.achievements=copy.deepcopy(achievements)
             committed=False
             try:
                 from achievement_duel_store import prepare,begin,finish
@@ -1662,6 +1719,8 @@ class PurchaseStore:
                     and s.identity==_prev_valid.identity and s.fashion_owned==_prev_valid.fashion_owned
                     and s.achievements==_prev_valid.achievements)
                 if not _only_powers:
+                    if not need_achv_copy:
+                        s.achievements=copy.deepcopy(achievements)
                     record_changes(self.state,s,self)
                 if outbox is None and not force_sync and self._deferred_writeback_interval > 0:
                     _non_combat_same = (_prev_valid is not None and all(
@@ -1698,7 +1757,7 @@ class PurchaseStore:
                 self._dirty=False
                 try:
                     _st2=self.path.stat()
-                    self._persisted_stat=(_st2.st_mtime_ns,_st2.st_size)
+                    self._persisted_stat=(_st2.st_mtime_ns,_st2.st_size,disk_write_seq(self.path))
                 except OSError:
                     self._persisted_stat=None
                 self._noop_commit_eligible=True

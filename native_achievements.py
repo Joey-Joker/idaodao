@@ -516,7 +516,8 @@ class Achievements:
         from achievement_catalog import event_requirements
         time_values = {row['dwAchvReqId']: conditions.value(row)
                        for row in event_requirements().get(57, ())}
-        if (not force and self.last_state is store.state and self.last_profile is c.profile
+        if (not force and self._same_achievement_state(self.last_state, store.state)
+                and self.last_profile is c.profile
                 and self.last_family_context == family_context and self.last_time_values == time_values):
             return []
         values = conditions.values()
@@ -530,3 +531,42 @@ class Achievements:
         self.last_family_context = family_context
         self.last_time_values = time_values
         return packets
+
+    @staticmethod
+    def _same_achievement_state(prev, curr):
+        if prev is curr:
+            return True
+        if prev is None or curr is None:
+            return False
+        # Skip full 21k-condition evaluation when a combat/tick commit only
+        # updated powers, ready_at, shenbing_runtime, or live instance hp/casts.
+        _IGNORED = frozenset(('powers', 'ready_at', 'shenbing_runtime', 'travel', 'achievements', '_social_revision'))
+        pd = prev.__dict__
+        cd = curr.__dict__
+        if pd.keys() != cd.keys():
+            return False
+        for k, pv in pd.items():
+            if k in _IGNORED:
+                continue
+            if cd[k] is not pv:
+                return False
+        if prev.achievements is not curr.achievements and prev.achievements != curr.achievements:
+            return False
+        pt = prev.travel
+        ct = curr.travel
+        if pt is not ct:
+            if type(pt) is not dict or type(ct) is not dict or pt.keys() != ct.keys():
+                return False
+            for tk, tv in pt.items():
+                if tk == 'instance':
+                    cv = ct['instance']
+                    if tv is cv:
+                        continue
+                    if type(tv) is not dict or type(cv) is not dict:
+                        return False
+                    for ik in ('id', 'map_id', 'phase', 'dead', 'yulingong', 'tianbofu', 'shensi'):
+                        if tv.get(ik) != cv.get(ik):
+                            return False
+                elif ct[tk] is not tv and ct[tk] != tv:
+                    return False
+        return True

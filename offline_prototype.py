@@ -374,6 +374,10 @@ def prepare_native_server_catalogs():
     from native_dungeon_runtime import expanded_enabled
     from career_profiles import available_careers
     from native_market import base_market_catalog
+    from identity_craft_catalog import catalog as craft_catalog
+    from identity_hunting_resources import _catalog as hunting_catalog
+    from native_pve_boss_engine import unified_catalog as pve_boss_catalog
+    from native_dungeon_story import story_catalog as dungeon_story_catalog
 
     if expanded_enabled(HERE):
         from native_all_dungeon_content import supported_maps
@@ -392,6 +396,10 @@ def prepare_native_server_catalogs():
     appearance_policies()
     available_careers()
     base_market_catalog()
+    craft_catalog()
+    hunting_catalog(True)
+    pve_boss_catalog()
+    dungeon_story_catalog()
 
     # Freeze the startup tables before a server thread can create role state.
     gc.collect(2)
@@ -815,7 +823,7 @@ def main():
         if thresholds is not None and thresholds[0]:
             # Reduce full collections during combat with the preloaded asset catalogs.
             young, middle, old = thresholds
-            gc.set_threshold(max(young, 8_000), max(middle, 20), old)
+            gc.set_threshold(max(young, 16_000), max(middle, 30), max(old, 40))
         try:
             run(args.candidate, args.supervisor_pid, args.native_server)
         finally:

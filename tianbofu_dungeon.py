@@ -5,6 +5,7 @@ from socket import socket
 from time import perf_counter
 from intro_protocol import build_generic_event
 from native_dungeon_runtime import actor_id
+from native_purchase_store import copy_store_draft
 from native_system_chat import build_system_chat
 from story_dungeon import StoryDungeon
 from static.dungeons.designer_event_protocol import full_data,actor_membership
@@ -364,7 +365,7 @@ class TianbofuDungeon(StoryDungeon):
         if not is_shensi and 'yulingong' not in context and encounter(context)is None:
             return super()._retry(preserve_encounter=preserve_encounter)
         from native_dungeon_packets import build_same_scene_revive
-        proposed=copy.deepcopy(self.store.state)
+        proposed=copy_store_draft(self.store.state)
         for index in (0,1):proposed.powers[index]=(proposed.powers[index][1],proposed.powers[index][1])
         md=self.c.profile['fight'][62]
         revive=build_same_scene_revive(self.mall.actor,hp=proposed.powers[0],mp=proposed.powers[1],
@@ -556,7 +557,7 @@ class TianbofuDungeon(StoryDungeon):
             return packets
         if not is_shensi:mode,round_no=encounter(self.context)
         if not is_shensi and self.context['phase']=='active'and(self.store.state.powers[0][0]<=0 or self.clock()-self.reference_run_started>=(61,181)[mode]):
-            proposed=copy.deepcopy(self.store.state);proposed.travel['instance']['phase']='complete'
+            proposed=copy_store_draft(self.store.state);proposed.travel['instance']['phase']='complete'
             self._commit(proposed)
         if self.context['phase']=='complete':
             if self.tianbofu_notified:return packets
@@ -622,7 +623,7 @@ class TianbofuDungeon(StoryDungeon):
             stale=[node for node in self.dungeon_units.values()
                    if node['row']['wave']==0 and node['hp'][0]>0]
             if stale:
-                proposed=copy.deepcopy(self.store.state)
+                proposed=copy_store_draft(self.store.state)
                 for node in stale:
                     proposed.travel['instance']['hp'].pop(str(node['actor']),None)
                 self._commit(proposed)

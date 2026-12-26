@@ -1,7 +1,68 @@
 """Compile fixed AddGoods sequences without running Lua or display text."""
-import json,re
+import hashlib,json,os,pickle,re,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
+_GIFT_CACHE_PATH = ROOT / 'static/gifts/.compiled_gift_catalog_cache.pkl'
+_GIFT_CACHE_SCHEMA = 'compiled-gift-catalog-v1'
+_SKIP_STATIC_DIRS = frozenset(('dungeons', 'combat', '__pycache__'))
+
+
+def _gift_cache_fingerprint():
+    h = hashlib.sha256()
+    h.update(f'{_GIFT_CACHE_SCHEMA}:{sys.version_info[0]}.{sys.version_info[1]}\n'.encode('ascii'))
+    py_entries = []
+    try:
+        with os.scandir(ROOT) as it:
+            for e in it:
+                if e.is_file() and e.name.endswith('.py'):
+                    st = e.stat()
+                    py_entries.append((e.name, st.st_mtime_ns, st.st_size))
+    except OSError:
+        return None
+    py_entries.sort()
+    for name, mtime, size in py_entries:
+        h.update(f'p:{name}:{mtime}:{size}\n'.encode('utf-8'))
+    static_root = ROOT / 'static'
+    json_entries = []
+    try:
+        for dirpath, dirnames, filenames in os.walk(static_root):
+            dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_STATIC_DIRS)
+            for fn in filenames:
+                if fn.endswith('.json'):
+                    full = os.path.join(dirpath, fn)
+                    st = os.stat(full)
+                    rel = os.path.relpath(full, static_root)
+                    json_entries.append((rel, st.st_mtime_ns, st.st_size))
+    except OSError:
+        return None
+    json_entries.sort()
+    for rel, mtime, size in json_entries:
+        h.update(f'j:{rel}:{mtime}:{size}\n'.encode('utf-8'))
+    return h.hexdigest()
+
+
+def _try_load_gift_cache(fingerprint):
+    if not fingerprint or not _GIFT_CACHE_PATH.exists():
+        return None
+    try:
+        cached_fp, doc = pickle.loads(_GIFT_CACHE_PATH.read_bytes())
+        if cached_fp == fingerprint and type(doc) is dict and doc.get('schema') == 'tianya-fixed-gifts':
+            return doc
+    except Exception:
+        return None
+    return None
+
+
+def _save_gift_cache(fingerprint, doc):
+    if not fingerprint:
+        return
+    try:
+        _GIFT_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = _GIFT_CACHE_PATH.with_suffix(f'.{os.getpid()}.tmp')
+        tmp.write_bytes(pickle.dumps((fingerprint, doc), protocol=5))
+        os.replace(tmp, _GIFT_CACHE_PATH)
+    except OSError:
+        pass
 CALL=re.compile(r'\s*AddGoods\(\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(true|false)\s*)?\)\s*;?\s*')
 
 def level_rule(row,level):
@@ -110,6 +171,12 @@ def compile_equal_choice(row,choices,items,bindings):
     return result
 
 def load_catalog(path=None):
+    fingerprint = None
+    if path is None and os.environ.get('TD_NO_GIFT_CACHE') != '1':
+        fingerprint = _gift_cache_fingerprint()
+        cached = _try_load_gift_cache(fingerprint)
+        if cached is not None:
+            return cached
     doc=json.loads(Path(path or ROOT/'static/gifts/fixed_gift_catalog.json').read_text(encoding='utf-8'))
     if doc.get('schema')!='tianya-fixed-gifts' or doc.get('version')!=1:raise ValueError('unsupported gift catalog')
     if path is None:
@@ -311,4 +378,6 @@ def load_catalog(path=None):
         apply_composite_uses(doc)
         from gift_simple_rules import apply_conditional_xiuwei_rules
         apply_conditional_xiuwei_rules(doc)
+        if fingerprint is not None:
+            _save_gift_cache(fingerprint, doc)
     return doc

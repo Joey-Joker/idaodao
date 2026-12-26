@@ -10,7 +10,12 @@ from pathlib import Path
 from functools import lru_cache
 from collections import OrderedDict
 from contextlib import contextmanager
-import copy,hashlib,json,math,pickle,random,struct,time
+import copy,hashlib,json,math,os,pickle,random,struct,time
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain, hash_py_graph as _rs_hash_py_graph
+except ImportError:
+    _rs_clone_plain = None
+    _rs_hash_py_graph = None
 from skill_protocol import build_cast_visual_probe
 from skill_support import build_cast_failure
 from native_buff_protocol import build_buff_add,build_buff_remove
@@ -163,15 +168,29 @@ class EntrySkills:
             from fashion_temporary_skills import grants
             return spell in grants(self,self.state)
         return False
+    def _profile_row_key(self):
+        if os.environ.get('TD_DEFERRED_SAVE') == '1':
+            ref = self.__dict__.get('_row_profile_ref')
+            if ref is not self.profile:
+                self._row_profile_ref = self.profile
+                self._row_profile_revision += 1
+            return (id(self.profile), self._row_profile_revision)
+        if _rs_hash_py_graph is not None:
+            return _rs_hash_py_graph(self.profile)
+        return pickle.dumps(self.profile,protocol=5)
     def row(self,sid):
+        # Never overwrite scope[1] on _row_projection_scopes (shared with
+        # native_career_phase_sources.profile_key which expects pickled bytes).
         scope=self._row_projection_scopes[-1]if self._row_projection_scopes else None
         if scope is None:
-            profile_key=pickle.dumps(self.profile,protocol=5)
+            profile_key=self._profile_row_key()
         else:
-            if scope[0]!=self._row_profile_revision:
-                scope[0]=self._row_profile_revision;scope[1]=None
-            if scope[1] is None:scope[1]=pickle.dumps(self.profile,protocol=5)
-            profile_key=scope[1]
+            fast=self.__dict__.get('_row_fast_scope_cache')
+            if fast is not None and fast[0] is scope and fast[1]==self._row_profile_revision:
+                profile_key=fast[2]
+            else:
+                profile_key=self._profile_row_key()
+                self._row_fast_scope_cache=(scope,self._row_profile_revision,profile_key)
         return self._project_row(sid,profile_key)
     def _project_row(self,sid,profile_key):
         cached=self.__dict__.get('_projected_row_cache')
@@ -179,14 +198,18 @@ class EntrySkills:
             cached=(profile_key,OrderedDict());self._projected_row_cache=cached
         rows=cached[1];source=self.rows[sid]
         saved=rows.get(sid)
-        if saved is not None and saved[0]==source:
+        if saved is not None and (saved[0] is source if os.environ.get('TD_DEFERRED_SAVE') == '1' else saved[0]==source):
             rows.move_to_end(sid)
+            if _rs_clone_plain is not None:
+                return _rs_clone_plain(saved[1])
             return pickle.loads(saved[1])
-        source_snapshot=copy.deepcopy(source)
-        out=copy.deepcopy(source_snapshot)
+        source_snapshot=source if os.environ.get('TD_DEFERRED_SAVE') == '1' else (_rs_clone_plain(source) if _rs_clone_plain is not None else copy.deepcopy(source))
+        out=_rs_clone_plain(source) if _rs_clone_plain is not None else copy.deepcopy(source_snapshot)
         current=next((r for r in self.profile['resources']['rows']if r['id']==sid),None)
         if current:
-            for key in('words','selection','costMP','cdLength','behaviorID'):out[key]=copy.deepcopy(current.get(key,out.get(key)))
+            for key in('words','selection','costMP','cdLength','behaviorID'):
+                val=current.get(key,out.get(key))
+                out[key]=_rs_clone_plain(val) if _rs_clone_plain is not None else copy.deepcopy(val)
         from native_knack_semantics import runtime_row_overlay
         from native_shenbing_entry import row_overlay
         out=row_overlay(self.profile,runtime_row_overlay(self.profile,out,current))
@@ -202,7 +225,10 @@ class EntrySkills:
         if sid==17104001 and self.data['entries'].get(sid,{}).get('feique_ground'):
             form=self._project_row(17104404,profile_key)
             out.update(cdLength=form['cdLength'],costMP=form['costMP'])
-        rows[sid]=(source_snapshot,pickle.dumps(out,protocol=5));rows.move_to_end(sid)
+        if _rs_clone_plain is not None:
+            rows[sid]=(source_snapshot,_rs_clone_plain(out));rows.move_to_end(sid)
+        else:
+            rows[sid]=(source_snapshot,pickle.dumps(out,protocol=5));rows.move_to_end(sid)
         if len(rows)>128:rows.popitem(last=False)
         return out
     def stage_row(self,root,sid):

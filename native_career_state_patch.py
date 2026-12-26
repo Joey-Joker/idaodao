@@ -8,6 +8,11 @@ removed Buff. Conflicting writes fail explicitly. No disk/native operations.
 from dataclasses import dataclass
 import copy,hashlib,marshal,math
 
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain
+except ImportError:
+    _rs_clone_plain = None
+
 _MISSING=object()
 
 def _serialized_hash(value):
@@ -75,7 +80,7 @@ def apply(current,patch):
     if type(patch)is not StatePatch:raise ValueError('Immutable transient state patch required')
     if current is None and patch.root_created:current={}
     if type(current)is not dict:raise ValueError('Current transient state must be dictionary')
-    out=copy.deepcopy(current)
+    out=_rs_clone_plain(current) if _rs_clone_plain is not None else copy.deepcopy(current)
     for op in patch.operations:
         if type(op)is not Operation or not op.path:raise ValueError('Invalid state patch operation')
         parent=out
@@ -99,7 +104,7 @@ def apply(current,patch):
 
 def compose(before,states):
     """Quote the exact post-Store state before allowing the durable write."""
-    result=copy.deepcopy(before)if before is not None else {}
+    result=(_rs_clone_plain(before) if _rs_clone_plain is not None else copy.deepcopy(before))if before is not None else {}
     for state in states:result=apply(result,make(before,state))
     return result
 

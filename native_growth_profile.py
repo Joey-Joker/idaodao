@@ -5,6 +5,10 @@ additional rows, then Shenbing expressions, then current cultivation flats;
 convert each primary delta once using the original career coefficients.
 """
 import copy,json,time
+try:
+    from td_native_rs import clone_plain as _rs_clone_plain
+except ImportError:
+    _rs_clone_plain = None
 from decimal import Decimal,localcontext
 from dataclasses import asdict
 from pathlib import Path
@@ -28,7 +32,7 @@ def derived(profile,primary):
     return result
 
 def apply_sources(base,sources):
-    result=copy.deepcopy(base);p=[Decimal(0)]*6;f=[Decimal(0)]*169;score=Decimal(0);pve=Decimal(0)
+    result=_rs_clone_plain(base) if _rs_clone_plain is not None else copy.deepcopy(base);p=[Decimal(0)]*6;f=[Decimal(0)]*169;score=Decimal(0);pve=Decimal(0)
     for row in sources:
         for i,v in enumerate(row['primary']):p[i]+=Decimal(str(v))
         for i,v in enumerate(row['fight']):f[i]+=Decimal(str(v))
@@ -287,7 +291,7 @@ def lingshi_power(profile,attr_ids):
     return _item_source_power(profile,sources)
 
 def _item_source_power(profile,sources):
-    empty=copy.deepcopy(profile);empty['primary']=[0]*6;empty['primary_cache']=[0]*8
+    empty=_rs_clone_plain(profile) if _rs_clone_plain is not None else copy.deepcopy(profile);empty['primary']=[0]*6;empty['primary_cache']=[0]*8
     empty['fight']=[0]*169;empty['powers']=[0]*15
     score_profile=apply_sources(empty,sources)
     score_profile['_rating_basis']={'policy':'source-aware-v1','primary':score_profile['primary'],

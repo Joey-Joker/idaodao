@@ -429,7 +429,7 @@ def _accept(w,packet):
             caster=w._caster(sample)
             if career_phase is not None:caster,_,_=career_caster(e,caster,row)
             else:
-                data=copy.deepcopy(caster.skill_catalog);data['nodes'][str(row['id'])]=_raw_node(row)
+                data={**caster.skill_catalog,'nodes':dict(caster.skill_catalog['nodes'])};data['nodes'][str(row['id'])]=_raw_node(row)
                 caster=replace(caster,learned_skills=(*caster.learned_skills,row['id']),skill_catalog=data)
             mob=w.state['mobs'][context['target']]
             npc=_mob(mob,_context(w.state),generation=cast['generation'],service_actor_ids=w.c.npcs.by_actor)

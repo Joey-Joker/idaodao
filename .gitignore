@@ -41,6 +41,7 @@ static/**/*.txt
 static/**/*.lua
 static/**/*.csv
 static/**/*.md
+static/**/*.pkl
 *.bin
 *.asm
 *.xml

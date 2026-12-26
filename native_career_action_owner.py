@@ -8,7 +8,7 @@ public after_world_state/quotes are returned for that owner's single install.
 """
 from dataclasses import dataclass,replace,asdict
 from collections import OrderedDict
-import copy,hashlib,math,pickle
+import copy,hashlib,math,os,pickle
 import native_career_effects as effects
 from native_career_state_patch import make,apply,validate_native_instances,_freeze,_serialized_hash
 from native_career_target_registry import bind as bind_registry,selected,validate as validate_target,point
@@ -17,7 +17,7 @@ from native_dungeon_damage import player_from_profile,npc_from_node,_resolve,_ra
 from native_dungeon_packets import build_unit_powers
 from npc_terrain import show_committed_damage
 from native_longshou_party import SharedNpcTarget
-from native_purchase_store import copy_store_draft
+from native_purchase_store import copy_store_draft, State as _PurchaseState
 from native_career_damage_modifiers import bind as bind_modifiers
 from native_shenbing_hit import quote_player
 from world_mob_combat import _context,_mob,apply_quote
@@ -192,17 +192,32 @@ try:
 except ImportError:
     _rs_hash_py_graph = None
 
+def _fast_store_sig(item):
+    travel = item.travel
+    inst = travel.get('instance') if isinstance(travel, dict) else None
+    inst_sig = None if not isinstance(inst, dict) else (
+        inst.get('id'), inst.get('map_id'), inst.get('phase'),
+        inst.get('hp'), inst.get('dead'),
+        tuple(inst['casts'][-4:]) if isinstance(inst.get('casts'), list) else inst.get('casts'),
+    )
+    social = item.social if isinstance(item.social, dict) else {}
+    return ('fast-store-sig', id(item), item.powers, item.ready_at, inst_sig,
+            item.shenbing_runtime, item.world_experience,
+            social.get('brewing'), social.get('drunk_challenge'))
+
 def _snapshots_digest(snapshots):
     # 内容相同的快照只序列化一次：空闲 tick 的 before_store/store_patch_base/
     # after_store_state 内容一致，逐项序列化会重复编码同一份 1.5MB Store。
     # 键仍是完整内容（同一对象或内容相等的快照才复用），原地修改照常被发现。
+    fast_deferred = os.environ.get('TD_DEFERRED_SAVE') == '1'
     unique=[];order=[]
     for item in snapshots:
+        projected = _fast_store_sig(item) if fast_deferred and type(item) is _PurchaseState else item
         for index,prior in enumerate(unique):
-            if _snapshot_equal(prior,item):
+            if _snapshot_equal(prior,projected):
                 order.append(index);break
         else:
-            order.append(len(unique));unique.append(item)
+            order.append(len(unique));unique.append(projected)
     if _rs_hash_py_graph is not None:
         return _rs_hash_py_graph((unique,tuple(order)))
     return hashlib.sha256(pickle.dumps((unique,tuple(order)),protocol=5)).hexdigest()
@@ -814,7 +829,7 @@ def prepare_event_batch(window,*,terminal=None):
     if type(window)is not EventReadWindow or not window.events and window.mechanism is None:raise ValueError('原职业事件窗口及完整来袭链必需')
     window.validate();parts=[];powers=window.powers;state=window.entry.fresh_state(window.scope)
     serial=window.entry.serial;cooldowns=copy.deepcopy(window.before_cooldowns)
-    store=copy.deepcopy(window.before_store);prefix=[];replayed={}
+    store=copy_store_draft(window.before_store);prefix=[];replayed={}
     mechanism=None if window.mechanism is None else window.mechanism.replay(store)
     if window.defense is not None:
         if window.defense.events!=window.events:raise ValueError('原职业/防御事件表不一致')
@@ -861,7 +876,7 @@ def prepare_event_batch(window,*,terminal=None):
             changed.setdefault(patch.target.actor,set()).update(patch.changes)
         if not gold:powers=_thaw(event.after);prefix.append(event)
         parts.append(p)
-        store=copy.deepcopy(p.after_store_state);store.powers.update({i:v for i,v in powers.items()if i in store.powers})
+        store=copy_store_draft(p.after_store_state);store.powers.update({i:v for i,v in powers.items()if i in store.powers})
         if window.defense is not None:store.shenbing_runtime=window.defense._runtime(prefix)
     if window.defense is not None:window.defense._check_chain(replayed=replayed)
     if mechanism is not None:
@@ -885,7 +900,7 @@ def prepare_event_batch(window,*,terminal=None):
     if terminal is not None:
         state=copy.deepcopy(terminal['state'])
         if terminal_bianfu:serial=terminal_bianfu[0].serial_after
-        if terminal['sister']is not None:store=copy.deepcopy(terminal['sister'].after_store_state)
+        if terminal['sister']is not None:store=copy_store_draft(terminal['sister'].after_store_state)
     registry=bind_registry(window.owner,window.entry,window.context)
     actual={actor:selected(registry,actor)for actor in changed}
     patches=tuple(effects.TargetPatch(actual[actor],{k:copy.deepcopy(targets[actor][k])for k in keys})for actor,keys in changed.items())
@@ -901,8 +916,8 @@ def prepare_event_batch(window,*,terminal=None):
     if sample is None:raise StaleOwnerPosition('职业批次封存要求本场最新实际位置')
     position=_sample(window.owner,dict(position=tuple(sample[0])),True)
     result=replace(parts[0],token=object(),registry=registry,event_read=None,primitive=primitive,state=state,
-        before_store=copy.deepcopy(window.before_store),store_patch_base=copy.deepcopy(window.before_store),
-        after_store_state=copy.deepcopy(store),targets=tuple(actual.values()),
+        before_store=copy_store_draft(window.before_store),store_patch_base=copy_store_draft(window.before_store),
+        after_store_state=copy_store_draft(store),targets=tuple(actual.values()),
         private_nodes=tuple((actor,copy.deepcopy(targets[actor]))for actor in actual),position=position,
         event_bianfu=tuple(b for p in parts for b in p.event_bianfu)+terminal_bianfu,
         quotes=tuple(gold_quotes),death_requests=tuple(gold_deaths),
@@ -928,7 +943,8 @@ def merge_state(p,current_state):
 def merge_store_state(p,current_store):
     """Compose touched HP/travel with another disjoint owner Store draft."""
     _check(p,merge=True,after_store=True);view=apply(_view(current_store),make(_view(p.store_patch_base),_view(p.after_store_state)))
-    result=copy.deepcopy(current_store);result.powers=view['powers'];result.travel=view['travel'];result.world_experience=view['world_experience']
+    result=copy_store_draft(current_store);result.powers=view['powers'];result.travel=view['travel'];result.world_experience=view['world_experience']
+    if result.social is current_store.social:result.social=dict(current_store.social)
     result.social['brewing']=view['family_brewing'];result.social['drunk_challenge']=view['drunk_challenge'];return result
 @dataclass(frozen=True)
 class OwnerRngDraft:
@@ -971,7 +987,7 @@ def validate_store_draft(p,draft,*,death_owner_prepared=()):
 def with_document_receipt(p,receipt):
     """文档来袭与全部反击结果共一最终草案，保留各自真实合并基线。"""
     validate(p,cooldowns=p.owner.cooldowns)
-    after=copy.deepcopy(p.after_store_state);ctx=after.travel['instance']
+    after=copy_store_draft(p.after_store_state);ctx=after.travel['instance']
     ctx['casts']=(ctx['casts']+[receipt])[-256:]
     result=replace(p,after_store_state=after,payload_sha256='')
     return _seal_proposal(result)

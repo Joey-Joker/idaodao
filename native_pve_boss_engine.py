@@ -89,56 +89,63 @@ def skill_meta(skill_id):
     return cat['skills'].get(str(skill_id))
 
 
-def damage_node_for_skill(skill_id):
-    """Return a clean, balanced damage node for ANY skill in unified_pve_skill_catalog."""
-    sid_str = str(skill_id)
-    meta = skill_meta(skill_id)
-    raw_node = _merged_raw_nodes().get(sid_str)
+@lru_cache(maxsize=2048)
+def _cached_damage_node(skill_id):
+    """Build and cache a read-only damage node without loading 20MB raw JSONs
+    when unified_pve_skill_catalog already has the skill's balanced metadata."""
+    sid_int = int(skill_id)
+    sid_str = str(sid_int)
+    meta = skill_meta(sid_int)
     if meta is None:
-        return copy.deepcopy(raw_node) if raw_node is not None else None
+        raw_node = _merged_raw_nodes().get(sid_str)
+        return raw_node
     dmg = meta['damage']
-    base = copy.deepcopy(raw_node) if raw_node is not None else {
-        'id': int(skill_id),
-        'behavior_id': meta['behavior_id'],
+    geom = meta['geometry']
+    max_range = max(int(meta['max_range']), 5000)
+    geom_range = max(float(geom['range']), 5000.0)
+    return {
+        'id': sid_int,
+        'behavior_id': meta['behavior_id'] or 1,
         'cost_mp': 0,
         'cooldown': {'length_ms': meta['effective_cd_ms']},
         'selection': {
-            'cooperatorType': 0, 'refPoint': 0, 'method': meta['geometry']['method'],
-            'connectivity': 1, 'modelType': meta['geometry']['model_type'],
-            'range': meta['geometry']['range'], 'identity': 0,
-            'distanceMin': 0, 'distanceMax': int(max(meta['max_range'], 5000)),
+            'cooperatorType': 0,
+            'refPoint': 0,
+            'method': geom['method'],
+            'connectivity': 1,
+            'modelType': geom['model_type'],
+            'range': geom_range,
+            'identity': 0,
+            'distanceMin': 0,
+            'distanceMax': max_range,
         },
         'sub_skills': (),
+        'declared_subskills': (),
         'has_logic': False,
-        'fields': {},
+        'functions': {},
+        'fields': {
+            'm_eLifeDamageType': int(dmg['type']) or 1,
+            'm_nLifeDamageValue': 0,
+            'm_fLifeDamageFactor': float(dmg['effective_factor']),
+            'm_fLifeDamageParam': 1.0,
+            'm_fGongLiDamageFactor': 0.0,
+        },
+        'source': 'unified_pve_skill_catalog',
     }
-    # Always route unified-engine skills cleanly without compiled logic rejection or 16x-24x wipe spikes;
-    # geometry/distance checks are enforced by our telegraph counterplay gate prior to quoting.
-    base['has_logic'] = False
-    base['sub_skills'] = ()
-    base['behavior_id'] = meta['behavior_id'] or base.get('behavior_id') or 1
-    sel = dict(base.get('selection') or {})
-    sel['distanceMin'] = 0
-    sel['distanceMax'] = max(int(sel.get('distanceMax') or 0), int(meta['max_range']), 5000)
-    sel['range'] = max(float(sel.get('range') or 0), float(meta['geometry']['range']), 5000.0)
-    base['selection'] = sel
-    base['cooldown'] = {'length_ms': meta['effective_cd_ms']}
-    base['fields'] = {
-        'm_eLifeDamageType': int(dmg['type']) or 1,
-        'm_nLifeDamageValue': 0,
-        'm_fLifeDamageFactor': float(dmg['effective_factor']),
-        'm_fLifeDamageParam': 1.0,
-        'm_fGongLiDamageFactor': 0.0,
-    }
-    return base
+
+
+def damage_node_for_skill(skill_id):
+    """Return a clean, balanced damage node for ANY skill in unified_pve_skill_catalog."""
+    node = _cached_damage_node(int(skill_id))
+    return copy.deepcopy(node) if node is not None else None
 
 
 def quote_unified_npc_attack(skill_id, caster, target, *, policy=DAMAGE_POLICY, rng=None,
                              now=None, incoming=False, incoming_modifiers=None):
-    node = damage_node_for_skill(skill_id)
+    node = _cached_damage_node(int(skill_id))
     if node is None:
         raise ValueError(f'unified_skill_unavailable_{skill_id}')
-    mini_catalog = {'nodes': {str(skill_id): node}, 'source': {'read_only': True}}
+    mini_catalog = {'nodes': {str(int(skill_id)): node}, 'source': {'read_only': True}}
     return _quote_npc_attack(
         int(skill_id), caster, target,
         policy=policy, rng=rng, catalog_data=mini_catalog,

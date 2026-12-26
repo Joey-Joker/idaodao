@@ -10,7 +10,7 @@ The original 37..44 cache uses .001 fractions; XML .0001 is NOT used here.
 from dataclasses import dataclass,field,replace
 from collections import OrderedDict
 from collections.abc import Mapping
-import copy,math,pickle,random,struct
+import copy,math,os,pickle,random,struct
 from static.combat.damage_plans import catalog as original_catalog
 
 POLICY='offline-dungeon-combat-v1'
@@ -232,17 +232,66 @@ def _profile_catalog(profile_data):
     """profile 序列化字节 → catalog 字节；完整 profile 内容仍是缓存键。"""
     return _cached_catalog(profile_data)
 
+def _catalog_profile_key(profile):
+    if profile is None:
+        return None
+    if type(profile) is not dict:
+        return _rs_hash_py_graph(profile) if _rs_hash_py_graph is not None else pickle.dumps(profile, protocol=5)
+    rows = profile.get('resources', {}).get('rows') if isinstance(profile.get('resources'), dict) else None
+    shenbing = profile.get('_shenbing_entry')
+    decos = profile.get('deco_ids')
+    if _rs_hash_py_graph is not None:
+        return _rs_hash_py_graph((rows, shenbing, decos))
+    return pickle.dumps((rows, shenbing, decos), protocol=5)
+
+_CATALOG_ID_CACHE = OrderedDict()
+
+
+def _cached_catalog_obj(profile=None):
+    if profile is not None and os.environ.get('TD_DEFERRED_SAVE') == '1':
+        pid = id(profile)
+        hit = _CATALOG_ID_CACHE.get(pid)
+        if hit is not None and hit[0] is profile:
+            _CATALOG_ID_CACHE.move_to_end(pid)
+            return hit[1]
+        key = _catalog_profile_key(profile)
+        cached = _CATALOG_OBJ_CACHE.get(key)
+        if cached is None:
+            cached = _build_catalog(profile)
+            _CATALOG_OBJ_CACHE[key] = cached
+            while len(_CATALOG_OBJ_CACHE) > 8:
+                _CATALOG_OBJ_CACHE.popitem(last=False)
+        else:
+            _CATALOG_OBJ_CACHE.move_to_end(key)
+        _CATALOG_ID_CACHE[pid] = (profile, cached)
+        while len(_CATALOG_ID_CACHE) > 8:
+            _CATALOG_ID_CACHE.popitem(last=False)
+        return cached
+    key = _catalog_profile_key(profile)
+    cached = _CATALOG_OBJ_CACHE.get(key)
+    if cached is None:
+        cached = _build_catalog(profile)
+        _CATALOG_OBJ_CACHE[key] = cached
+        while len(_CATALOG_OBJ_CACHE) > 8:
+            _CATALOG_OBJ_CACHE.popitem(last=False)
+    else:
+        _CATALOG_OBJ_CACHE.move_to_end(key)
+    return cached
+
+def _shallow_catalog_from_profile(profile=None):
+    # Top-level 'nodes' dict is detached so callers can override individual
+    # skill nodes (e.g. data['nodes'][sid] = new_node) without deep-cloning
+    # all 639 immutable base nodes on every combat quote.
+    cached = _cached_catalog_obj(profile)
+    out = dict(cached)
+    out['nodes'] = dict(cached['nodes'])
+    return out
+
 def catalog_from_profile(profile=None):
     # The complete input is the cache key, including mutable original rows
     # and owned Shenbing overlays. Callers still receive detached catalogs.
     if _rs_hash_py_graph is not None and _rs_clone_plain is not None:
-        key=_rs_hash_py_graph(profile)
-        cached=_CATALOG_OBJ_CACHE.get(key)
-        if cached is None:
-            cached=_build_catalog(profile)
-            _CATALOG_OBJ_CACHE[key]=cached
-            while len(_CATALOG_OBJ_CACHE)>8:_CATALOG_OBJ_CACHE.popitem(last=False)
-        else:_CATALOG_OBJ_CACHE.move_to_end(key)
+        cached = _cached_catalog_obj(profile)
         return _rs_clone_plain(cached)
     return pickle.loads(_cached_catalog(pickle.dumps(profile,protocol=5),profile))
 
@@ -265,7 +314,7 @@ def player_from_profile(profile,actor,hp=None,dingli=None,position=(0,0,0,0)):
     if set(modifiers)!= {'outgoing_npc','outgoing_player','incoming_npc','incoming_player'}:
         raise DamageRejected('invalid_fybattle_damage_modifiers')
     return Combatant(actor,'player',cur,maximum,dc,dm,profile.get('level',1),_position(position),stats,
-        learned_skills=tuple(profile.get('skills',())),branches={int(k):v for k,v in profile.get('branches',{}).items()},skill_catalog=catalog_from_profile(profile),
+        learned_skills=tuple(profile.get('skills',())),branches={int(k):v for k,v in profile.get('branches',{}).items()},skill_catalog=_shallow_catalog_from_profile(profile),
         adapter_notes=('native fight37..44 fraction=.001','fight38 maps to block; not an independently invented dodge value','84/85 counteract cache units unproved: player defaults dingli_absorb0/block_absorb.5 are offline policy','merged min/max/defenses used once; ADDIT not added a second time'),
         fybattle_outgoing_npc_multiplier=modifiers['outgoing_npc'],
         fybattle_outgoing_player_multiplier=modifiers['outgoing_player'],

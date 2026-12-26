@@ -25,18 +25,33 @@ MAX_BYTES = 16 * 1024 * 1024
 MAX_VERSIONS = 12
 
 
+_PERIOD_CACHE = {}
+
+
 def period(board, now):
+    now_i = int(now)
+    # Daily/weekly boundaries are Beijing midnight; cache per board+hour.
+    bucket = now_i // 3600
+    ckey = (board, bucket)
+    cached = _PERIOD_CACHE.get(ckey)
+    if cached is not None or ckey in _PERIOD_CACHE:
+        return cached
     config = catalog()[board]
     if (config.get('bNeedSnapshot') != 'TRUE'
             or config['iRefreshHour'] != '0' or config['iRefreshMin'] != '0'
             or config['enRefreshType_1'] != 'REFRESH_PERIOD_NONE'):
-        return None
-    if config['enRefreshType'] == 'REFRESH_PERIOD_DAILY':
-        return day_start(now), 86400
-    if (config['enRefreshType'] == 'REFRESH_PERIOD_WEEKLY'
+        res = None
+    elif config['enRefreshType'] == 'REFRESH_PERIOD_DAILY':
+        res = (day_start(now_i), 86400)
+    elif (config['enRefreshType'] == 'REFRESH_PERIOD_WEEKLY'
             and config['iRefreshWeekDay'] == '1'):
-        return week_start(now), 7 * 86400
-    return None
+        res = (week_start(now_i), 7 * 86400)
+    else:
+        res = None
+    if len(_PERIOD_CACHE) > 2048:
+        _PERIOD_CACHE.clear()
+    _PERIOD_CACHE[ckey] = res
+    return res
 
 
 def _integer(value, lo, hi):

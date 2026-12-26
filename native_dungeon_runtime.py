@@ -8,6 +8,7 @@ import copy,hashlib,json,math,random,struct,time,uuid
 from contextlib import contextmanager
 from pathlib import Path
 from dataclasses import replace
+from native_purchase_store import copy_store_draft
 from native_dungeon_content import content,reward_quote
 from native_dungeon_damage import (damage_row,POLICY,DamageRejected,player_from_profile,
     npc_from_node,quote_player_attack,quote_npc_attack,skill_metadata,
@@ -374,7 +375,7 @@ class DungeonRuntime:
         story_death=self.context is None and story_scene is not None and previous['plane_id']==story_scene.plane
         if previous['map_id'] not in self.maps and not story_death and not {'yulingong','shensi','hunyuan'}.intersection(previous):return
         if self.context is not None and ('mechanics' in self.context or 'yulingong' in self.context):return
-        proposed=copy.deepcopy(self.store.state)
+        proposed=copy_store_draft(self.store.state)
         for index in (0,1):proposed.powers[index]=(proposed.powers[index][1],proposed.powers[index][1])
         self._commit(proposed)
         self.emit('dungeon_disconnect_death_recovered',actor=self.mall.actor,old_instance=previous['id'])
@@ -904,7 +905,7 @@ class DungeonRuntime:
         gaolaoda_node = (gaolaoda.trial.node or gaolaoda.star.node) if gaolaoda is not None else None
         cleared.extend(build_npc_leave(actor) for actor,node in self.dungeon_units.items()
                        if node.get('visible',True) and node is not gaolaoda_node)
-        proposed=copy.deepcopy(self.store.state if store_draft is None else store_draft);proposed.travel['instance']['hp'][str(rid)]=list(hp)
+        proposed=copy_store_draft(self.store.state if store_draft is None else store_draft);proposed.travel['instance']['hp'][str(rid)]=list(hp)
         if self.context['map_id']in(11611,11612,11613,11614)and row['boss_id']==2:
             from native_dungeon_heloumingyue import resources as heloumingyue_resources
             if heloumingyue_resources()['runtime_enabled']:
@@ -1548,7 +1549,7 @@ class DungeonRuntime:
             cast['accepted']=True
             # Entry acceptance pays once, DEFAULT alone resolves damage.
             if not cast['charged']:
-                meta=skill_metadata(key[0],self.c.profile);proposed=copy.deepcopy(self.store.state)
+                meta=skill_metadata(key[0],self.c.profile);proposed=copy_store_draft(self.store.state)
                 mp,maximum=proposed.powers[1]
                 if mp<meta['mp_cost']:result.append(build_cast_failure(key[0],flow));cast['hit']=True;continue
                 # Zero-MP entries (including Feique) have no durable change.
@@ -1690,7 +1691,7 @@ class DungeonRuntime:
                 try:replacement=append_damage_feedback(packet,[damage_row(b['actor'],plan)])
                 except ValueError as exc:
                     self.emit('dungeon_feedback_rejected',reason=str(exc));result.append(packet);continue
-            proposed=copy.deepcopy(self.store.state);ctx=proposed.travel['instance']
+            proposed=(copy.deepcopy(self.store.state) if plan['killed'] else copy_store_draft(self.store.state));ctx=proposed.travel['instance']
             from native_dungeon_combat import begin as begin_jiuchi,validate as validate_jiuchi,installed as install_jiuchi
             jiuchi=begin_jiuchi(self,proposed)
             if ctx['hp'].get(str(b['actor']))!=list(plan['expected_hp']):raise ValueError('Dungeon HP compare and set failed')
@@ -1871,7 +1872,7 @@ class DungeonRuntime:
         packets=[build_unit_powers(self.mall.actor,powers=powers)]
         binding=skill_cd_binding(ROOT)
         if binding:packets.append(build_skill_cooldown(binding,total_ms=meta['cooldown_ms']))
-        proposed=copy.deepcopy(self.store.state);proposed.powers[4]=new_xp;proposed.powers[1]=new_mp
+        proposed=copy_store_draft(self.store.state);proposed.powers[4]=new_xp;proposed.powers[1]=new_mp
         proposed.travel['instance']['casts']=(proposed.travel['instance']['casts']+[cost_receipt])[-256:]
         from native_entry_gaibang_action import prepare_root
         prepare_root(self,proposal,proposed,cost_receipt,packets)
@@ -1915,7 +1916,7 @@ class DungeonRuntime:
     def _finish_gaibang_without_hit(self,key,cast,phase,reason):
         receipt=self._gaibang_receipt(cast,phase)
         if receipt not in self.context['casts']:
-            proposed=copy.deepcopy(self.store.state);ctx=proposed.travel['instance'];b=self._gaibang_cast_target(cast)
+            proposed=copy_store_draft(self.store.state);ctx=proposed.travel['instance'];b=self._gaibang_cast_target(cast)
             if not b or ctx['hp'].get(str(b['actor']))!=list(b['hp']):raise ValueError('XP phase HP identity changed')
             ctx['casts']=(ctx['casts']+[receipt])[-256:]
             from native_entry_gaibang_action import prepare_stage
@@ -1935,7 +1936,7 @@ class DungeonRuntime:
         """
         receipt=self._driver_receipt(key)
         if receipt not in self.context['casts']:
-            proposed=copy.deepcopy(self.store.state);ctx=proposed.travel['instance'];b=self.boss
+            proposed=copy_store_draft(self.store.state);ctx=proposed.travel['instance'];b=self.boss
             if not b or ctx['hp'].get(str(b['actor']))!=list(b['hp']):raise ValueError('Driver miss HP identity changed')
             ctx['casts']=(ctx['casts']+[receipt])[-256:];self._commit(proposed)
         cast['hit']=True;cast['driver']['status']='completed_without_hit'
@@ -3126,7 +3127,7 @@ class DungeonRuntime:
             if type(self.document_mechanics)in(Jiuchi,Conglongyu,Sisters,Heloumingyue,Azhu)and proposed.powers[0][0]<=0:
                 if career_transition is not None:
                     career_transition=career_defence.precompose_jiuchi_death(career_transition,proposed)
-                    proposed=copy.deepcopy(career_transition.effects.after_store_state)
+                    proposed=copy_store_draft(career_transition.effects.after_store_state)
                     incoming=replace(incoming,stages=tuple(replace(stage,transition=career_transition)
                         if stage.controller is career_defence else stage for stage in incoming.stages))
                 else:jiuchi_incoming=finish_jiuchi_incoming(self,jiuchi_incoming,proposed)

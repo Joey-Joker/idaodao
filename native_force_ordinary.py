@@ -22,6 +22,11 @@ class ForceOrdinary:
         self.c.npcs.force_assignment_visible = lambda point: visible(point, self.mall.store.state, self.mall.actor, self.clock())
         from native_force_entities import build_services
         self.entities = build_services(self)
+        self._entities_by_map = {}
+        for entity in self.entities.values():
+            self._entities_by_map.setdefault(entity.data['map_id'], []).append(entity)
+        self._active_entities = set()
+        self._last_poll_map = None
 
     def _world(self):
         if (not self.c.scene_ready or self.mall.store.state.travel['pending'] is not None
@@ -77,19 +82,45 @@ class ForceOrdinary:
         return [p for entity in self.entities.values() for p in entity.observe_casts(packets)]
 
     def poll_replies(self, *, movement=False):
-        entity_packets = [p for entity in self.entities.values() for p in entity.poll_replies()]
+        state = self.mall.store.state
+        cur_map = (self.c.travel.location['map_id']
+                   if (self.c.scene_ready and state.travel['pending'] is None
+                       and state.travel['instance'] is None and self.c.travel is not None)
+                   else None)
+        if cur_map != self._last_poll_map or cur_map is None:
+            self._last_poll_map = cur_map
+            candidates = self.entities.values()
+        else:
+            candidates = set(self._active_entities)
+            candidates.update(self._entities_by_map.get(cur_map, ()))
+        entity_packets = []
+        for entity in candidates:
+            entity_packets.extend(entity.poll_replies())
+            if entity.context is not None or entity.visible or entity.pending is not None:
+                self._active_entities.add(entity)
+            else:
+                self._active_entities.discard(entity)
         if (not movement and self.clock() < self.next_poll or not self.c.scene_ready
-                or self.mall.store.state.travel['pending'] is not None
-                or self.mall.store.state.travel['instance'] is not None):
+                or state.travel['pending'] is not None
+                or state.travel['instance'] is not None):
             return entity_packets
         self.next_poll = self.clock() + 1
         store = self.mall.store
-        proposed = copy.deepcopy(store.state)
+        from native_purchase_store import State as _PurchaseState, _clone_plain
+        _FORCE_FIELDS = ('force_calendar', 'actor_activity', 'weekly_calendar',
+                         'force_ordinary', 'force_completion', 'cultivation')
+        if type(state) is _PurchaseState:
+            proposed = _PurchaseState.__new__(_PurchaseState)
+            memo = {id(state): proposed}
+            for k, v in state.__dict__.items():
+                setattr(proposed, k, _clone_plain(v, memo) if k in _FORCE_FIELDS else v)
+        else:
+            proposed = copy.deepcopy(state)
         try:
             self.quick.prepare(proposed)
             position = self._position()
             events = self._areas(proposed, self.c.travel.location['map_id'], position) if position is not None else []
-            if proposed == store.state:
+            if all(getattr(proposed, k) == getattr(state, k) for k in _FORCE_FIELDS):
                 return entity_packets
             packets = ([protocol.build_events(events)] if events else []) + [self.quick.snapshot(proposed)]
             store._commit(proposed)
