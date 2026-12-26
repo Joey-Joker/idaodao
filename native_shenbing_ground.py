@@ -12,7 +12,7 @@ import time
 from cooldown_protocol import CooldownRow, build_cooldown_instance
 from native_air_fact import project as project_air
 from native_buff_protocol import build_buff_add
-from native_shenbing_active import material
+from native_shenbing_active import GROUP as TARGET_GROUP, ROOTS as TARGET_ROOTS, material
 from native_shenbing_profile import resources
 from native_skill_target_point import decode as decode_point
 from native_system_chat import build_system_chat
@@ -217,13 +217,32 @@ class GroundCast:
         bindings = cooldown_bindings()
         ids = [GROUP, plan.root]
         if plan.target_root is not None:
-            ids.append(plan.target_root)
+            if TARGET_GROUP != plan.target_root and TARGET_GROUP not in ids:
+                ids.append(TARGET_GROUP)
+            if plan.target_root not in ids:
+                ids.append(plan.target_root)
         tot = plan.cooldown if total is None else max(remaining, total if total > 0 else plan.cooldown)
         return build_cooldown_instance(CooldownRow(1, bindings[sid]['cd_id'], remaining, tot)
                                        for sid in ids)
 
+    def _sync_active_cooldowns(self, cd_ms):
+        for owner in (getattr(self.c, 'dungeon', None), getattr(self.c, 'world_mobs', None)):
+            cds = getattr(owner, 'cooldowns', None)
+            if cds is None:
+                continue
+            keys = (('shenbing-active-group', 120), *TARGET_ROOTS.values())
+            if cd_ms <= 0:
+                for key in keys:
+                    cds.pop(key, None)
+            else:
+                cap = owner.clock() + cd_ms / 1000
+                for key in keys:
+                    if cds.get(key, 0) > cap:
+                        cds[key] = cap
+
     def clear_cooldown(self, actor):
         self.cooldowns.pop(actor, None)
+        self._sync_active_cooldowns(0)
         plan = self._owned_rank()
         return [self.cooldown_update(plan, 0)] if plan else []
 
@@ -232,6 +251,7 @@ class GroundCast:
         if not plan:
             return []
         cd_ms = self.effective_cooldown_ms(plan)
+        self._sync_active_cooldowns(cd_ms)
         if cd_ms <= 0:
             self.cooldowns.pop(actor, None)
             return [self.cooldown_update(plan, 0)]

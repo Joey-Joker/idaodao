@@ -1434,13 +1434,14 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
             if packets is None:packets=self.white_egret_summons.handle(mid,inner)
             if packets is None:packets=self.fashion_spatial.handle(mid,inner)
             if packets is None:
+                from native_shenbing_active import dispatch_request as dispatch_shenbing_active
                 world=self.world_mobs
                 if mid==0x172 and world and world.xiaoye_scope is not None:
                     with self.social.lock:
                         level_updates.extend(world.sync_xiaoye(world.clock(),force=True))
-                        packets=dispatch_bianfu_recast(self,mid,inner,self._handle_request)
+                        packets=dispatch_shenbing_active(self,mid,inner,lambda m,r:dispatch_bianfu_recast(self,m,r,self._handle_request))
                 else:
-                    packets=dispatch_bianfu_recast(self,mid,inner,self._handle_request)
+                    packets=dispatch_shenbing_active(self,mid,inner,lambda m,r:dispatch_bianfu_recast(self,m,r,self._handle_request))
             if self.player_combat is not None and self.player_combat.blocked:
                 return self._with_scene_cleanup([*level_updates,*(packets or())])
             if packets is not None and self.market and any(int.from_bytes(p[4:8],'big')==0x37dd and p[12]==7 for p in packets):

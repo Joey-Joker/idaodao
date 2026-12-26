@@ -233,13 +233,18 @@ def charge_prepare(owner,proposal,context):
     groups={g['id']:int(g['duration_ms'])for g in binding['groups']if g['duration_ms']>0}
     if any(now<owner.cooldowns.get(('shenbing-active-group',group),0)for group in groups):raise ValueError('cooldown')
     peacock=getattr(owner.c,'shenbing_ground',None)
+    cd_ms=binding['native_cd_ms']
     if peacock is not None:
         if now<peacock.cooldowns.get(e.actor,0):raise ValueError('cooldown')
         if peacock.pending and peacock.pending['scope']==tuple(context['scope']):
             raise ValueError('peacock_ground_target_pending')
         plan=peacock._rank()
         if plan.target_root!=root:raise ValueError('peacock_target_rank_mismatch')
-        cooldown_packet=peacock.cooldown_update(plan,plan.cooldown)
+        cd_ms=peacock.effective_cooldown_ms(plan)
+        cooldown_packet=peacock.cooldown_update(plan,cd_ms,total=cd_ms if cd_ms>0 else plan.cooldown)
+        if 120 in groups:
+            if cd_ms>0:groups[120]=cd_ms
+            else:groups.pop(120,None)
     else:cooldown_packet=build_skill_cooldown(binding,total_ms=binding['native_cd_ms'])
     fresh=active.before_plan(e,root,context,air_motion_supported=True)['shenbing_active_route']
     planned=proposal.get('shenbing_active')
@@ -248,7 +253,7 @@ def charge_prepare(owner,proposal,context):
     cast=owner.casts.get((root,proposal['flow']))
     if _public(owner)and cast is None:raise ValueError('shenbing_public_preflight_required')
     return dict(seal=_SEAL,owner=owner,controller=e,root=root,flow=proposal['flow'],generation=proposal['generation'],
-        scope=tuple(context['scope']),at=now,groups=groups,binding=binding,
+        scope=tuple(context['scope']),at=now,groups=groups,binding=binding,cd_ms=cd_ms,
         target_generation=_generation(owner,cast),target_object=None if _public(owner)else owner.boss,
         packet=cooldown_packet,peacock=peacock,used=False)
 
@@ -268,11 +273,21 @@ def charge_committed(owner,proposal,token,packets):
     # Retain the old object so Python cannot recycle its id after respawn.
     cast['_shenbing_active_target_object']=token['target_object']
     for group,duration in token['groups'].items():owner.cooldowns[('shenbing-active-group',group)]=token['at']+duration/1000
-    binding=token['binding'];owner.cooldowns[binding['cd_id']]=token['at']+binding['native_cd_ms']/1000
-    if token['peacock'] is not None:
-        token['peacock'].cooldowns[e.actor]=owner.cooldowns[binding['cd_id']]
+    binding=token['binding'];cd_ms=token['cd_ms']
+    if cd_ms>0:
+        owner.cooldowns[binding['cd_id']]=token['at']+cd_ms/1000
+        if token['peacock'] is not None:
+            token['peacock'].cooldowns[e.actor]=owner.cooldowns[binding['cd_id']]
     else:
+        owner.cooldowns.pop(binding['cd_id'],None)
+        owner.cooldowns.pop(('shenbing-active-group',120),None)
+        if token['peacock'] is not None:
+            token['peacock'].cooldowns.pop(e.actor,None)
+    if token['peacock'] is None:
         active_bindings=getattr(owner,'active_cd_bindings',None)
         if active_bindings is not None:active_bindings[binding['cd_id']]=copy.deepcopy(binding)
+    elif cd_ms!=binding['native_cd_ms']:
+        stale=build_skill_cooldown(binding,total_ms=binding['native_cd_ms'])
+        packets=[p for p in packets if p!=stale]
     if token['packet']not in packets:packets=[*packets,token['packet']]
     return packets
