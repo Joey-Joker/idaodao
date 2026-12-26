@@ -3453,7 +3453,13 @@ class DungeonRuntime:
         publish_miao(self)
         publish_leizang(self)
         if type(self.document_mechanics)is not Azhu or self.document_mechanics.ready:packets.extend(self.barrier.sync())
-        return self.shared_npc.broadcast(packets)if self.shared_npc is not None and self.shared_npc.is_owner and not self.shared_npc.closed else packets
+        if self.shared_npc is not None and self.shared_npc.is_owner and not self.shared_npc.closed:
+            packets=self.shared_npc.broadcast(packets)
+        if self.active():
+            import native_dungeon_story as dungeon_story
+            story_pkts=dungeon_story.sync_progress(self)
+            if story_pkts:packets=[*packets,*story_pkts]
+        return packets
 
     def _poll_replies(self):
         if type(self.document_mechanics) is Yaoyue and self.document_mechanics.rush.expired():

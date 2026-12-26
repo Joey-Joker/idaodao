@@ -89,6 +89,8 @@ def _private(owner, summon, receipt):
             packets.extend(owner.document_mechanics.cleanup())
         owner.next_stage = owner.clock()+3
         owner.emit('dungeon_boss_defeated',instance=owner.instance,stage=owner.index+1,complete=final)
+        import native_dungeon_story as dungeon_story
+        packets.extend(dungeon_story.on_boss_defeated(owner, boss, final=final, notify_next=True))
     owner.emit('shenbing_ground_damage_committed',instance=owner.instance,target=boss['actor'],
                skill=summon['plan'].damage_id,damage=plan['damage'],pulse=summon['pulse'])
     show_committed_damage(owner.terrain,summon['scope'],[plan])

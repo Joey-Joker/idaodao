@@ -61,6 +61,8 @@ def reset_state(runtime):
     runtime._story_joined_event = None
     runtime._story_section = None
     runtime._story_played = set()
+    runtime._story_dead_seen = None
+    runtime._story_sync_sig = None
 
 
 def _played_set(runtime):
@@ -71,10 +73,12 @@ def _played_set(runtime):
     return s
 
 
-def _event_counts(runtime, mstory):
+def _event_counts(runtime, mstory, *, extra_dead=()):
     from native_dungeon_runtime import actor_id
     counts = [0] * 32
     dead = set(runtime.context.get('dead') or ())
+    if extra_dead:
+        dead.update(extra_dead)
     inst = runtime.instance
     for binfo in mstory.get('bosses', {}).values():
         slot = binfo.get('progress_slot')
@@ -84,26 +88,41 @@ def _event_counts(runtime, mstory):
     return counts
 
 
-def _sync_panel(runtime, mstory, section_id, *, force_join=False):
+def _sync_panel(runtime, mstory, section_id, *, force_join=False, extra_dead=()):
     eid = mstory.get('event_id')
     if not eid:
         return []
     created = int(runtime.context.get('created') or 0)
     actor = runtime.mall.actor
-    counts = _event_counts(runtime, mstory)
+    counts = _event_counts(runtime, mstory, extra_dead=extra_dead)
     packets = [full_data(eid, created, event_ints=counts)]
     if force_join or getattr(runtime, '_story_joined_event', None) != eid:
         packets.append(actor_membership(actor, eid))
         runtime._story_joined_event = eid
-    if section_id and (force_join or getattr(runtime, '_story_section', None) != section_id):
+    if section_id and (force_join or getattr(runtime, '_story_section', None) != int(section_id)):
         packets.append(notify_section(int(section_id), created))
         runtime._story_section = int(section_id)
     return packets
 
 
+def _first_alive_row(runtime, *, extra_dead=()):
+    from native_dungeon_runtime import actor_id
+    dead = set(runtime.context.get('dead') or ())
+    if extra_dead:
+        dead.update(extra_dead)
+    inst = runtime.instance
+    for row in (runtime.rows or ()):
+        if actor_id(inst, row['boss_id']) not in dead:
+            return row
+    return None
+
+
 def _active_boss_id(runtime):
     if runtime.boss is not None and runtime.boss['hp'][0] > 0:
         return runtime.boss['row']['boss_id']
+    row = _first_alive_row(runtime)
+    if row is not None:
+        return row['boss_id']
     if runtime.rows and 0 <= runtime.index < len(runtime.rows):
         return runtime.rows[runtime.index]['boss_id']
     return None
@@ -115,12 +134,14 @@ def on_scene_loaded(runtime):
     if not mstory:
         return []
     ctx = runtime.context
+    runtime._story_dead_seen = set(ctx.get('dead') or ())
+    runtime._story_sync_sig = None
     if ctx.get('phase') == 'complete':
         sec = mstory.get('complete_section_id')
     else:
         bid = _active_boss_id(runtime)
         binfo = mstory['bosses'].get(str(bid)) if bid is not None else None
-        sec = binfo.get('section_id') if binfo else None
+        sec = binfo.get('section_id') if binfo else mstory.get('complete_section_id')
     packets = _sync_panel(runtime, mstory, sec, force_join=True)
     chapter = mstory.get('chapter_title') or mstory.get('name', '')
     entry_story = mstory.get('entry_story') or ''
@@ -175,7 +196,7 @@ def tick_story(runtime, boss, player_pos, now):
     func_id = binfo.get('intro_func')
     if func_id:
         packets.append(build_generic_event(0, eid, int(func_id)))
-        runtime.emit('dungeon_story_dialogue', kind='intro', map_id=runtime.context['map_id'],
+        runtime.emit('dungeon_story_dialogue', dialogue_kind='intro', map_id=runtime.context['map_id'],
                      boss_id=bid, event_id=eid, func_id=func_id)
     return packets
 
@@ -204,57 +225,152 @@ def on_boss_phase(runtime, boss, new_phase):
     if getattr(runtime, '_story_joined_event', None) != eid:
         packets.extend(_sync_panel(runtime, mstory, binfo.get('section_id'), force_join=True))
     packets.append(build_generic_event(0, eid, int(func_id)))
-    runtime.emit('dungeon_story_dialogue', kind='mid', map_id=runtime.context['map_id'],
+    runtime.emit('dungeon_story_dialogue', dialogue_kind='mid', map_id=runtime.context['map_id'],
                  boss_id=bid, event_id=eid, func_id=func_id)
     return packets
 
 
-def on_boss_defeated(runtime, boss, *, final=False):
-    """Play post-defeat voiced story dialogue & advance right-side tracker to next Boss or completion."""
+def on_boss_defeated(runtime, boss, *, final=False, notify_next=False):
+    """Play post-defeat voiced story dialogue & advance right-side tracker to next Boss or completion.
+
+    Idempotent per (instance, boss_id): safe to invoke both immediately on the kill frame
+    and from the universal poll_replies() catch-all without duplicate packets or notices.
+    """
     mstory = map_story(runtime)
     if not mstory or boss is None:
         return []
-    eid = mstory.get('event_id')
     bid = boss['row']['boss_id']
+    played = _played_set(runtime)
+    defeat_key = (runtime.instance, bid, 'defeated')
+    if defeat_key in played:
+        return []
+    played.add(defeat_key)
+
+    dead_seen = getattr(runtime, '_story_dead_seen', None)
+    if dead_seen is not None and boss.get('actor') is not None:
+        dead_seen.add(boss['actor'])
+
+    eid = mstory.get('event_id')
     binfo = mstory['bosses'].get(str(bid)) or {}
+    extra_dead = (boss['actor'],) if boss.get('actor') is not None else ()
     packets = []
 
     # 1. Play post-defeat voiced dialogue once
     if eid:
-        key = (runtime.instance, bid, 'outro')
-        played = _played_set(runtime)
-        if key not in played:
-            played.add(key)
+        outro_key = (runtime.instance, bid, 'outro')
+        if outro_key not in played:
+            played.add(outro_key)
             if getattr(runtime, '_story_joined_event', None) != eid:
-                packets.extend(_sync_panel(runtime, mstory, binfo.get('section_id'), force_join=True))
+                packets.extend(_sync_panel(runtime, mstory, binfo.get('section_id'), force_join=True, extra_dead=extra_dead))
             outro_func = binfo.get('outro_func')
             if outro_func:
                 packets.append(build_generic_event(0, eid, int(outro_func)))
-                runtime.emit('dungeon_story_dialogue', kind='outro', map_id=runtime.context['map_id'],
+                runtime.emit('dungeon_story_dialogue', dialogue_kind='outro', map_id=runtime.context['map_id'],
                              boss_id=bid, event_id=eid, func_id=outro_func)
 
-    # 2. Advance right-side tracker to completion or next Boss (so player can immediately auto-path!)
-    if final:
+    # 2. Advance right-side tracker to completion or next alive Boss (so player can immediately auto-path!)
+    is_complete = bool(final or runtime.context.get('phase') == 'complete')
+    upcoming = None if is_complete else _first_alive_row(runtime, extra_dead=extra_dead)
+    if is_complete or upcoming is None:
         sec = mstory.get('complete_section_id')
-        packets.extend(_sync_panel(runtime, mstory, sec, force_join=False))
-        ctitle = mstory.get('complete_title') or '话本完成'
-        cdesc = mstory.get('complete_desc') or '本场话本已通关。'
-        packets.extend(runtime._notice(f'【{ctitle}】{cdesc}'))
+        packets.extend(_sync_panel(runtime, mstory, sec, force_join=False, extra_dead=extra_dead))
+        complete_key = (runtime.instance, 'complete_notice')
+        if complete_key not in played:
+            played.add(complete_key)
+            ctitle = mstory.get('complete_title') or '话本完成'
+            cdesc = mstory.get('complete_desc') or '本场话本已通关。'
+            packets.extend(runtime._notice(f'【{ctitle}】{cdesc}'))
+            if notify_next:
+                packets.extend(runtime._notice('本次话本已通关，奖励已保存。可用屏幕顶部“退出”返回入口。'))
+        if eid and sec:
+            runtime.emit('dungeon_story_panel_sync', map_id=runtime.context['map_id'], event_id=eid, section=int(sec))
     else:
-        next_idx = runtime.index + 1
-        if 0 <= next_idx < len(runtime.rows):
-            next_bid = runtime.rows[next_idx]['boss_id']
-            next_info = mstory['bosses'].get(str(next_bid)) or {}
-            next_sec = next_info.get('section_id')
-            packets.extend(_sync_panel(runtime, mstory, next_sec, force_join=False))
+        next_bid = upcoming['boss_id']
+        next_info = mstory['bosses'].get(str(next_bid)) or {}
+        next_sec = next_info.get('section_id')
+        packets.extend(_sync_panel(runtime, mstory, next_sec, force_join=False, extra_dead=extra_dead))
+        if notify_next:
+            point = upcoming.get('position')
+            if point:
+                packets.extend(runtime._notice(
+                    f'已击败{boss["row"]["name"]}。下一位：{upcoming["name"]}，约（{round(point["x"]/100)}，{round(point["y"]/100)}）（可点击右侧任务栏自动寻路）。'))
+            else:
+                packets.extend(runtime._notice(
+                    f'已击败{boss["row"]["name"]}。下一位：{upcoming["name"]}（可点击右侧任务栏自动寻路）。'))
+        if eid and next_sec:
+            runtime.emit('dungeon_story_panel_sync', map_id=runtime.context['map_id'], event_id=eid, section=int(next_sec))
+    return packets
+
+
+def sync_progress(runtime):
+    """Universal per-tick safety net catching boss kills from ANY combat/skill/mechanic path.
+
+    Covers modern career skills, Peacock/Shenbing ground pulses, DoTs, GM kills, and custom
+    multi-unit mechanics so right-side objective tracker and outro dialogues always stay in sync.
+    """
+    mstory = map_story(runtime)
+    if not mstory:
+        return []
+    dead_seen = getattr(runtime, '_story_dead_seen', None)
+    if dead_seen is None and getattr(runtime, '_story_joined_event', None) is None:
+        return []
+
+    ctx = runtime.context
+    dead_tuple = tuple(ctx.get('dead') or ())
+    boss = getattr(runtime, 'boss', None)
+    boss_dead = bool(boss is not None and boss['hp'][0] <= 0)
+    state_sig = (runtime.instance, ctx.get('phase'), dead_tuple, boss_dead)
+    if not boss_dead and getattr(runtime, '_story_sync_sig', None) == state_sig:
+        return []
+
+    packets = []
+    if dead_seen is None:
+        dead_seen = set()
+        runtime._story_dead_seen = dead_seen
+
+    if boss_dead:
+        packets.extend(on_boss_defeated(
+            runtime, boss, final=(ctx.get('phase') == 'complete'), notify_next=True))
+
+    dead_set = set(dead_tuple)
+    newly_dead = dead_set - dead_seen
+    if newly_dead:
+        from native_dungeon_runtime import actor_id
+        inst = runtime.instance
+        is_complete = (ctx.get('phase') == 'complete')
+        for row in (runtime.rows or ()):
+            aid = actor_id(inst, row['boss_id'])
+            if aid in newly_dead:
+                packets.extend(on_boss_defeated(
+                    runtime, {'actor': aid, 'row': row}, final=is_complete, notify_next=True))
+        dead_seen.update(newly_dead)
+
+    eid = mstory.get('event_id')
+    if eid:
+        if ctx.get('phase') == 'complete':
+            target_sec = mstory.get('complete_section_id')
+        else:
+            upcoming = _first_alive_row(runtime)
+            if upcoming is not None:
+                target_sec = (mstory['bosses'].get(str(upcoming['boss_id'])) or {}).get('section_id')
+            else:
+                target_sec = mstory.get('complete_section_id')
+        if target_sec and getattr(runtime, '_story_section', None) != int(target_sec):
+            packets.extend(_sync_panel(runtime, mstory, int(target_sec), force_join=False))
+            runtime.emit('dungeon_story_panel_sync', map_id=ctx['map_id'], event_id=eid, section=int(target_sec))
+
+    if not boss_dead:
+        runtime._story_sync_sig = state_sig
     return packets
 
 
 def on_leave(runtime):
     """Cleanly remove right-side dungeon objective tracker on dungeon exit."""
     eid = getattr(runtime, '_story_joined_event', None)
-    if not eid:
-        return []
     runtime._story_joined_event = None
     runtime._story_section = None
+    runtime._story_dead_seen = None
+    runtime._story_sync_sig = None
+    if not eid:
+        return []
     return [actor_membership(runtime.mall.actor, eid, leave=True)]

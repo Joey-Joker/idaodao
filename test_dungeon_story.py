@@ -33,8 +33,9 @@ class _FakeDungeonRuntime:
         self.events = []
         self.notices = []
 
-    def emit(self, ev, **kw):
-        self.events.append((ev, kw))
+    def emit(self, kind, **kw):
+        """Matches real LocalServer._serve_connection.<locals>.emit(kind, **fields) signature."""
+        self.events.append((kind, kw))
 
     def _notice(self, text):
         self.notices.append(text)
@@ -114,6 +115,8 @@ class TestDungeonStoryAndObjectives(unittest.TestCase):
         self.assertIn(0x139F, _packet_mids(defeat1_pkts))
         sec2_pkt = next(p for p in defeat1_pkts if not p.startswith(b'NOTICE:') and struct.unpack_from('>I', p, 4)[0] == 0x139F)
         self.assertEqual(struct.unpack_from('>i', sec2_pkt, 12)[0], 5)
+        # Idempotent: calling on_boss_defeated again on the same boss emits nothing!
+        self.assertEqual(story.on_boss_defeated(rt, b1, final=False, notify_next=True), [])
 
         # 5. Defeat final boss 3 -> fires outro + advances 0x139F to complete section 10!
         rt.index = 2
@@ -129,6 +132,75 @@ class TestDungeonStoryAndObjectives(unittest.TestCase):
         leave_pkts = story.on_leave(rt)
         self.assertEqual(_packet_mids(leave_pkts), [0x1392])
         self.assertEqual(story.on_leave(rt), [])
+
+        # Verify all 3 dialogue events used non-colliding dialogue_kind kwarg
+        dialogues = [kw.get('dialogue_kind') for ev, kw in rt.events if ev == 'dungeon_story_dialogue']
+        self.assertEqual(dialogues, ['intro', 'mid', 'outro', 'outro'])
+
+    def test_04_sync_progress_catches_modern_career_and_peacock_kills(self):
+        rows = [
+            {'boss_id': 1, 'name': '云中君', 'position': {'x': 202300, 'y': 177000}},
+            {'boss_id': 2, 'name': '孔清瑟', 'position': {'x': 185000, 'y': 162000}},
+            {'boss_id': 3, 'name': '裴瑜', 'position': {'x': 170000, 'y': 150000}},
+        ]
+        rt = _FakeDungeonRuntime(202572, rows)
+        story.on_scene_loaded(rt)
+        self.assertEqual(rt._story_section, 2)
+
+        # Simulate modern career skill / Peacock kill that bypasses native_dungeon_runtime:1819:
+        # sets boss hp to 0 and adds actor to context['dead'] without calling on_boss_defeated.
+        b1 = {'actor': actor_id(rt.instance, 1), 'row': rows[0], 'hp': (0, 1500000), 'physical': (202300.0, 177000.0, 0.0, 0)}
+        rt.boss = b1
+        rt.context['dead'].append(b1['actor'])
+
+        pkts = story.sync_progress(rt)
+        mids = _packet_mids(pkts)
+        self.assertIn(0x138D, mids)  # Outro voiced dialogue
+        self.assertIn(0x139F, mids)  # Panel switched to Boss 2!
+        sec_pkt = next(p for p in pkts if not p.startswith(b'NOTICE:') and struct.unpack_from('>I', p, 4)[0] == 0x139F)
+        self.assertEqual(struct.unpack_from('>i', sec_pkt, 12)[0], 5)
+        self.assertTrue(any('下一位：孔清瑟' in n for n in rt.notices))
+        # Subsequent poll ticks emit nothing (no duplicates!)
+        self.assertEqual(story.sync_progress(rt), [])
+        rt.boss = None
+        rt.index = 1
+        self.assertEqual(story.sync_progress(rt), [])
+
+        # Simulate Boss 2 killed via mechanic that despawns boss before poll_replies runs
+        rt.context['dead'].append(actor_id(rt.instance, 2))
+        rt.index = 2
+        pkts2 = story.sync_progress(rt)
+        self.assertIn(0x138D, _packet_mids(pkts2))
+        self.assertIn(0x139F, _packet_mids(pkts2))
+        sec_pkt3 = next(p for p in pkts2 if not p.startswith(b'NOTICE:') and struct.unpack_from('>I', p, 4)[0] == 0x139F)
+        self.assertEqual(struct.unpack_from('>i', sec_pkt3, 12)[0], 8)
+        self.assertTrue(any('下一位：裴瑜' in n for n in rt.notices))
+        self.assertEqual(story.sync_progress(rt), [])
+
+        # Simulate Boss 3 killed -> advances to complete section 10!
+        rt.context['dead'].append(actor_id(rt.instance, 3))
+        rt.context['phase'] = 'complete'
+        pkts3 = story.sync_progress(rt)
+        self.assertIn(0x138D, _packet_mids(pkts3))
+        self.assertIn(0x139F, _packet_mids(pkts3))
+        sec_done = next(p for p in pkts3 if not p.startswith(b'NOTICE:') and struct.unpack_from('>I', p, 4)[0] == 0x139F)
+        self.assertEqual(struct.unpack_from('>i', sec_done, 12)[0], 10)
+        self.assertEqual(story.sync_progress(rt), [])
+
+    def test_05_reenter_partially_cleared_dungeon_starts_on_next_boss_without_replaying_old_outro(self):
+        rows = [
+            {'boss_id': 1, 'name': '云中君'},
+            {'boss_id': 2, 'name': '孔清瑟'},
+            {'boss_id': 3, 'name': '裴瑜'},
+        ]
+        rt = _FakeDungeonRuntime(202572, rows)
+        rt.context['dead'].append(actor_id(rt.instance, 1))
+        rt.index = 1
+        enter_pkts = story.on_scene_loaded(rt)
+        sec_pkt = next(p for p in enter_pkts if not p.startswith(b'NOTICE:') and struct.unpack_from('>I', p, 4)[0] == 0x139F)
+        self.assertEqual(struct.unpack_from('>i', sec_pkt, 12)[0], 5)
+        # sync_progress must NOT replay Boss 1's outro or re-emit notices
+        self.assertEqual(story.sync_progress(rt), [])
 
     def test_03_event_int_progress_slots_and_non_dungeon_isolation(self):
         # 10906 普通龙首山 uses slot 6 for 谢晋!
