@@ -698,6 +698,10 @@ def _perform_action(action, payload, embedded_gm):
         msg = _submit_gm_command(embedded_gm, {'action': 'max_base_xinfa'}, payload.get('actor_id'))
         return {'message': msg}
 
+    if action == 'quick_max_identity_exp':
+        msg = _submit_gm_command(embedded_gm, {'action': 'max_identity_exp'}, payload.get('actor_id'))
+        return {'message': msg}
+
     if action == 'quick_leave_dungeon':
         msg = _submit_gm_command(embedded_gm, {'action': 'dungeon_control', 'operation': 'force_leave'}, payload.get('actor_id'))
         return {'message': msg}

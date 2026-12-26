@@ -477,8 +477,9 @@ table.data-tbl tbody tr:hover{background:rgba(226,189,114,.05)}
                   <button data-diff="original">原版团本</button>
                 </div>
               </div>
-              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">
+              <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px">
                 <button class="btn-sub" id="btn-restore-all">一键补满气血/定力</button>
+                <button class="btn-sub" id="btn-max-idexp">一键补满身份历练</button>
                 <button class="btn-sub" id="btn-max-xinfa">基础心法一键满重</button>
                 <button class="btn-danger" id="btn-leave-dung" style="font-size:12px;padding:8px">强制离开副本</button>
               </div>
@@ -884,6 +885,7 @@ $('btn-stop').onclick = () => runAction({ action: 'stop_game' }, $('btn-stop'));
 $('btn-recover').onclick = () => runAction({ action: 'recover_session' }, $('btn-recover'));
 $('btn-roaming').onclick = () => runAction({ action: 'start_roaming' }, $('btn-roaming'));
 $('btn-restore-all').onclick = () => runAction({ action: 'quick_restore_all' }, $('btn-restore-all'));
+$('btn-max-idexp').onclick = () => runAction({ action: 'quick_max_identity_exp' }, $('btn-max-idexp'));
 $('btn-max-xinfa').onclick = () => runAction({ action: 'quick_max_xinfa' }, $('btn-max-xinfa'));
 $('btn-leave-dung').onclick = () => runAction({ action: 'quick_leave_dungeon' }, $('btn-leave-dung'));
 $('btn-backup-hero').onclick = () => runAction({ action: 'backup_save' }, $('btn-backup-hero'));

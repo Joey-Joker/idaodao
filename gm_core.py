@@ -28,7 +28,7 @@ WALLETS={'points':'点券','bound_points':'绑定点券','score':'积分','silve
 # Original MoneyLimitInfo +C8/+E8, identical at levels 1–200.
 WALLET_LIMITS={'qingmei_tokens':1000000,'langwen_smelt_points':10000000}
 POWER_LABELS={0:'气血',1:'内息',3:'定力',4:'杀意',9:'职业资源1',10:'职业资源2',11:'职业资源3',12:'职业资源4'}
-ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','set_skill_cd','sort_bag','clear_bag','max_base_xinfa','dungeon_control','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
+ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','set_skill_cd','sort_bag','clear_bag','max_base_xinfa','max_identity_exp','dungeon_control','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
 
 def validate_grant(row,policies):
     if type(row) is not dict or set(row)!={'template_id','count','bound'}:raise ValueError('批量道具字段错误')
@@ -53,7 +53,7 @@ def validate_command(command,policies):
             'set_mentor':{'action','master_name','master_id'},
             'cloud_city_exchange':{'action'},
             'open_zongxiang':{'action','item_guid'},
-            'restore_resources':{'action','scope'},'sort_bag':{'action'},'clear_bag':{'action'},'max_base_xinfa':{'action'},'resync_skills':{'action'},
+            'restore_resources':{'action','scope'},'sort_bag':{'action'},'clear_bag':{'action'},'max_base_xinfa':{'action'},'max_identity_exp':{'action'},'resync_skills':{'action'},
             'dungeon_control':{'action','operation'} | (
                 {'difficulty'} if command.get('operation')=='set_difficulty' else
                 {'stage'} if command.get('operation')=='jump_stage' else set()),
@@ -366,6 +366,27 @@ def _execute(mall,command,request_id,profile,role,coordinator=None):
     elif action=='max_base_xinfa':
         updated_books,maxed_nodes,maxed_skills=_max_base_xinfa(proposed.cultivation['xinfa'],role['level'] if role else 200)
         result={'message':f'已将{updated_books}本非衍心基础心法点满至最高重数（最高九重）、穴位{maxed_nodes}个、心法技能{maxed_skills}项（未改动衍心新心法，执行前已自动备份）'}
+    elif action=='max_identity_exp':
+        from identity_catalog import IdentityCatalog
+        import identity_core
+        catalog=IdentityCatalog()
+        level=role['level'] if role else 170
+        if level not in catalog.exp:raise ValueError(f'等级 {level} 缺少原身份历练配置')
+        core=proposed.identity.get('core')
+        if not core:
+            gender='SEX_MALE'
+            if role and role.get('model'):
+                gender={0:'SEX_MALE',1:'SEX_FEMALE',2:'SEX_LOLI'}.get(int.from_bytes(bytes.fromhex(role['model'])[:4],'big'),'SEX_MALE')
+            core=identity_core.initial_core(level,gender,int(store.wall_clock()),catalog)
+            proposed.identity['core']=core
+        exp_row=catalog.exp[level]
+        exp=core['talent_exp']
+        exp['max_exp']=int(exp_row['iExpMax'])
+        exp['max_cost_exp']=int(exp_row['iCostMax'])
+        before=exp['exp']
+        exp['exp']=exp['max_exp']
+        identity_core.validate_core(core,catalog)
+        result={'message':f'身份历练已补满至上限 {exp["max_exp"]:,}（原 {before:,}）'}
     elif action=='dungeon_control':
         op=command['operation']
         if op=='set_difficulty':
@@ -512,6 +533,11 @@ def sync_packets(mall,command,*,profile=None,coordinator=None):
         if profile is not None:mall.items.profile=profile
         if coordinator is not None:updates.extend(coordinator.sync_shenbing_profile(profile))
         return updates
+    if action=='max_identity_exp':
+        core=mall.store.state.identity.get('core')
+        if not core:return []
+        from identity_protocol import initial as identity_initial
+        return [identity_initial(**core)]
     if action=='dungeon_control':
         op=command['operation']
         if op=='set_difficulty':
@@ -621,6 +647,8 @@ def snapshot(mall,role,profile,online=False):
         'dabei':_ov.get('dabei'),
         'zhenpai':_ov.get('zhenpai'),
     }
+    _te=(state.identity.get('core') or {}).get('talent_exp') or {}
+    result['identity_exp']={'exp':_te.get('exp',0),'max_exp':_te.get('max_exp',0),'cost_exp':_te.get('cost_exp',0)}
     result['yulingong_hunyuan']=None
     return result
 
