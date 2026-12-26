@@ -678,13 +678,14 @@ def prepare(controller,actions,state,context,*,registry=None,cooldowns=None,allo
                     deferred.append(dict(kind='movement_speed_lease',lease=tag,target=actor,
                         modifiers={k:v for k,v in values.items()if k in('speed_multiplier','speed_walk_add','speed_back_add')},until=now+seconds,source_root=root))
         elif kind in ('taibai_canglong_bind','taibai_fenglei_bind','taibai_huifeng_bind','taibai_yanhui_actor_buffs'):
-            from native_taibai_current_source import CANGLONG_BIND,CANGLONG_BIND_MS,FENGLEI_BIND,FENGLEI_ACTOR_MS,HUIFENG_BIND_MS,yanhui_source
+            from native_taibai_current_source import CANGLONG_BIND,CANGLONG_BIND_MS,FENGLEI_BIND,FENGLEI_ACTOR_MS,HUIFENG_BIND_MS,HUIFENG_INSTANT_BIND_MS,yanhui_source
             if kind=='taibai_yanhui_actor_buffs':
                 grants=yanhui_source()['cases'][0]['grants']
             else:
+                huifeng_ms=HUIFENG_INSTANT_BIND_MS if action.get('behavior')==161081 else HUIFENG_BIND_MS
                 grants=({'taibai_canglong_bind':(CANGLONG_BIND,CANGLONG_BIND_MS),
                          'taibai_fenglei_bind':(FENGLEI_BIND,FENGLEI_ACTOR_MS),
-                         'taibai_huifeng_bind':(1002,HUIFENG_BIND_MS)}[kind],)
+                         'taibai_huifeng_bind':(1002,huifeng_ms)}[kind],)
             actor=clone.actor
             for buff,ms in grants:
                 before=clone.serial

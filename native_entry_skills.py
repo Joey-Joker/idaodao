@@ -1058,7 +1058,11 @@ class EntrySkills:
             if plan.get('_current_taibai_feiyan_timing'):
                 from skill_cast_routines import PREPARE
                 ack_routine|=PREPARE
-            ack=build_cast_visual_probe(plan.get('ack_spell',spell),self.actor,flow,routine=ack_routine,caster_direction=None if spell==1108001 else direction);plan['ack']=ack
+            ack=build_cast_visual_probe(plan.get('ack_spell',spell),self.actor,flow,routine=ack_routine,caster_direction=None if spell==1108001 else direction)
+            if spell==16108001 and plan.get('stages') and plan['stages'][0].get('override')==161081:
+                from skill_behavior_protocol import with_behavior
+                ack=with_behavior(ack,161081,strike_type=0)
+            plan['ack']=ack
             # Encode every eventual native phase before the durable entry cost.
             for s in plan['stages']:
                 open_routine=s.get('open_routine',0x21 if s['delay']else 0x101);default_routine=s.get('default_routine',0x101);strike=s.get('strike_type',0)

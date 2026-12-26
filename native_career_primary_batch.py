@@ -139,8 +139,8 @@ def quote(owner,e,packet,visual,phase,row,context,state,changes,*,player_hits=0,
                 target_count_origin='empty actual issued original target set'))
         bridge.resolved_hit(current,None,sequence_budget=sequence_budget,sequence_complete=phase.get('last')is True)
     # 回风默认动作的施放者定身只刷新一次，空挥、多目标、命中人数重算共用此处。
-    if phase['root']==16108001 and phase['behavior']==161080 and phase['strike_type']==0:
-        current.builder.actions.append(dict(kind='taibai_huifeng_bind',source_root=phase['root']))
+    if phase['root']==16108001 and phase['behavior'] in (161080,161081) and phase['strike_type']==0:
+        current.builder.actions.append(dict(kind='taibai_huifeng_bind',source_root=phase['root'],behavior=phase['behavior']))
     if (phase['root']==16108001 and 16108200 in e.profile.get('_knack_deco_groups',())
         and actual and player_wave is None):
         from native_taibai_mechanics import huifeng_npc_group

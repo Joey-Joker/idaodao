@@ -13,6 +13,7 @@ import copy
 import hashlib
 import json
 import math
+import os
 import types
 from native_career_mechanic_state import MechanicPlan,NAMESPACE,copy_transient_state,profile_fingerprint
 from native_career_state_patch import _serialized_hash
@@ -273,11 +274,19 @@ def base_plan(e,spell,flow,direction,context,*,mechanic=None):
     if sword:finish_swords(e,clone,plan,context)
     if legacy:
         plan['mode']='description_legacy';plan['description_legacy']=True
-        delay=POSTPONE_MS.get(spell,0)
-        if delay:
+        if spell==16108001 and os.environ.get('TD_FAST_MOVEMENT')=='1':
+            # Original SkillLogicalHS 16108001 PreCastFunc unconditionally invokes
+            # ChangeSkillBehavior(161081, ST_DEFAULT): 161081 is the single-phase
+            # instant slash (usage=1, 500ms bind) without 161080's 1.33s usage=2 charge.
             for stage in plan['stages']:
-                stage.update(delay=delay,hold=max(.8,delay/1000),open_routine=POSTPONE_OPEN_ROUTINE,
-                             default_routine=DEFAULT,career_legacy_postpone=True)
+                stage.update(delay=0,hold=.5,override=161081,open_routine=0x101,
+                             default_routine=0x101,strike_type=0)
+        else:
+            delay=POSTPONE_MS.get(spell,0)
+            if delay:
+                for stage in plan['stages']:
+                    stage.update(delay=delay,hold=max(.8,delay/1000),open_routine=POSTPONE_OPEN_ROUTINE,
+                                 default_routine=DEFAULT,career_legacy_postpone=True)
         plan['legacy_motion_root']=spell
         for stage in plan['stages']:
             if stage['row'].get('_career_inherited_selection'):

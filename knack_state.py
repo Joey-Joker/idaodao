@@ -1,5 +1,5 @@
 """Canonical role-owned KNACK pages, separate from meridians and final deco IDs."""
-import copy
+import copy,os
 from functools import lru_cache
 from native_knack_catalog import KnackCatalog,KnackError,integer
 
@@ -100,10 +100,23 @@ def change(role,progress,request):
             elif state['active']==index:state['active']=min(index,len(pages)-1)
     elif action=='select':
         if not pages:raise KnackError('请先创建诀要配置页')
-        page=pages[state['active']]
-        if page['is_default']:raise KnackError('系统推荐配置不可调整诀要，请切换自定义页')
         slot=integer(request['slot'],0,5,'Knack slot');knack=request['knack_id']
         catalog().selection_deco_ids(career,level,slot,knack)
+        page=pages[state['active']]
+        if page['is_default']:
+            if os.environ.get('TD_FAST_MOVEMENT')!='1':
+                raise KnackError('系统推荐配置不可调整诀要，请切换自定义页')
+            custom_idx=next((i for i,p in enumerate(pages) if not p['is_default']),None)
+            if custom_idx is None:
+                if len(pages)>=10:raise KnackError('诀要配置最多10页，请先删除一页自定义配置')
+                n=next((f'诀要配置{i}' for i in range(1,11) if all(x['name']!=f'诀要配置{i}' for x in pages)),None)
+                if n is None:raise KnackError('没有空闲的诀要配置名称')
+                pages.append({'name':n,'is_default':0,'knack_ids':list(page['knack_ids'])})
+                custom_idx=len(pages)-1
+            elif not any(pages[custom_idx]['knack_ids']):
+                pages[custom_idx]['knack_ids']=list(page['knack_ids'])
+            state['active']=custom_idx
+            page=pages[custom_idx]
         page['knack_ids'][slot]=knack
     else:raise KnackError('未知的诀要操作')
     return normalize(state,career)

@@ -58,8 +58,9 @@ TIANFENG_ACTOR_COMBOS={
 
 
 # SkillBehaviorHS 施法者第 0 帧。云台末式与雨落二式只在开招时授予，命中不刷新。
-# 回风 161080 的开招和默认打击各有一次 1002。默认打击从整批落点结算一次。
+# 回风 161080 的开招和默认打击各有一次 1002；瞬发替换行为 161081 仅有单段 usage=1 的 500ms 1002。
 HUIFENG_BIND_MS=1000
+HUIFENG_INSTANT_BIND_MS=500
 HUIFENG_MONSTER_MS=300
 # 原动作、起手阶段、1002 毫秒、1024 毫秒（默认、enSex 3）。
 INPUT_ACTOR_STATES={
@@ -83,7 +84,8 @@ def _input_source():
 
 
 def input_defender_statuses(root,skill,behavior,strike_type,plan):
- if INPUT_ACTOR_STATES[root,skill][0]!=behavior:raise ValueError('云台、雨落受方动作与原子技能不符')
+ expected_behavior=INPUT_ACTOR_STATES[root,skill][0]
+ if behavior!=expected_behavior and not (root==tb.HUIFENG and behavior==161081):raise ValueError('云台、雨落受方动作与原子技能不符')
  if plan['killed'] or plan.get('duel_defeat') or not any(h['hit'] for h in plan['hits']):return ()
  if root==tb.HUIFENG:
   return ((1011,HUIFENG_MONSTER_MS),) if strike_type==0 else ()
