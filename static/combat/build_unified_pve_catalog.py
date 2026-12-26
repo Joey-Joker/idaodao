@@ -438,11 +438,11 @@ def main():
             if prev is None or entry['visual_pool_count'] > prev['visual_pool_count']:
                 dungeon_by_name[alias_key] = entry
 
-    # Build real Tianbofu 33001xxxx 100-blocks (23 real boss/trial skill blocks!)
+    # Build real Tianbofu boss fallback blocks (exclude 3300100..3300110 player-career mirror blocks such as 3300105 Shenwei Yunlong Wuxian!)
     tbf_blocks = []
     tbf_by_100 = collections.defaultdict(list)
     for sid in sorted(raw_rows):
-        if 330010000 <= sid <= 330012299 and decoded[sid]['behavior_id'] > 0:
+        if 330011100 <= sid <= 330012199 and decoded[sid]['behavior_id'] > 0:
             tbf_by_100[sid // 100].append(decoded[sid])
     for blk_id, items in sorted(tbf_by_100.items()):
         if len(items) >= 4:
@@ -505,6 +505,10 @@ def main():
             'source': source,
             'kit': kit,
         }
+        if source == 'exact_ai_xml':
+            for alias_key in (name, norm):
+                if alias_key and alias_key not in dungeon_by_name:
+                    dungeon_by_name[alias_key] = {'name': name, 'kit': kit, 'visual_pool_count': len(cands)}
 
     # 3. SHENSI (180 levels / 1,277 definitions)
     shensi_entries = {}

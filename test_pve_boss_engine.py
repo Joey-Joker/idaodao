@@ -289,6 +289,16 @@ class TestPveBossEngine(unittest.TestCase):
         self.assertTrue(mob['super_armor'])
         self.assertEqual(mob['dingli'], (480, 800))
 
+    def test_08_tianbofu_all_exact_ai_and_no_shenwei_yunlong_misassignment(self):
+        cat = eng.unified_catalog()
+        tbf = cat['modes']['tianbofu']['bosses']
+        self.assertEqual(len(tbf), 95)
+        self.assertTrue(all(b['source'] == 'exact_ai_xml' for b in tbf.values()))
+        # 武莫风 & 狂·武莫风 share exact AI_TBF_Boss_WMF kit (never Shenwei Yunlong Wuxian 330010502/330010504)
+        self.assertEqual(tbf['2680019']['kit'], tbf['2680039']['kit'])
+        self.assertIn(330011203, tbf['2680039']['kit']['all_selected'])
+        self.assertFalse(any(str(sid).startswith('3300105') for sid in cat['skills']))
+
 
 if __name__ == '__main__':
     unittest.main()
