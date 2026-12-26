@@ -5,7 +5,7 @@ level-cap vitality balance; subsequent login/map changes never refill it. The
 continuous recovery uses the user's selected local rule: one percent of the
 original capacity per minute, alongside recovered daily literal amounts.
 """
-import copy,json,random,re,time,xml.etree.ElementTree as ET
+import copy,json,os,random,re,time,xml.etree.ElementTree as ET
 from pathlib import Path
 from native_items import NormalItem,EquipmentItem,response
 from native_purchase_store import PurchaseError
@@ -278,7 +278,8 @@ class Identity:
         if command['action']=='cancel':return self._reset(command,inner)
         role={'level':self.role['level'],'gender':self.gender()}
         q=identity_core.quote(role,self.state['core'],command,int(self.clock()),self.catalog)
-        new=copy.deepcopy(self.state);new['core']=q['progress'];cost=q['costs'];grants=[]
+        new=copy.deepcopy(self.state);new['core']=q['progress'];cost=q['costs'];grants=[];title_grants=[]
+        live_identity=os.environ.get('TD_FAST_MOVEMENT')=='1'
         if q['effects'] and not callable(getattr(self.c,'prepare_identity_profile',None)):
             raise ValueError('Identity effects require prepared authoritative integration')
         for effect in q['effects']:
@@ -306,10 +307,15 @@ class Identity:
                 if key not in ledger:
                     grants.append({'template_id':effect['param1'],'amount':effect['param2'],'flags':int(effect['bind'])})
                     ledger[key]={'template_id':effect['param1'],'count':effect['param2']}
+            elif kind=='ITE_ADD_TITLE' and live_identity:
+                tid=effect['param1']
+                if 1<=tid<1120 and tid not in title_grants:title_grants.append(tid)
             elif kind=='ITE_LEARN_MUSIC' or kind in performance.SUPPORTED_ACTIVITY_ATTRS:
                 continue # Owned original song records and C63 free-play gate.
             elif kind in activity_effects.SUPPORTED_ACTIVITY_ATTRS:
                 activity_effects.require_supported(effect,catalog=self.catalog)
+            elif live_identity and kind.startswith(('ITAE_','ITDE_','ITDT_','ITDC_')):
+                continue # 实时离线模式：允许学习全部原表身份天赋；ITAE属性已随0xC63同步。
             else:
                 # UI attributes alone do not prove an activity's authoritative
                 # cost/drop/trigger implementation. Do not charge for an effect
@@ -324,7 +330,8 @@ class Identity:
                 receipt=self.tx.token('core_'+command['action'],inner),history=self.state['history'],catalog=self.catalog)
         else:ledger=reset.rebind_unchanged(ledger,self.state['core'],new['core'],history=self.state['history'],catalog=self.catalog)
         new['activities']['identity_credits']=ledger
-        plan=self._plan(new,costs={'silver_total':cost['money'],'xiuwei':cost['cultivation_exp']},template_costs=cost['items'],grants=grants,response=[*q['packets'],*music['packets']])
+        extra_plan={'title_grants':title_grants} if title_grants else {}
+        plan=self._plan(new,costs={'silver_total':cost['money'],'xiuwei':cost['cultivation_exp']},template_costs=cost['items'],grants=grants,response=[*q['packets'],*music['packets']],**extra_plan)
         return self._commit('core_'+command['action'],command,inner,plan)
     def _reset(self,command,inner):
         import identity_reset as reset

@@ -29,7 +29,7 @@ class IdentityTransaction:
             return [bytes.fromhex(v) for v in row['response']]
         return None
     def commit(self,operation,command,inner,plan,now,*,prepare=None):
-        allowed={'expected_identity','identity','costs','template_costs','consumes','grants','pet_cages','vitality_cost','vitality_restore','response','equipment_move','wallet_grants','equipment_uses','item_assertions','weekly_level','hunting_mounted','pet_life_stages'}
+        allowed={'expected_identity','identity','costs','template_costs','consumes','grants','title_grants','pet_cages','vitality_cost','vitality_restore','response','equipment_move','wallet_grants','equipment_uses','item_assertions','weekly_level','hunting_mounted','pet_life_stages'}
         if type(plan)is not dict or set(plan)-allowed:raise PurchaseError('Unsupported identity transaction plan fields')
         previous=self.previous(operation,command,inner)
         if previous is not None:return previous,False
@@ -190,6 +190,17 @@ class IdentityTransaction:
                 while proposed.next_guid in existing:proposed.next_guid+=1
                 guid=integer(proposed.next_guid,1,2**64-1,'pet cage GUID');proposed.next_guid+=1;existing.add(guid)
                 proposed.items.append(NormalItem(tid,guid,1,slot,flags=1,subtype=17,pet_pro=copy.deepcopy(grant['pet_pro'])))
+        title_grants=plan.get('title_grants',())
+        if type(title_grants) not in (list,tuple) or len(title_grants)>20:raise PurchaseError('Identity title grant bounds')
+        if title_grants:
+            from achievement_state import ensure as ensure_achievements
+            import wardrobe_title
+            titles=ensure_achievements(proposed)['titles']
+            for raw_tid in title_grants:
+                tid=integer(raw_tid,1,1119,'identity title grant')
+                if str(tid) not in titles:
+                    titles[str(tid)]=int(now)
+                    replies.append(wardrobe_title.acquired(tid,state=proposed))
         identity['history'][self.token(operation,inner)]=dict(operation=operation,command=copy.deepcopy(command),response=[p.hex() for p in replies])
         prepared=None
         if prepare is not None:

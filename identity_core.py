@@ -6,6 +6,7 @@ Cancellation's refund/reset rules remain an explicit evidence gap. One-click
 uses the explicitly reconstructed offline-original-identity-one-click-v1 rule.
 """
 from copy import deepcopy
+import os
 from identity_catalog import IdentityCatalog,identity_id,LEVEL_ENUM
 import identity_protocol as protocol
 
@@ -91,7 +92,8 @@ def _check_talent(core,record,row,level,catalog):
         iid=identity_id(typ);tid=int(row.get('iLearnedIdentityTalentID1',0));need=int(row.get('iLearnedIdentityLevel1',0))
         if not any(r['identity_id']==iid and _talents(r).get(tid,0)>=need for r in core['identities']):raise IdentityRuleError('learned identity prerequisite')
     condition=row.get('enTalentUnlockConditionType','ITUC_NONE')
-    if condition!='ITUC_NONE':raise IdentityRuleError('unsupported original unlock condition '+condition)
+    if condition!='ITUC_NONE' and not (condition=='ITUC_ACHV_REQUEST' and os.environ.get('TD_FAST_MOVEMENT')=='1'):
+        raise IdentityRuleError('unsupported original unlock condition '+condition)
 
 
 def quote(role,core,command,now,catalog=None):

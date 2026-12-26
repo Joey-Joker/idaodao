@@ -10,7 +10,7 @@ from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
 from functools import lru_cache
-import json,hashlib,struct,math,copy
+import json,hashlib,os,struct,math,copy
 from identity_catalog import IdentityCatalog
 from native_skill_entries import entry_from_resource,entries_for_skills
 from native_attribute_units import wire_precision
@@ -189,7 +189,14 @@ def compose_sources(core,*,catalog=None,effect_catalog=None,strict=True):
             continue
         try:
             actual.append(_source(sid,row));rating.append(_source(sid,row,rating_only=True));supported.append(entry)
-        except ValueError as error:unresolved.append({'literal':sid,'reason':str(error)})
+        except ValueError as error:
+            if effect_catalog is None and os.environ.get('TD_FAST_MOVEMENT')=='1':
+                active.append(entry)
+                active_pending.append({'skill_id':sid,'group_id':entry.group_id,'rank':entry.level,
+                    'status':'learned_original_identity_skill_live_fallback',
+                    'functions':row.get('active_functions',{})})
+            else:
+                unresolved.append({'literal':sid,'reason':str(error)})
     if strict and unresolved:raise IdentityEffectError('identity paid effects unresolved: '+json.dumps(unresolved,ensure_ascii=False))
     all_entries=sorted([*supported,*active],key=lambda e:e.group_id)
     return {'policy':'offline-original-identity-flat-add-primary-once-v1','sources':actual,

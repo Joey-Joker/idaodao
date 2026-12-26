@@ -4,6 +4,7 @@ Enum provenance: native registration 4b686b8..4b688a8; ILT 4b66868.
 All original columns remain available to the authoritative transaction owner.
 """
 from pathlib import Path
+import os
 import re
 import json
 import xml.etree.ElementTree as ET
@@ -150,6 +151,7 @@ class IdentityCatalog:
         This is a server-side reconstruction from original configuration; the
         client receives these 97 integers and does not aggregate them itself.
         """
+        live=os.environ.get('TD_FAST_MOVEMENT')=='1'
         out=[0]*97
         for record in records:
             if record['identity_state']!=2:continue
@@ -160,7 +162,12 @@ class IdentityCatalog:
                     if name in (None,'ITAE_NONE'):continue
                     if name not in self.attribute_rules:raise ValueError('unknown identity attribute effect')
                     rule=self.attribute_rules[name];idx=self.attribute_indices[name]
-                    value=int(row.get('iAttrEffect'+str(i)+'Param1',0))
+                    raw_val=row.get('iAttrEffect'+str(i)+'Param1',0)
+                    fractional=any('.' in rule[k] for k in ('iLowerBound','iUpperBound'))
+                    if live and (fractional or (isinstance(raw_val,str) and '.' in raw_val)):
+                        value=int(round(float(raw_val)*100))
+                    else:
+                        value=int(raw_val)
                     mode=rule.get('enCalType','IACT_ADD')
                     if mode=='IACT_ADD':out[idx]+=value
                     elif mode=='IACT_TAKE_MAX':out[idx]=max(out[idx],value)
@@ -168,6 +175,10 @@ class IdentityCatalog:
         for name,rule in self.attribute_rules.items():
             idx=self.attribute_indices[name]
             if any('.' in rule[k] for k in ('iLowerBound','iUpperBound')):
+                if live:
+                    lo=int(round(float(rule['iLowerBound'])*100));hi=int(round(float(rule['iUpperBound'])*100))
+                    out[idx]=max(lo,min(hi,out[idx]))
+                    continue
                 # Original ITAE94 has fractional limit0.6 but C63 is printed
                 # as %d and decoded to integer. Its scaling is not established.
                 if out[idx]:raise ValueError('identity attribute fractional scaling not audited: '+name)
