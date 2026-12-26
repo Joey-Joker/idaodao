@@ -467,6 +467,8 @@ def tick_unit(runtime, node, now):
                 # Avoid duplicate banner when Wanxiangsheng already emits its bespoke phase notice
                 if type(getattr(runtime, 'document_mechanics', None)).__name__ != 'Wanxiangsheng':
                     packets.extend(_emit_notice(runtime, node, f'phase_{new_phase}', msg, now, min_gap=5.0))
+                import native_dungeon_story as dungeon_story
+                packets.extend(dungeon_story.on_boss_phase(runtime, node, new_phase))
                 runtime.emit('pve_boss_phase_shift', actor=actor, boss_name=name, phase=new_phase, hp_pct=round(pct, 1))
 
     return packets
@@ -594,6 +596,12 @@ def begin_telegraph(runtime, node, meta, player_pos, now):
             packets.append(build_buff_add(node['actor'], BATI_BUFF_ID, node['actor'], WINDUP_BATI_SERIAL, dur_ms))
 
     packets.append(build_cast_visual_probe(sid, node['actor'], vflow, routine=0x21, caster_direction=direction))
+    if getattr(runtime, 'terrain', None) is not None and getattr(runtime, 'context', None):
+        from native_dungeon_voice import attack as voice_attack
+        try:
+            voice_attack(runtime, node, sid)
+        except Exception:
+            pass
     hint = meta.get('counterplay_hint')
     if hint:
         name = (node.get('row') or {}).get('name') or '首领'

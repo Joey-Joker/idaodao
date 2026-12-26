@@ -291,6 +291,10 @@ class DungeonRuntime:
                 self._leizang_final_timing=None
         self._cancel_followups('scene_reset')
         if getattr(self,'intros',None):self.intros.reset_scene()
+        import native_dungeon_story as dungeon_story
+        leave_pkts=dungeon_story.on_leave(self)
+        if leave_pkts and hasattr(self.c,'scene_cleanup'):self.c.scene_cleanup.extend(leave_pkts)
+        dungeon_story.reset_state(self)
         tracking=getattr(self,'wudu_tracking',None)
         if tracking:tracking.reset()
         self.instance=None;self.scene=None;self.rows=[];self.index=0;self.boss=None;self.shared_npc=None
@@ -605,7 +609,9 @@ class DungeonRuntime:
             if self.heart_guide is not None:
                 message+='也可与燕南飞交谈，准备前选择「我欲离去」，通关后选择辞别。'
         else:message+='退出本图：打开游戏目录中的“打开离线话本导航.cmd”，选择“退出当前话本”。'
-        return [*cleared,self._camp(),*self._notice(message)]
+        import native_dungeon_story as dungeon_story
+        story_packets=dungeon_story.on_scene_loaded(self)
+        return [*cleared,self._camp(),*story_packets,*self._notice(message)]
 
     def _camp(self, rows=None):
         from camp_protocol import build_camp_info
@@ -1249,8 +1255,10 @@ class DungeonRuntime:
             if 'heart_sword'in self.context:
                 return [*cleared,*self._notice(f'心剑第{row["boss_id"]}场：先与燕南飞交谈，准备好后清除两波心魔，再挑战{row["name"]}。')]
             import native_pve_boss_engine as pve_engine
+            import native_dungeon_story as dungeon_story
             bati_packets=pve_engine.init_unit(self,self.boss,self.clock())
-            return [*cleared,build_npc_spawn(n),build_unit_powers(rid,hp=hp,dingli=(current_dp,md)),*bati_packets,*self._notice(f'第{row["boss_id"]}位首领：{row["name"]}，地图约（{round(wire[0]/100)}，{round(wire[1]/100)}）。')]
+            story_packets=dungeon_story.on_boss_spawned(self,self.boss)
+            return [*cleared,build_npc_spawn(n),build_unit_powers(rid,hp=hp,dingli=(current_dp,md)),*bati_packets,*story_packets,*self._notice(f'第{row["boss_id"]}位首领：{row["name"]}，地图约（{round(wire[0]/100)}，{round(wire[1]/100)}）。')]
         if azhu_start:return self.document_mechanics.begin_initialize(draft=proposed,after_store=publish_spawn)
         return publish_spawn()
 
@@ -1806,6 +1814,8 @@ class DungeonRuntime:
                     self.emit('dungeon_auxiliary_defeated',instance=self.instance,actor=b['actor'],name=b['row']['name'])
                     continue
                 self.emit('dungeon_boss_defeated',instance=self.instance,stage=self.index+1,complete=self.context['phase']=='complete',pending_loot=len(dungeon_journal.journal(self.store.state)['pending']))
+                import native_dungeon_story as dungeon_story
+                result.extend(dungeon_story.on_boss_defeated(self,b,final=self.context['phase']=='complete'))
                 if self.context['phase']=='complete':result.extend(self._notice('本次话本已通关，奖励已保存。可用屏幕顶部“退出”返回入口。'))
                 else:
                     upcoming=next((row for row in self.rows[self.index+1:] if actor_id(self.instance,row['boss_id']) not in self.context['dead']),None)
@@ -2216,7 +2226,9 @@ class DungeonRuntime:
         label=phase_label(self.context['map_id'],b['row']['boss_id'],phase)
         if self.context['map_id']in(10352,10353)and b['row']['boss_id']==4 and phase==1:
             label='30%六剑验收与四轮剑雨'
-        return self._notice(f'{b["row"]["name"]}进入{label}阶段。')
+        import native_dungeon_story as dungeon_story
+        story_mid=dungeon_story.on_boss_phase(self,b,phase+1)
+        return [*story_mid,*self._notice(f'{b["row"]["name"]}进入{label}阶段。')]
 
     def _phase_attack_choices(self,phase=None):
         """One unlocked provider list shared by spacing and actual casts."""
@@ -3844,7 +3856,9 @@ class DungeonRuntime:
         if type(self.document_mechanics)in(Shewang,Hanyingying)and landing_packets:return packets
         if b['hp'][0]<=0:return packets
         import native_pve_boss_engine as pve_engine
+        import native_dungeon_story as dungeon_story
         packets.extend(pve_engine.tick_unit(self,b,now))
+        packets.extend(dungeon_story.tick_story(self,b,physical,now))
         entry=getattr(self.c.active[0],'entry_skills',None)
         if (entry and entry.controlled(b['actor'],include_npc_suppression=False)
             or self.shared_npc is not None and now<b.get('career_control_until',0)):
