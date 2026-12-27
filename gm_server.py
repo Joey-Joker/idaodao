@@ -1,7 +1,9 @@
 """Offline GM web desktop: standard library only, loopback + same-origin token."""
 import argparse
 import json
+import os
 from pathlib import Path
+os.environ.setdefault('TD_FAST_MOVEMENT', '1')
 import secrets
 import sqlite3
 import threading

@@ -2,7 +2,8 @@
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 import argparse,http.cookiejar,json,re,time,urllib.request,webbrowser
-HERE=Path(__file__).resolve().parent;ROOT=HERE.parents[1]
+from offline_game_path import resolve_game_root
+HERE=Path(__file__).resolve().parent
 INFO=HERE/'offline_dungeon_portal.json'
 
 def _uuid(value):return type(value)is str and bool(re.fullmatch('[0-9a-f]{32}',value))
@@ -33,11 +34,15 @@ def validate_info(info,records,is_owned,*,now=None):
             len(query['token'])!=1 or not re.fullmatch('[0-9a-f]{64}',query['token'][0]) or
             url!='http://'+parsed.netloc+'/?token='+query['token'][0]):raise ValueError('只允许打开本机已验证的导航网址')
     matched=[]
+    active_root=resolve_game_root().resolve()
     for record in records:
         owner=record.get('owner') or {};game=record.get('game') or {}
         if record.get('state')!='running' or owner.get('pid')!=info['pid']:continue
-        if Path(record.get('root','')).resolve()!=ROOT.resolve():continue
-        if Path(game.get('exe','')).resolve()!=(ROOT/'XVersion/WuXia_Client_dx12.exe').resolve():continue
+        raw_root=record.get('root','')
+        if not raw_root:continue
+        rec_root=Path(raw_root).resolve()
+        if rec_root!=active_root:continue
+        if Path(game.get('exe','')).resolve()!=(rec_root/'XVersion/WuXia_Client_dx12.exe').resolve():continue
         created=owner.get('created')
         if type(created)is not int or info['created']<(created/10000000-11644473600)-2:continue
         if is_owned(owner) and is_owned(game):matched.append(record)

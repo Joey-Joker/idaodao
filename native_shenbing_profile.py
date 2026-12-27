@@ -26,6 +26,9 @@ PRIMES=('APA_LIDAO','APA_GENGU','APA_YUANQI','APA_SHENFA','APA_DONGCHA','APA_REN
 def resources():
     load=lambda name:json.loads((ROOT/name).read_text(encoding='utf-8'))
     effects=load('shenbing/catalog_effects.json')['skills']
+    ov_path=ROOT/'shenbing/dabei_shenjian_1223.json'
+    if ov_path.is_file():
+        effects=dict(effects,**json.loads(ov_path.read_text(encoding='utf-8')).get('skills',{}))
     fight=load('shenbing/fight_property_map.json')['properties']
     derivation=load('shenbing/attribute_derivation_catalog.json')
     enums=load('shenbing/original_fight_enum.json')['enums']

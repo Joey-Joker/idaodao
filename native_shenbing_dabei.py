@@ -20,7 +20,14 @@ from skill_support import build_cast_failure
 
 CORE=Path(__file__).resolve().parent
 GROUP=122501917
-CAST_IDS=frozenset((GROUP,*range(122501924,122501933)))
+SHENJIAN_SKILLS={
+    17:20267001,18:20267011,19:20267021,
+    20:20267101,21:20267111,22:20267121,23:20267131,
+    24:20267201,25:20267221,26:20267231,27:20267241,
+    28:20267301,29:20267331,30:20267341,31:20267351,
+    32:20267401,
+}
+CAST_IDS=frozenset((GROUP,*range(122501924,122501933),*SHENJIAN_SKILLS.values()))
 SKILL_SOURCE='static/shenbing/ecf7116d434d4b1eb65593a35afe7236_dabei_resources.json'
 BUFF_SOURCE='static/shenbing/ecf7116d434d4b1eb65593a35afe7236_dabei_named_buffs.json'
 POLICY='LOCAL current-description Dabeifu array;original rank/cooldown/Buff;ground-validated native path'
@@ -42,8 +49,13 @@ def material():
 
 
 def buff_definition(buff):
-    if buff not in(1299100,1299101,1299102,1299103,1299104,1299105):return None
-    return copy.deepcopy(material()['buffs'][buff])
+    if buff in(1299100,1299101,1299102,1299103,1299104,1299105):
+        return copy.deepcopy(material()['buffs'][buff])
+    if buff in(20267103,20267203,20267303,20267403):
+        base=copy.deepcopy(material()['buffs'][1299102]);base['id']=buff;return base
+    if buff in(20267104,20267204,20267304,20267404):
+        base=copy.deepcopy(material()['buffs'][1299105]);base['id']=buff;return base
+    return None
 
 
 @dataclass(frozen=True)
@@ -59,15 +71,29 @@ class Rank:
     healing:float
     cooldown:int=300000
     radius:int=300
+    shayi:int=0
+    mp:int=0
+    cc_break:bool=False
 
 
 def rank(level):
-    if level<8:return None
-    row=material()['rows'][122501916+level]
-    chapter=2 if level<12 else 3 if level<16 else 4
-    return Rank(row['id'],level,row['selection']['distanceMax'],(20,25,30)[chapter-2],
-                (1299103,1299104,1299105)[chapter-2],(1299100,1299101,1299102)[chapter-2],
-                (.1,.2,.3)[chapter-2],(0,800,1200)[chapter-2],.03 if chapter==4 else 0.)
+    if level<8 or level>32:return None
+    if level<=16:
+        row=material()['rows'][122501916+level]
+        chapter=2 if level<12 else 3 if level<16 else 4
+        return Rank(row['id'],level,row['selection']['distanceMax'],(20,25,30)[chapter-2],
+                    (1299103,1299104,1299105)[chapter-2],(1299100,1299101,1299102)[chapter-2],
+                    (.1,.2,.3)[chapter-2],(0,800,1200)[chapter-2],.03 if chapter==4 else 0.)
+    root=SHENJIAN_SKILLS[level]
+    if level<20:
+        return Rank(root,level,3000,30,1299105,1299102,.3,1200,.03)
+    if level<24:
+        return Rank(root,level,4000,36,20267104,20267103,.3,1600,.03,shayi=8)
+    if level<28:
+        return Rank(root,level,4000,40,20267204,20267203,.3,2000,.03,shayi=8,mp=5)
+    if level<32:
+        return Rank(root,level,4000,45,20267304,20267303,.3,2500,.03,shayi=8,mp=5,cc_break=True)
+    return Rank(root,level,4000,50,20267404,20267403,.3,3000,.03,shayi=8,mp=5,cc_break=True)
 
 
 class DabeifuCast(GroundCast):
@@ -76,7 +102,7 @@ class DabeifuCast(GroundCast):
 
     def _owned_rank(self):
         level=self.c.active[2].store.state.shenbing['rows'].get(14,{}).get('level',0)
-        plan=rank(level)if 8<=level<=16 else None
+        plan=rank(level)if 8<=level<=32 else None
         return plan if plan and plan.root in self.c.profile.get('_shenbing_skills',())else None
 
     def _rank(self):
@@ -97,7 +123,8 @@ class DabeifuCast(GroundCast):
         if math.hypot(point['x']-sample['physical_position'][0],point['y']-sample['physical_position'][1])>plan.reach:
             raise ValueError('目标落点超出施放距离')
         entry=self.c.active[0].entry_skills
-        if entry and entry.state and entry.scope==scope and any(entry._buff(entry.state,scope[0],bid,self.clock())for bid in(199001,20990)):
+        blocked_buffs=(199001,)if plan.cc_break else(199001,20990)
+        if entry and entry.state and entry.scope==scope and any(entry._buff(entry.state,scope[0],bid,self.clock())for bid in blocked_buffs):
             raise ValueError('当前状态禁止施放天地交征')
         return sample
 
@@ -176,8 +203,22 @@ class DabeifuCast(GroundCast):
             if _inside(peer['position'],self.field['origin'],plan.radius):
                 self.field['recipients'][str(peer['scope'][0])]=dict(lease=peer['lease_token'],position=peer['position'])
         self.last_tick=now
+        extra=[]
+        if plan.cc_break:
+            entry=self.c.active[0].entry_skills
+            if entry and entry.state and entry.scope==scope:
+                own=entry.state.get('buffs',{}).get(str(scope[0]),{})
+                for bid_str in list(own):
+                    brow=own[bid_str]
+                    if bid_str=='20990' or 35 in brow.get('categories',()):
+                        own.pop(bid_str,None)
+                        if brow.get('native') and brow.get('serial') is not None:
+                            extra.append(build_buff_remove(scope[0],int(bid_str),brow['serial']))
+                status=entry.state.get('status')
+                if isinstance(status,dict) and status.get('control_actor')==scope[0]:
+                    status['control_until']=0
         self.emit('dabei_cast_committed',spell=job['spell'],root=plan.root,level=plan.level,target=list(destination),duration=plan.duration,radius=plan.radius)
-        return [ack,visual,spawn,marker,self.cooldown_update(plan,cd_ms,total=cd_ms if cd_ms>0 else plan.cooldown)]
+        return [*extra,ack,visual,spawn,marker,self.cooldown_update(plan,cd_ms,total=cd_ms if cd_ms>0 else plan.cooldown)]
 
     def sources(self,scope,position,now):
         field=self.field
@@ -237,15 +278,34 @@ class DabeifuCast(GroundCast):
             self.serial+=1;self.applied=dict(active,instance=self.serial)
             self.last_tick=self.clock()
             packets.append(build_buff_add(scope[0],active['plan'].buff,active.get('source_actor',scope[0]),self.serial,max(1,math.ceil((active['until']-self.clock())*1000))))
-        if active and active['plan'].healing and self.clock()>=(self.last_tick or 0)+1:
-            store=self.c.active[2].store;current,maximum=store.state.powers[0]
-            from native_dungeon_healing import received
-            amount=received(self.c.dungeon,math.floor(maximum*active['plan'].healing))
-            if current>0 and current<maximum and amount:
-                proposed=copy.deepcopy(store.state);proposed.powers[0]=(min(maximum,current+amount),maximum)
+        if active and(active['plan'].healing or active['plan'].mp or active['plan'].shayi)and self.clock()>=(self.last_tick or 0)+1:
+            store=self.c.active[2].store;powers=store.state.powers;changed_powers={}
+            proposed=None
+            hp_cur,hp_max=powers[0]
+            if active['plan'].healing and hp_cur>0 and hp_cur<hp_max:
+                from native_dungeon_healing import received
+                amount=received(self.c.dungeon,math.floor(hp_max*active['plan'].healing))
+                if amount:
+                    proposed=copy.deepcopy(store.state)
+                    proposed.powers[0]=(min(hp_max,hp_cur+amount),hp_max)
+                    changed_powers[0]=proposed.powers[0]
+            if active['plan'].mp and 1 in powers and hp_cur>0:
+                mp_cur,mp_max=powers[1]
+                if mp_cur<mp_max:
+                    if proposed is None:proposed=copy.deepcopy(store.state)
+                    proposed.powers[1]=(min(mp_max,mp_cur+active['plan'].mp),mp_max)
+                    changed_powers[1]=proposed.powers[1]
+            if active['plan'].shayi and 4 in powers and hp_cur>0:
+                sy_cur,sy_max=powers[4]
+                if sy_cur<sy_max:
+                    if proposed is None:proposed=copy.deepcopy(store.state)
+                    proposed.powers[4]=(min(sy_max,sy_cur+active['plan'].shayi),sy_max)
+                    changed_powers[4]=proposed.powers[4]
+            if proposed is not None and changed_powers:
                 store._commit(proposed);self.c.active[2]._restore()
-                packets.append(build_unit_powers(scope[0],hp=proposed.powers[0]))
-                self.emit('dabei_heal_committed',actor=scope[0],before=current,after=proposed.powers[0][0])
+                packets.append(build_unit_powers(scope[0],powers=changed_powers))
+                if 0 in changed_powers:
+                    self.emit('dabei_heal_committed',actor=scope[0],before=hp_cur,after=changed_powers[0][0])
             self.last_tick=self.clock()
         return packets
 

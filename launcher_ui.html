@@ -200,6 +200,30 @@ button{cursor:pointer}
   font-family:var(--mono);font-size:11px;color:var(--muted);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
+.path-bar{
+  margin-top:12px;padding:10px 12px;border-radius:9px;
+  background:rgba(7,11,17,.62);border:1px solid rgba(218,179,102,.18);
+  display:flex;flex-direction:column;gap:8px;
+}
+.path-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  font-size:11px;color:var(--muted);
+}
+.path-badge{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;
+  font-size:11px;font-weight:600;border:1px solid rgba(255,255,255,.12);
+}
+.path-badge.ok{background:var(--jade-soft);color:var(--jade);border-color:rgba(79,209,181,.38)}
+.path-badge.err{background:var(--crimson-soft);color:#ffb3af;border-color:rgba(226,91,85,.45)}
+.path-controls{
+  display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px;align-items:center;
+}
+.path-input{
+  background:#0a111a;border:1px solid rgba(218,179,102,.24);border-radius:7px;
+  padding:6px 10px;font-family:var(--mono);font-size:11.5px;color:var(--text);min-width:0;
+}
+.path-input:focus{outline:none;border-color:var(--gold)}
+.path-input:disabled{opacity:.6}
 
 /* Role Dossier Card */
 .role-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -438,6 +462,18 @@ table.data-tbl tbody tr:hover{background:rgba(226,189,114,.05)}
                 <div class="step-node" data-step="4"><span class="dot"></span>4. 已入江湖</div>
               </div>
               <div class="stage-line" id="txt-stage">就绪：点击「踏入江湖」后将在此实时显示启动阶段，关闭本窗口不影响游戏运行。</div>
+              <div class="path-bar">
+                <div class="path-head">
+                  <span>游戏客户端路径 <span id="path-mode-tag" style="color:var(--dim)">（默认目录）</span></span>
+                  <span class="path-badge" id="path-badge">检测中…</span>
+                </div>
+                <div class="path-controls">
+                  <input class="path-input" id="inp-game-path" placeholder="粘贴天刀根目录或 XVersion\WuXia_Client_dx12.exe 路径">
+                  <button class="btn-sm gold" id="btn-browse-path" title="打开系统文件框选择 WuXia_Client_dx12.exe">浏览选择</button>
+                  <button class="btn-sm" id="btn-save-path" title="保存并校验当前输入的客户端路径">保存路径</button>
+                  <button class="btn-sm" id="btn-reset-path" title="恢复为总控台所在默认目录">恢复默认</button>
+                </div>
+              </div>
             </div>
 
             <!-- Active Role Dossier Card -->
@@ -654,6 +690,7 @@ let lastPortalReady = false;
 let currentLogKind = 'session';
 let backupsCache = [];
 let toastTimer = null;
+let lastRenderedGameRoot = '';
 
 function toast(msg, err = false) {
   const el = $('toast');
@@ -789,6 +826,7 @@ async function refreshStatus() {
     });
 
     if (s.launch_stage) $('txt-stage').textContent = s.launch_stage;
+    if (s.game_path) renderGamePath(s.game_path, !!(s.game_running || s.server_running));
     $('git-ver').textContent = s.git ? ('版本 ' + s.git) : '本地离线版';
     $('pill-saves').textContent = s.roles ? (s.roles.length + ' 角色') : '—';
     renderRole(s.roles || []);
@@ -796,6 +834,31 @@ async function refreshStatus() {
   } catch (e) {
     $('refresh-ts').textContent = '连接中断';
   }
+}
+
+function renderGamePath(gp, running) {
+  const inp = $('inp-game-path');
+  const badge = $('path-badge');
+  const tag = $('path-mode-tag');
+  if (document.activeElement !== inp && gp.game_root && gp.game_root !== lastRenderedGameRoot) {
+    inp.value = gp.game_root;
+    lastRenderedGameRoot = gp.game_root;
+  }
+  tag.textContent = gp.is_custom ? '（已自定义 · 独立目录可用）' : '（默认目录）';
+  if (gp.exists && gp.supported) {
+    badge.textContent = '已就绪 · ' + gp.build_label;
+    badge.className = 'path-badge ok';
+  } else if (gp.exists) {
+    badge.textContent = gp.build_label;
+    badge.className = 'path-badge err';
+  } else {
+    badge.textContent = '未找到客户端 · 请手动选择';
+    badge.className = 'path-badge err';
+  }
+  inp.disabled = running;
+  $('btn-browse-path').disabled = running;
+  $('btn-save-path').disabled = running;
+  $('btn-reset-path').disabled = running || !gp.is_custom;
 }
 
 async function runAction(payload, btn) {
@@ -884,6 +947,63 @@ $('btn-start').onclick = () => runAction({ action: 'start_game' }, $('btn-start'
 $('btn-stop').onclick = () => runAction({ action: 'stop_game' }, $('btn-stop'));
 $('btn-recover').onclick = () => runAction({ action: 'recover_session' }, $('btn-recover'));
 $('btn-roaming').onclick = () => runAction({ action: 'start_roaming' }, $('btn-roaming'));
+$('btn-browse-path').onclick = async () => {
+  const btn = $('btn-browse-path');
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = '等待选择…';
+  try {
+    const res = await callApi('/api/action', 'POST', { action: 'browse_game_path' });
+    if (res.game_path) {
+      lastRenderedGameRoot = '';
+      renderGamePath(res.game_path, false);
+    }
+    toast(res.message || '已完成');
+    setTimeout(refreshStatus, 250);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.textContent = oldText;
+    btn.disabled = false;
+  }
+};
+$('btn-save-path').onclick = async () => {
+  const v = ($('inp-game-path').value || '').trim();
+  if (!v) { toast('请先输入客户端路径，或点击「浏览选择」', true); return; }
+  const btn = $('btn-save-path');
+  btn.disabled = true;
+  try {
+    const res = await callApi('/api/action', 'POST', { action: 'set_game_path', path: v });
+    if (res.game_path) {
+      lastRenderedGameRoot = '';
+      renderGamePath(res.game_path, false);
+    }
+    toast(res.message || '客户端路径已保存');
+    setTimeout(refreshStatus, 250);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+$('btn-reset-path').onclick = async () => {
+  const btn = $('btn-reset-path');
+  btn.disabled = true;
+  try {
+    const res = await callApi('/api/action', 'POST', { action: 'reset_game_path' });
+    if (res.game_path) {
+      lastRenderedGameRoot = '';
+      renderGamePath(res.game_path, false);
+    }
+    toast(res.message || '已恢复默认路径');
+    setTimeout(refreshStatus, 250);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+$('inp-game-path').onkeydown = e => { if (e.key === 'Enter') $('btn-save-path').click(); };
 $('btn-restore-all').onclick = () => runAction({ action: 'quick_restore_all' }, $('btn-restore-all'));
 $('btn-max-idexp').onclick = () => runAction({ action: 'quick_max_identity_exp' }, $('btn-max-idexp'));
 $('btn-max-xinfa').onclick = () => runAction({ action: 'quick_max_xinfa' }, $('btn-max-xinfa'));

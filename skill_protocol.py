@@ -1,5 +1,5 @@
 """Native offline skill protocol helpers. No fabricated skill IDs or auto cast acknowledgements."""
-import struct
+import math,struct
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
@@ -62,6 +62,10 @@ def decode_cast_request(inner):
     ts=sizes[target_type];off=11+ts
     if len(body)<off+17:raise ValueError('shortcast tail')
     direction,level_direction,selected=struct.unpack_from('>ffQ',body,off);off+=16
+    # WeGame 2026-12-23 sends IEEE-754 quiet NaN sentinel (0xfffffe00) in
+    # caster_level_direction for non-targeted (target_type=3) and combo casts.
+    if not math.isfinite(level_direction):level_direction=0.0
+    if not math.isfinite(direction):direction=0.0
     count=body[off];off+=1
     if count>4 or len(body)!=off+count*4:raise ValueError('cast position count/length')
     positions=list(struct.unpack_from('>'+str(count)+'I',body,off))

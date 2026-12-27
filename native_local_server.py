@@ -6,6 +6,7 @@ handlers can answer repeated requests; no external endpoint or JSON wire format.
 from collections import Counter, defaultdict, deque
 import gc
 import json
+import os
 from pathlib import Path
 import select
 import socket
@@ -501,6 +502,11 @@ class LocalServer:
     def _send_response(self,connection,response,session=None,reader=None):
         """One original socket write,or a sealed handler-owned replacement."""
         payload=wire(response) # Codec validation still precedes any send.
+        max_bytes=int(os.environ.get('TD_MAX_FRAME_BYTES') or 0)
+        if max_bytes>0 and len(payload)>max_bytes:
+            self.emit('native_oversize_frame_skipped',mid=hex(int.from_bytes(response[4:8],'big')),length=len(payload),limit=max_bytes)
+            if session is not None:session.response_sent(connection,response)
+            return
         after_write=int.from_bytes(response[4:8],'big') in (0x1d6c,0x3fa,0x5018,0xda3,0x5369,0x492,0x38b6)
         if reader is not None and not after_write:reader.note_response(response)
         if session is None or not session.send_owned_response(connection,response):

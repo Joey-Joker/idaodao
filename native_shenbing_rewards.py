@@ -69,6 +69,13 @@ class ShenbingRewards:
         if type(self.data) is not dict or self.data.get('schema')!=SCHEMA or self.data.get('version')!=1:raise RewardError('invalid_reward_catalog')
         self.rows=self.data['rewards'];self.policies=self.data['item_policies']
         self.items=items if items is not None else json.loads((ROOT/'static/mall/item_catalog.json').read_text(encoding='utf-8'))['items']
+        if data is None and path is None:
+            ov_path=ROOT/'static/shenbing/dabei_shenjian_1223.json'
+            if ov_path.is_file():
+                ov=json.loads(ov_path.read_text(encoding='utf-8'))
+                self.rows.update(ov.get('rewards',{}))
+                self.policies.update(ov.get('reward_item_policies',{}))
+                if items is None:self.items.update(ov.get('items',{}))
 
     def quote(self,reward_id):
         integer(reward_id,1,2**31-1,'reward ID')

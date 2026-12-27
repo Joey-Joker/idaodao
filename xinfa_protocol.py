@@ -144,7 +144,9 @@ def info(progress):
             else:
                 opos=attached.get(si,-1)
             old_slots.append(opos)
-            new_slots.append(npos)
+            # Native 0x45AC receiver (0x32adc30) and 0x45B0 receiver (0x32b1480) both use
+            # 1-based new_bag indices (npos + 1), with 0 meaning empty.
+            new_slots.append(npos+1 if npos>=0 else 0)
         body+=struct.pack('>5h5i',*old_slots,*new_slots)
     bag=progress.get('bag',{})
     if len(bag)>100:raise ValueError('Xinfa bag bound')
@@ -161,6 +163,8 @@ def info(progress):
     from xinfa_tengxin_protocol import milestone_row
     body+=struct.pack('>i',len(milestones))
     body+=b''.join(milestone_row(row) for _,row in sorted(milestones.items(),key=lambda item:int(item[0])))
+    # WeGame 2026-12-23 45AC tail (0x13f13f7 -> 0x13f0740): stXinfa2_slot_growth (5 x 12B slots + iPage_id = 64B).
+    body+=struct.pack('>16i',*([0]*15),progress.get('page',0))
     return response(0x45ac,body)
 
 def combine_scroll_response(item_id,count,error=0):

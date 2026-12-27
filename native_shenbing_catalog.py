@@ -34,6 +34,14 @@ class ShenbingCatalog:
         self.data=copy.deepcopy(data) if data is not None else json.loads(Path(path or DEFAULT_CATALOG).read_text(encoding='utf-8'))
         if self.data.get('schema')!='original-shenbing-resources':_fail('invalid_catalog')
         tables=self.data['tables']
+        if data is None and path is None:
+            overlay_path=HERE/'static/shenbing/dabei_shenjian_1223.json'
+            if overlay_path.is_file():
+                ov=json.loads(overlay_path.read_text(encoding='utf-8'))
+                for k,upd in ov.get('sbl_updates',{}).items():
+                    if k in tables['ShenbingLevelPttTable']:tables['ShenbingLevelPttTable'][k].update(upd)
+                tables['ShenbingLevelPttTable'].update(ov.get('ShenbingLevelPttTable',{}))
+                tables['ZhiliaoLevelPttTable'].update(ov.get('ZhiliaoLevelPttTable',{}))
         self.shenbing={int(k):v for k,v in tables['ShenbingPttTable'].items()}
         self.zhiliao={int(k):v for k,v in tables['ZhiliaoPttTable'].items()}
         self.levels=self._index(tables['ShenbingLevelPttTable'],'m_nShenbingId','m_nShenbingLevel')

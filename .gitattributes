@@ -1,0 +1,18 @@
+# Preserve exact byte-for-byte SHA256 checksums for all game data tables and binary assets across OS/autocrlf settings
+static/**/*.json -text
+static/**/*.jsonl -text
+static/**/*.xml -text
+static/**/*.csv -text
+static/**/*.txt -text
+static/**/*.lua -text
+*.json -text
+*.jsonl -text
+*.xml -text
+*.bin binary
+*.dat binary
+*.pyd binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

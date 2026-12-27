@@ -182,9 +182,11 @@ def quote(context,state,command,now):
     previous=deepcopy(state or initial_state());validate_state(previous);_now(now)
     action=command.get('action')
     if action=='music_stop' or action=='music_mode' and type(command.get('pattern')) is int and command['pattern']==0:
-        stopped=_stop(previous,now,'requested_exit' if action=='music_mode' else 'requested_stop')
-        if action=='music_mode' and not stopped['packets']:stopped['packets']=[protocol.mode_result(0)]
-        return stopped
+        # Native client SwitchMusicModeRsp(0x4fa8, pattern=0) calls MusicWindow::SetVisible(false)
+        # (0x24c4780), which unconditionally sends 0x4fa7(pattern=0) and resets character pose.
+        # Only emit stop/mode_result(0) when actually leaving an active performance mode; echoing
+        # 0x4fa8(0) when already inactive causes an infinite 25Hz ping-pong storm and pose twitching.
+        return _stop(previous,now,'requested_exit' if action=='music_mode' else 'requested_stop')
     checked=reconcile(context,previous,now)
     if checked['packets']:
         # A frame queued in an old map cannot reopen its revoked session.

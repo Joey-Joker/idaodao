@@ -59,9 +59,24 @@ def snapshot(w,request):
     retired_aim=retired(w,e,cast,target,mob)if target else None
     if target and friend is None and remote is None:
         if retired_aim is None:
-            if not cast or not mob:raise ValueError('entry_world_selected_target_unavailable')
-            _mob(mob,_context(w.state),generation=cast['generation'],service_actor_ids=w.c.npcs.by_actor)
-            if target not in w.visible:raise ValueError('entry_world_target_not_visible')
+            req_obj=effective_request(cast) if cast else {}
+            sid=request.get('spell')
+            sel=(e.row(sid) if sid in e.rows else {}).get('selection',{})
+            non_locked=bool(cast and req_obj.get('target_type') not in (1,5) and (sel.get('method',0)!=0 or req_obj.get('target_type')==0))
+            if not cast or not mob:
+                if non_locked:
+                    target=0;mob=None
+                else:
+                    raise ValueError('entry_world_selected_target_unavailable')
+            if target:
+                try:
+                    _mob(mob,_context(w.state),generation=cast['generation'],service_actor_ids=w.c.npcs.by_actor)
+                    if target not in w.visible:raise ValueError('entry_world_target_not_visible')
+                except (ValueError,WorldCombatRejected):
+                    if non_locked:
+                        target=0;mob=None
+                    else:
+                        raise
     position=tuple(sample['physical_position'])+(sample['position'][3],)
     if request.get('spell')==12104001 and not request.get('observe_only'):
         from native_tianxiang_current_source import blood_enabled,blood_aim

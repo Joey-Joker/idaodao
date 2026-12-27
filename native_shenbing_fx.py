@@ -50,6 +50,12 @@ def fulfilled_flags(catalog,plan,progress,command):
     Other transitions retain the caller's unsupported-effect rejection.
     """
     if not any(plan['granted_flags'].get(name) for name in FX_FLAGS):return frozenset()
+    if (plan['source']==dict(table='ShenbingLevelPttTable',row_id=1416)
+        and command==dict(action='levelup_shenbing',value=14)
+        and plan['granted_flags'].get('m_bFxActive')==1
+        and not plan['granted_flags'].get('m_nFxItemId')
+        and not plan['granted_flags'].get('m_nBuffBehaviorId')):
+        return frozenset(('m_bFxActive',))
     if plan['source']!=dict(table='ShenbingLevelPttTable',row_id=1316):return frozenset()
     row=_original_row()
     expected=copy.deepcopy(progress)

@@ -115,7 +115,7 @@ def quote(role,progress,request,wall_now):
         if mid==0x45af:
             pos=request['position'];active_bag=new.get('new_bag',{}) if source else bag;row=active_bag.get(str(pos))
             if not row:raise ValueError('该位置没有已学习心法')
-            if any(active_bag.get(str(p),{}).get('id')==row['id'] for s,p in attached.items() if s!=str(slot)):
+            if any(active_bag.get(str(p),{}).get('id')==row['id'] for s,p in attached.items() if s!=str(slot) and p!=pos):
                 raise ValueError('不能重复装用同一本心法')
             for s,p in list(attached.items()):
                 if p==pos:del attached[s]

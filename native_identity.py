@@ -223,7 +223,7 @@ class Identity:
         self._ready()
         q=performance.quote(self._music_context(),self.performance,command,int(self.clock()))
         self.performance=q['progress']
-        return [*q['packets'],*performance.owned_music(self.state['core'],self.state['activities']['music'])['packets']] if command['action']=='music_mode' else q['packets']
+        return [*q['packets'],*performance.owned_music(self.state['core'],self.state['activities']['music'])['packets']] if command['action']=='music_mode' and command.get('pattern') in (1,2) else q['packets']
     def _body(self,mid,inner):
         body=request_body(mid,inner)
         if int.from_bytes(inner[16:24],'big')!=self.mall.actor:raise ValueError('Identity request owner mismatch')

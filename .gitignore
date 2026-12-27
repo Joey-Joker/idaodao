@@ -21,6 +21,10 @@ tmp/
 role_*.json
 offline_*.json
 session_*.json
+launcher_server.state.json
+!offline_identity_rules.json
+!offline_dungeon_rules.json
+!offline_world_mob_rules.json
 
 # Historical deployment snapshots & backups
 *_deployment_*/
@@ -56,3 +60,7 @@ static/**/*.pkl
 *.dll
 *.sfc
 *.vfs
+# Standalone release artifacts
+!static/shenbing/dabei_shenjian_1223.json
+!releases/*.zip
+!releases/*.cmd

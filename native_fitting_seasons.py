@@ -4,8 +4,9 @@ import hashlib
 import json
 from pathlib import Path
 
+from offline_game_path import resolve_client_exe
+
 HERE = Path(__file__).resolve().parent
-EXE = HERE.parents[1] / 'XVersion/WuXia_Client_dx12.exe'
 EXE_SHA = 'e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063'
 SOURCE = HERE / 'static/dungeons/event_chain/common_logic/Common_169888652.lua'
 SOURCE_SHA = '467f74dcf27671ea3883d19ae5dec5296688bf38582021e50726928e05da441a'
@@ -80,7 +81,8 @@ def processor_source():
 
 
 def build_hook():
-    if hashlib.sha256(EXE.read_bytes()).hexdigest()!=EXE_SHA:
+    exe = resolve_client_exe()
+    if hashlib.sha256(exe.read_bytes()).hexdigest()!=EXE_SHA:
         raise ValueError('神池七期客户端 SHA256 不匹配')
     return (HERE / 'native_fitting_seasons.js').read_text('utf8').replace(
         '__FITTING_SEASONS_CONFIG__',json.dumps(configuration(),separators=(',',':')))

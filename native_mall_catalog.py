@@ -81,6 +81,9 @@ class MallCatalog:
             raise ValueError('Unsupported wardrobe purchase rules')
         self.wardrobe_rules=wardrobe_rules['products']
         self.items=json.loads((root/'item_catalog.json').read_text(encoding='utf-8'))['items']
+        dabei_ov=root.parent/'shenbing/dabei_shenjian_1223.json'
+        if dabei_ov.is_file():
+            self.items.update(json.loads(dabei_ov.read_text(encoding='utf-8')).get('items',{}))
         self.timed_items=json.loads((root/'item_lifetimes.json').read_text(encoding='utf-8'))['items']
         self.policies={}
         for key,r in self.items.items():

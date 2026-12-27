@@ -235,7 +235,7 @@ def before_check(e,row,state,context,packets):
         from native_career_speed_owner import sprint_buff
         # The client can issue its second producer while already airborne
         # from a short jump. Start the actual first phase under that input's ACK.
-        if sprint_buff(e,state,context['scope'],e.clock()):
+        if sprint_buff(e,state,context['scope'],e.clock()) or e.members(state,e.actor,'Group',11015,e.clock()):
             context['career_flight_launch_proxy']=roots(e.profile['id'])[0]
     if flight_stage==1 or context.get('career_flight_launch_proxy'):
         # The idle compensation for regular 大轻功 is not an active flight.
@@ -361,11 +361,23 @@ def apply_transition(e,profile,root,row,state,context,damageplan,packets,changes
         jump_transition(e,root,state,context,packets)
     elif root==1101700 and row['id'] in (1101721,1101731,1101741,1101751):
         clear_chain(e,state,packets)
+    elif root==1103200 and row['id']==1103200:
+        from native_career_flight import learned_flight
+        if (not context.get('battle')
+                and (learned_flight(profile) or 1101700 in profile.get('skills',()))
+                and not e.members(state,e.actor,'Group',11015,now)):
+            # 脱战跳跃穿云后授予3秒11028(Group 11015)衔接窗口，使空中按空格可直接触发大轻功/我意凌云；
+            # 落地由 proposed_stop 清理，不触发地面追风步移速投影。
+            e.add_buff(state,e.actor,11028,3000,packets,at=now)
     elif root==1101800 or row.get('career_flight_stage'):
         if row.get('career_flight_stage'):
             state['status']['career_flight_active']=row['career_flight_stage']
             state['status']['career_flight_started_at']=now
             state['status'].pop('career_flight_launch_until',None)
+            if row.get('career_flight_stage')==1:
+                b11028=state.get('buffs',{}).get(str(e.actor),{}).get('11028')
+                if b11028 and b11028.get('until',0)<float('inf'):
+                    e.add_buff(state,e.actor,11028,0,packets,lifetime='scene',at=now)
         for op in _ops(e,row,'CostExtraFunc',state,context):
             values=args(op)
             if op['operation_name']=='ResetPowerRestore' and values[:2]==['EventSource','Mana']:

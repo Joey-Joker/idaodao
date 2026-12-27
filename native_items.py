@@ -129,8 +129,8 @@ def equipment_union(item):
 def item_wire(item):
     """392b8e0 generic item + 392b0e0 normal-item union; creator absent."""
     if item is None:
-        # type0 still has all common fields, then one-byte stNull_item.
-        return bytes(40)
+        # type0 still has all common fields, one-byte stNull_item, plus 12-23 iItem_activity_type/id (8B).
+        return bytes(48)
     equipment = isinstance(item, EquipmentItem)
     if not equipment and item.subtype not in (0, 1, 2, 9, 13, 14, 15, 17):
         raise ValueError('normal item extension is not implemented')
@@ -189,7 +189,8 @@ def item_wire(item):
         from wenxin_item import WIRE_SIZE
         expected+=WIRE_SIZE
     assert len(common) == 39 and len(union) == expected
-    return common + union
+    # WeGame 2026-12-23 stItem::Unpack (0x4c1cfc5..0x4c1cff2) appends iItem_activity_type + iItem_activity_id (>ii).
+    return common + union + bytes(8)
 
 
 def build_update(items=(), clear=(), quiet=True):
@@ -360,10 +361,10 @@ if __name__ == '__main__':
     # Synthetic values test only schemas/state. They are never a default item.
     item = NormalItem(123, 456, 2, 0)
     update = build_update([item])
-    assert len(update) == 83 and update[12:17] == bytes.fromhex('0100000001')
+    assert len(update) == 91 and update[12:17] == bytes.fromhex('0100000001')
     assert update[17:20] == bytes.fromhex('000002')
-    assert len(build_update(clear=[(2, 0)])) == 60
-    assert len(build_update([EquipmentItem(123,456,0,100)])) == 95
+    assert len(build_update(clear=[(2, 0)])) == 68
+    assert len(build_update([EquipmentItem(123,456,0,100)])) == 103
     body = struct.pack('>BBHBIHHHi', 3, 2, 0, 0, 0, 1, 0, 0, 77)
     request = struct.pack('>II', 28+len(body), 0x3e80) + bytes(16) + struct.pack('>I',0x3e80) + body
     use = decode_use(request)

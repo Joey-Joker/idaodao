@@ -131,7 +131,12 @@ class NativePets:
             store.assert_current_save()
             state=self.state;now=int(self.h.clock());changed=[]
             for row in state['owned'].values():
-                if row['status_mask']&pet_lifetime.CARRY_MASK or not row['frozen_time']:
+                if row['status_mask']&pet_lifetime.CARRY_MASK:
+                    if now<row['birth_time']:
+                        row['birth_time']=now;row['frozen_time']=0;changed.append(row)
+                    elif pet_lifetime.elapsed(row,now)>=int(catalog.row(row['type_id'])['original']['iLifeTime']):
+                        pet_lifetime.pause(row,now);changed.append(row)
+                elif not row['frozen_time']:
                     pet_lifetime.pause(row,now);changed.append(row)
             if changed and state!=self.state:
                 # Clock normalization has no new action to receipt or replay.
@@ -316,7 +321,6 @@ class NativePets:
                     pet_lifetime.resume(row,now)
                     state['following']=dict(rid=row['rid'],scene=scene,map_id=mid_map,next_cost=now+interval,last_update=now)
                 else:
-                    pet_lifetime.pause(row,now)
                     state['following']={}
                 packets=[*advance,wire.vitality_notify(row['rid'],row['vitality']),wire.skill_reply(row['rid'],skill,self.h.mall.actor),info_sync(row)]
             return self._commit(state,'pet_'+command['action'],command,inner,packets=packets)
@@ -341,15 +345,16 @@ class NativePets:
         # No retrospective offline/other-scene following. Bounded catch-up only
         # for the active owner's verified current connection/scene.
         if now-follow['last_update']>120:same=False
+        expired=False
         if same and not cancel:
             interval,amount=_follow_terms()
             while now>=follow['next_cost']:
                 at=follow['next_cost'];row['vitality']=vitality_state.advance(row['vitality'],at,[])
                 if row['vitality']['current']<amount:cancel=True;break
                 row['vitality']=vitality_state.consume(row['vitality'],amount,at,[]);follow['next_cost']+=interval;changed=True
-            if pet_lifetime.elapsed(row,now)>=int(catalog.row(row['type_id'])['original']['iLifeTime']):cancel=True
+            if pet_lifetime.elapsed(row,now)>=int(catalog.row(row['type_id'])['original']['iLifeTime']):cancel=True;expired=True
         if cancel or not same:
-            pet_lifetime.pause(row,now if same else follow['last_update'])
+            if expired:pet_lifetime.pause(row,now if same else follow['last_update'])
             state['following']={};packets.append(wire.skill_reply(row['rid'],90041,self.h.mall.actor));changed=True
             packets.append(info_sync(row))
         else:follow['last_update']=now

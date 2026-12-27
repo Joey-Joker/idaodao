@@ -3,7 +3,8 @@ param(
     [switch]$Stop,
     [switch]$Recover,
     [switch]$NativeServer,
-    [string]$PythonPath = 'E:\Python315\python.exe'
+    [string]$PythonPath = '',
+    [string]$GameRoot = ''
 )
 $ErrorActionPreference = 'Stop'
 $taskSessionLog = $null
@@ -14,6 +15,24 @@ try {
     }
     if (-not $Stop -and -not $Recover -and -not $CandidatePath) {
         throw 'Explicit -CandidatePath is required. No old experimental candidate is selected automatically.'
+    }
+    if (-not $PythonPath -or -not (Test-Path -LiteralPath $PythonPath)) {
+        $bundledPy = Join-Path $PSScriptRoot '..\..\runtime\python\python.exe'
+        if (Test-Path -LiteralPath $bundledPy) {
+            $PythonPath = $bundledPy
+        } elseif (Test-Path -LiteralPath 'E:\Python315\python.exe') {
+            $PythonPath = 'E:\Python315\python.exe'
+        } else {
+            $cmd = Get-Command python -ErrorAction SilentlyContinue
+            if ($cmd) { $PythonPath = $cmd.Source }
+            else {
+                $pyCmd = Get-Command py -ErrorAction SilentlyContinue
+                if ($pyCmd) { $PythonPath = (& $pyCmd.Source -3 -c "import sys; print(sys.executable)").Trim() }
+            }
+        }
+    }
+    if (-not $PythonPath -or -not (Test-Path -LiteralPath $PythonPath)) {
+        throw 'Python 3 executable not found. Install Python 3 or pass -PythonPath.'
     }
     $PythonPath = (Resolve-Path -LiteralPath $PythonPath).Path
     $worker = Join-Path $PSScriptRoot 'offline_prototype.py'
@@ -31,6 +50,10 @@ try {
     if ($NativeServer) {
         if ($Stop -or $Recover) { throw '-NativeServer is only valid for startup.' }
         $workerArgs += '--native-server'
+    }
+    if ($GameRoot) {
+        if ($Stop -or $Recover) { throw '-GameRoot is only valid for startup.' }
+        $workerArgs += @('--game-root', $GameRoot)
     }
     # Native stderr is retained as ordinary text, even when this window is hidden.
     # Continue here only prevents PowerShell 5 from terminating on a redirected

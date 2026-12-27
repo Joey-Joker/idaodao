@@ -29,6 +29,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from offline_game_path import inspect_game_root, resolve_client_exe, resolve_game_root, save_game_root
+
+os.environ.setdefault('TD_FAST_MOVEMENT', '1')
+
 HERE = Path(__file__).resolve().parent
 GAME_ROOT = HERE.parent.parent
 STATE_FILE = HERE / 'launcher_server.state.json'
@@ -589,10 +593,148 @@ def _collect_status(embedded_gm, portal_proxy):
         'launch_step': stage_info['step'],
         'role': roles[0] if roles else None,
         'roles': roles,
+        'game_path': inspect_game_root(),
         'git': _git_info(),
         'has_bg': BG_IMAGE.exists(),
         'ts': time.time(),
     }
+
+
+def _console_python_exe():
+    exe = Path(sys.executable)
+    if exe.name.lower() == 'pythonw.exe':
+        sibling = exe.with_name('python.exe')
+        if sibling.is_file():
+            return str(sibling)
+    return str(exe)
+
+
+def _verify_client_exe():
+    info = inspect_game_root()
+    if not info['exists']:
+        raise ValueError(
+            f"未找到游戏客户端：{info['exe_path']}\n"
+            f"请在总控台「客户端路径」中手动选择已安装的天刀目录或 XVersion\\WuXia_Client_dx12.exe"
+        )
+    if not info['supported']:
+        raise ValueError(
+            f"客户端版本不匹配，无法注入启动！当前 WuXia_Client_dx12.exe SHA256={info['sha256_short']}…，"
+            f"已适配版本：2026-10-26 归档版 / WeGame 2026-12-23 版"
+        )
+    return info
+
+
+def _find_console_hwnd():
+    user32 = ctypes.windll.user32
+    fg = user32.GetForegroundWindow()
+    buf = ctypes.create_unicode_buffer(256)
+    if fg:
+        user32.GetWindowTextW(fg, buf, 256)
+        if '天涯明月刀' in buf.value:
+            return fg
+    found = []
+    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def _cb(hwnd, _lp):
+        if user32.IsWindowVisible(hwnd):
+            user32.GetWindowTextW(hwnd, buf, 256)
+            if '一体化江湖总控台' in buf.value:
+                found.append(hwnd)
+                return False
+        return True
+    user32.EnumWindows(WNDENUMPROC(_cb), 0)
+    return found[0] if found else (fg or 0)
+
+
+def _browse_client_exe_dialog():
+    from ctypes import wintypes
+
+    cur_root = resolve_game_root()
+    init_dir = cur_root / 'XVersion'
+    if not init_dir.is_dir():
+        init_dir = cur_root if cur_root.is_dir() else Path.home()
+
+    owner_hwnd = _find_console_hwnd()
+    dlg_title = '选择天涯明月刀客户端主程序 (WuXia_Client_dx12.exe)'
+    result_holder = {'path': '', 'done': False}
+
+    class OPENFILENAMEW(ctypes.Structure):
+        _fields_ = [
+            ('lStructSize', wintypes.DWORD),
+            ('hwndOwner', wintypes.HWND),
+            ('hInstance', wintypes.HINSTANCE),
+            ('lpstrFilter', wintypes.LPCWSTR),
+            ('lpstrCustomFilter', wintypes.LPWSTR),
+            ('nMaxCustFilter', wintypes.DWORD),
+            ('nFilterIndex', wintypes.DWORD),
+            ('lpstrFile', wintypes.LPWSTR),
+            ('nMaxFile', wintypes.DWORD),
+            ('lpstrFileTitle', wintypes.LPWSTR),
+            ('nMaxFileTitle', wintypes.DWORD),
+            ('lpstrInitialDir', wintypes.LPCWSTR),
+            ('lpstrTitle', wintypes.LPCWSTR),
+            ('Flags', wintypes.DWORD),
+            ('nFileOffset', wintypes.WORD),
+            ('nFileExtension', wintypes.WORD),
+            ('lpstrDefExt', wintypes.LPCWSTR),
+            ('lCustData', wintypes.LPARAM),
+            ('lpfnHook', ctypes.c_void_p),
+            ('lpTemplateName', wintypes.LPCWSTR),
+            ('pvReserved', ctypes.c_void_p),
+            ('dwReserved', wintypes.DWORD),
+            ('FlagsEx', wintypes.DWORD),
+        ]
+
+    def _raise_dialog_topmost():
+        user32 = ctypes.windll.user32
+        user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user32.FindWindowW.restype = wintypes.HWND
+        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        user32.SetWindowPos.restype = wintypes.BOOL
+        user32.AllowSetForegroundWindow(0xFFFFFFFF)
+        HWND_TOPMOST = ctypes.c_void_p(-1)
+        SWP_FLAGS = 0x0001 | 0x0002 | 0x0040  # NOSIZE | NOMOVE | SHOWWINDOW
+        deadline = time.monotonic() + 3.0
+        while not result_holder['done'] and time.monotonic() < deadline:
+            hwnd = user32.FindWindowW('#32770', dlg_title)
+            if hwnd:
+                user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_FLAGS)
+                user32.BringWindowToTop(hwnd)
+                user32.SetForegroundWindow(hwnd)
+                return
+            time.sleep(0.04)
+
+    def _run_sta():
+        ole32 = ctypes.windll.ole32
+        comdlg32 = ctypes.windll.comdlg32
+        comdlg32.GetOpenFileNameW.argtypes = [ctypes.POINTER(OPENFILENAMEW)]
+        comdlg32.GetOpenFileNameW.restype = wintypes.BOOL
+        hr = ole32.CoInitializeEx(None, 2)  # COINIT_APARTMENTTHREADED
+        try:
+            file_buf = ctypes.create_unicode_buffer(32768)
+            flt = '天刀客户端 (WuXia_Client_dx12.exe)\0WuXia_Client_dx12.exe\0可执行文件 (*.exe)\0*.exe\0\0'
+            ofn = OPENFILENAMEW()
+            ofn.lStructSize = ctypes.sizeof(OPENFILENAMEW)
+            ofn.hwndOwner = owner_hwnd or None
+            ofn.lpstrFilter = flt
+            ofn.nFilterIndex = 1
+            ofn.lpstrFile = ctypes.cast(file_buf, wintypes.LPWSTR)
+            ofn.nMaxFile = len(file_buf)
+            ofn.lpstrInitialDir = str(init_dir)
+            ofn.lpstrTitle = dlg_title
+            # OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+            ofn.Flags = 0x00080000 | 0x00001000 | 0x00000800 | 0x00000008
+            threading.Thread(target=_raise_dialog_topmost, daemon=True).start()
+            if comdlg32.GetOpenFileNameW(ctypes.byref(ofn)):
+                result_holder['path'] = file_buf.value.strip()
+        finally:
+            result_holder['done'] = True
+            if hr in (0, 1):
+                ole32.CoUninitialize()
+
+    t = threading.Thread(target=_run_sta, daemon=True)
+    t.start()
+    t.join(timeout=180)
+    return result_holder['path']
 
 
 def _perform_action(action, payload, embedded_gm):
@@ -600,11 +742,13 @@ def _perform_action(action, payload, embedded_gm):
         procs = _running_processes()
         if any(str(p.get('Name', '')).lower().startswith('wuxia') or 'offline_prototype' in str(p.get('CommandLine', '')).lower() for p in procs):
             return {'message': '本地离线游戏已在运行中，请勿重复启动'}
+        client_info = _verify_client_exe()
         _verify_candidate_dat()
+        py_exe = _console_python_exe()
         # Silent auto-recovery for any crashed leftover session
         try:
             subprocess.run(
-                [sys.executable, '-B', str(HERE / 'offline_prototype.py'), '--recover'],
+                [py_exe, '-B', str(HERE / 'offline_prototype.py'), '--recover'],
                 cwd=str(HERE),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -617,6 +761,8 @@ def _perform_action(action, payload, embedded_gm):
             '-NoProfile', '-ExecutionPolicy', 'RemoteSigned',
             '-File', f'"{START_PS1}"',
             '-CandidatePath', f'"{CANDIDATE_DAT}"',
+            '-PythonPath', f'"{py_exe}"',
+            '-GameRoot', f'"{client_info["game_root"]}"',
         ]
         if action == 'start_game':
             ps_args.append('-NativeServer')
@@ -626,10 +772,11 @@ def _perform_action(action, payload, embedded_gm):
 
     if action == 'stop_game':
         ps_exe = str(Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe')
+        py_exe = _console_python_exe()
         if START_PS1.is_file():
             try:
                 subprocess.run(
-                    [ps_exe, '-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File', str(START_PS1), '-Stop'],
+                    [ps_exe, '-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File', str(START_PS1), '-Stop', '-PythonPath', py_exe],
                     cwd=str(HERE),
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
@@ -753,15 +900,50 @@ def _perform_action(action, payload, embedded_gm):
         src.unlink()
         return {'message': f'已删除备份：{name}'}
 
+    if action == 'set_game_path':
+        procs = _running_processes()
+        if any(str(p.get('Name', '')).lower().startswith('wuxia') or 'offline_prototype' in str(p.get('CommandLine', '')).lower() for p in procs):
+            raise ValueError('游戏或离线服务正在运行，请先点击「安全停止」后再修改客户端路径')
+        raw_path = str(payload.get('path', '')).strip()
+        info = save_game_root(raw_path)
+        return {
+            'message': f"客户端路径已保存（{info['build_label']}）：{info['game_root']}",
+            'game_path': info,
+        }
+
+    if action == 'reset_game_path':
+        procs = _running_processes()
+        if any(str(p.get('Name', '')).lower().startswith('wuxia') or 'offline_prototype' in str(p.get('CommandLine', '')).lower() for p in procs):
+            raise ValueError('游戏或离线服务正在运行，请先点击「安全停止」后再重置客户端路径')
+        info = save_game_root(None)
+        return {
+            'message': f"已恢复默认客户端目录：{info['game_root']}",
+            'game_path': info,
+        }
+
+    if action == 'browse_game_path':
+        procs = _running_processes()
+        if any(str(p.get('Name', '')).lower().startswith('wuxia') or 'offline_prototype' in str(p.get('CommandLine', '')).lower() for p in procs):
+            raise ValueError('游戏或离线服务正在运行，请先点击「安全停止」后再选择客户端路径')
+        picked = _browse_client_exe_dialog()
+        if not picked:
+            return {'cancelled': True, 'message': '已取消选择客户端路径', 'game_path': inspect_game_root()}
+        info = save_game_root(picked)
+        return {
+            'message': f"已选择客户端（{info['build_label']}）：{info['game_root']}",
+            'game_path': info,
+        }
+
     if action == 'open_folder':
         which = payload.get('which', 'root')
+        active_root = resolve_game_root()
         mapping = {
-            'root': GAME_ROOT,
+            'root': active_root,
             'saves': HERE,
             'backups': BACKUPS_DIR,
             'logs': SESSIONS_DIR,
         }
-        target_dir = mapping.get(which, GAME_ROOT)
+        target_dir = mapping.get(which, active_root)
         target_dir.mkdir(parents=True, exist_ok=True)
         os.startfile(str(target_dir))
         return {'message': f'已在资源管理器打开：{target_dir.name}'}

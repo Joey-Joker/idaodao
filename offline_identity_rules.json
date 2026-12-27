@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "enabled": true,
+  "policy": "offline-original-cost-identity-v1",
+  "active": [
+    "original_identity_core",
+    "vitality_original_level_cap_once",
+    "original_daily_literal_recovery",
+    "original_cost_cooking",
+    "weighted_base_manufacturing",
+    "identity_equipment_container7",
+    "owned_free_performance",
+    "owned_learned_solo_original_music",
+    "local_original_area_fishing",
+    "original_atlas_with_scoped_local_conditions",
+    "owned_arrest_escort",
+    "modern_treasure",
+    "original_point_hunting_capture",
+    "owned_pet_cages_follow",
+    "owned_npc_assassination",
+    "paid_credit_identity_reset",
+    "permanent_and_consumable_cook_boxes",
+    "user_daily_limited_silver_supplies",
+    "owned_private_city_jobs",
+    "owned_local_merchant_allocation",
+    "user_selected_hunting_talents_150",
+    "user_music_complete_self_gain_10_minutes",
+    "user_original_qualified_self_pet_propagation",
+    "owned_pet_rename_release",
+    "user_escort_flag_silver5000_daily10_with_native_ui_proof"
+  ],
+  "continuous_vitality": {
+    "policy": "user-offline-one-percent-cap-per-minute-v1",
+    "period_seconds": 60,
+    "original_maximum": true,
+    "fraction_numerator": 1,
+    "fraction_denominator": 100
+  },
+  "vitality_medicines": "original_amounts_original_day_week_limits_server_cd200ms",
+  "hunting_precision": {
+    "policy": "offline-user-selected-hunting-base150-additive-native-talent-v1",
+    "critical_base_percent": 150,
+    "bonus_mode": "original_bonus_added_as_percentage_points",
+    "original_probability_and_talent_costs": true
+  },
+  "music_self_gain": {
+    "policy": "offline-music-original-flat-self-completion-v1",
+    "duration_ms": 600000,
+    "song_ids": [
+      1,
+      7,
+      9
+    ],
+    "actual_learned_strengthening": true,
+    "offline_remaining_preserved": true,
+    "activation_and_duration_local_policy": true,
+    "original_flat_buff_values": true
+  },
+  "pet_propagation": {
+    "policy": "offline-original-table-pet-propagation-v1",
+    "original_silver_fee": true,
+    "original_qualification": true,
+    "probability_units": "local-percent",
+    "draw_order": "twins-once-then-independent-child-new-then-parent-fallback",
+    "parent_fallback": "local-uniform-parent",
+    "purity": "parent-mean-floor-original-minimum",
+    "original_purity_maximum_recovered": false,
+    "skills": "offspring-original-pool-on-adoption",
+    "self_actor_pair": "local-owner-in-both-original-fields",
+    "cage_subtype": 17
+  },
+  "user_escort_flag_supply": {
+    "price_silver": 5000,
+    "daily_limit": 10,
+    "user_approved": true,
+    "requires_native_ui_ready": true,
+    "live_native_ui_verified": true
+  },
+  "local_supply_ui": {
+    "enabled": true,
+    "shop_id": 3023,
+    "flag_price_silver": 5000,
+    "flag_daily_limit": 10,
+    "backend_requires_native_ready": true,
+    "native_ui_live_verified": true,
+    "label_mode": "original_system_notice_1343_type28",
+    "verification_evidence": "static/identity/supply_deferred_open_live_qa.json"
+  },
+  "pet_management": {
+    "policy": "offline-pet-management-free-rename-unrecovered-original-fee-v1",
+    "rename_price": 0,
+    "original_rename_fee": "unresolved",
+    "name_max_utf8_bytes": 31,
+    "release_cancels_follow_atomically": true
+  },
+  "pending": [
+    "music_regeneration_aftersound_and_other_terminal_effects",
+    "city_story_social_and_extended_activities",
+    "merchant_extended_branches",
+    "remaining_identity_activities"
+  ],
+  "backup": "D:\\天涯明月刀\\analysis\\codex_takeover\\deployment_backups\\identity_before_first_load_20261101_193146_8bfd8263"
+}

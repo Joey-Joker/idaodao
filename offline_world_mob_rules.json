@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "enabled": true,
+  "policy": "offline-dungeon-combat-v1",
+  "spawns": "original-fixed-auto"
+}

@@ -21,7 +21,7 @@ def project(context,sample):
         raise ValueError('Native actor direction sample identity mismatch')
     if type(fact)is not dict or fact.get('policy')!=POLICY:raise ValueError('Native actor direction provenance missing')
     if fact.get('known')is not True:return out
-    if(fact.get('getter')!=0x1a91640 or fact.get('component_getter')!=0x182d6f0
+    if((fact.get('getter'),fact.get('component_getter')) not in ((0x1a91640,0x182d6f0),(0x15d8800,0x1689410))
        or type(fact.get('direction_mode'))is not int or fact['direction_mode']not in(0,1,2)):
         raise ValueError('Native actor direction getter fields changed')
     values=[]

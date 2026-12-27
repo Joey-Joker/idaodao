@@ -22,13 +22,26 @@ import threading
 import time
 import uuid
 
+from offline_game_path import resolve_game_root
+
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = resolve_game_root()
 RUNS = HERE / 'offline_sessions'
 CLIENT_CONNECT_TIMEOUT = 240  # Cold asset loading can exceed a minute before the first local connection.
 EXE = ROOT / 'XVersion/WuXia_Client_dx12.exe'
 EXPECTED_EXE = 'e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063'
+WEGAME_20261223_EXE = 'ae1ffae2f4baab14b6da011cfde4327e0d909f9c930290f68ef26e3344ea8214'
+SUPPORTED_EXES = frozenset((EXPECTED_EXE, WEGAME_20261223_EXE))
 ORIGINAL = ROOT / 'log/SavedPacket.dat'
+
+
+def _set_active_root(game_root=None):
+    global ROOT, EXE, ORIGINAL
+    ROOT = resolve_game_root(game_root)
+    EXE = ROOT / 'XVersion/WuXia_Client_dx12.exe'
+    ORIGINAL = ROOT / 'log/SavedPacket.dat'
+    os.environ['TIANYA_GAME_ROOT'] = str(ROOT)
+    return ROOT
 PS = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
 K = c.WinDLL('kernel32', use_last_error=True)
 
@@ -197,7 +210,8 @@ def load_record(path):
     token = uuid.UUID(record['token']).hex
     if path.name != token + '.json' or record['group'] != 'Codex-Tianya-Offline-' + token:
         raise RuntimeError('Session record identity mismatch.')
-    if record['root'] != str(ROOT) or record['game_sha256'] != EXPECTED_EXE:
+    record_root = record.get('root')
+    if not isinstance(record_root, str) or not record_root or not Path(record_root).is_absolute() or record['game_sha256'] not in SUPPORTED_EXES:
         raise RuntimeError('Session record belongs to a different installation.')
     for field, name in [('backup', token + '.original.dat'), ('snapshot', token + '.candidate.dat'),
                         ('stop', token + '.stop')]:
@@ -219,22 +233,23 @@ def cleanup(path):
             finally:
                 close(handle)
     errors = []
+    record_original = Path(record['root']) / 'log/SavedPacket.dat'
     if record.get('install_pending'):
         try:
-            current = sha(ORIGINAL) if ORIGINAL.exists() else None
+            current = sha(record_original) if record_original.exists() else None
             if current == record['original_sha256']:
                 record['replay_cleanup'] = 'already_original'
             elif current == record['candidate_sha256']:
                 if record['original_existed']:
                     if sha(record['backup']) != record['original_sha256']:
                         raise RuntimeError('Original backup hash mismatch; refusing restoration.')
-                    tmp = ORIGINAL.with_name('SavedPacket.' + record['token'] + '.restore.tmp')
+                    tmp = record_original.with_name('SavedPacket.' + record['token'] + '.restore.tmp')
                     shutil.copyfile(record['backup'], tmp)
-                    os.replace(tmp, ORIGINAL)
-                    if sha(ORIGINAL) != record['original_sha256']:
+                    os.replace(tmp, record_original)
+                    if sha(record_original) != record['original_sha256']:
                         raise RuntimeError('Restoration hash mismatch.')
                 else:
-                    ORIGINAL.unlink()
+                    record_original.unlink()
                 record['replay_cleanup'] = 'restored'
             else:
                 record['replay_cleanup'] = 'external_change_preserved'
@@ -430,7 +445,8 @@ def client_connected(server, elapsed, exit_code=None):
     return False
 
 
-def run(candidate, supervisor_pid, native_server=False):
+def run(candidate, supervisor_pid, native_server=False, game_root=None):
+    _set_active_root(game_root)
     native_selection=None
     if native_server:
         from native_autoselect_selection import read_selection
@@ -441,8 +457,10 @@ def run(candidate, supervisor_pid, native_server=False):
         raise RuntimeError('Candidate must be a nonempty explicit file inside codex_takeover.')
     if ORIGINAL.parent.resolve() != ROOT.resolve() / 'log':
         raise RuntimeError('Replay directory resolves outside this installation.')
-    if sha(EXE) != EXPECTED_EXE:
+    actual_exe_sha = sha(EXE)
+    if actual_exe_sha not in SUPPORTED_EXES:
         raise RuntimeError('Unsupported client build; no game was launched.')
+    ORIGINAL.parent.mkdir(parents=True, exist_ok=True)
     powershell("$p=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent()); "
                "if (-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator token required' }; "
                "if (@(Get-NetFirewallProfile | Where-Object { -not $_.Enabled }).Count) { throw 'Firewall must already be enabled' }; "
@@ -476,8 +494,11 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
         token = uuid.uuid4().hex
         record_path = RUNS / (token + '.json')
         owner = dict(identity(current_process()), pid=os.getpid())
+        actual_exe_sha = sha(EXE)
+        lite_compat = (actual_exe_sha == WEGAME_20261223_EXE)
         record = dict(token=token, root=str(ROOT), group='Codex-Tianya-Offline-' + token,
-                      owner=owner, supervisor=supervisor_identity, state='preparing', started=time.time(), game_sha256=EXPECTED_EXE,
+                      owner=owner, supervisor=supervisor_identity, state='preparing', started=time.time(), game_sha256=actual_exe_sha,
+                      lite_compat=lite_compat,
                       candidate=str(candidate), candidate_sha256=sha(candidate),
                       snapshot=str(RUNS / (token + '.candidate.dat')),
                       backup=str(RUNS / (token + '.original.dat')), stop=str(RUNS / (token + '.stop')),
@@ -540,7 +561,7 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
         os.replace(temporary, ORIGINAL)
         if sha(ORIGINAL) != record['candidate_sha256']:
             raise RuntimeError('Installed candidate verification failed.')
-        if sha(EXE) != EXPECTED_EXE:
+        if sha(EXE) != actual_exe_sha:
             raise RuntimeError('Client changed during preparation.')
         active_hook = HOOK
         terrain = None
@@ -560,6 +581,10 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
             os.environ.setdefault('TD_DEFERRED_SAVE', '1')
             os.environ.setdefault('TD_FAST_MOVEMENT', '1')
             os.environ.setdefault('TD_PVE_BOSS_AI', '1')
+            if lite_compat:
+                # WeGame 2026-12-23 dev mode: RawSocket 1 MiB capacity + ListenServer UI slot tick + Winsock connect_hook
+                from wegame_1223_hooks import build_hook as wegame_1223_hook
+                os.environ.pop('TD_MAX_FRAME_BYTES', None)
             local_server = LocalServer(record['snapshot'], RUNS / (token+'.server.jsonl'),
                                        lambda emit:create_handlers(record['snapshot'],emit,terrain=terrain.new_bridge(),autoselect_actor=native_actor,team_registry=team_registry,youyu_casts=youyu_casts,player_combat=player_combat))
             terrain=TerrainRoutes(local_server.port)
@@ -570,38 +595,41 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
             charm_images.server = image_server
             record['charm_image_port'] = image_server.port
             if native_selection:record['native_autoselect']=native_selection
-            active_hook = raw_capacity_hook()+'\n'+connect_hook(local_server.port)+'\n'+terrain_hook()
-            active_hook+='\n'+charm_image_hook(image_server.port)
-            from offline_network_clock import build_hook as network_clock_hook
-            active_hook+='\n'+network_clock_hook()
-            from native_fitting_seasons import processor_source as fitting_season_source,build_hook as fitting_season_hook
-            active_hook+='\n'+fitting_season_source()+'\n'+fitting_season_hook()
-            from native_welfare_ui import processor_source as welfare_ui_source
-            active_hook+='\n'+welfare_ui_source()
-            from weather_skill_text_compile import processor_source as weather_skill_text_source
-            active_hook+='\n'+weather_skill_text_source()
-            from native_welfare_news import build_hook as welfare_news_hook
-            active_hook+='\n'+welfare_news_hook()
-            from native_identity import enabled as identity_enabled
-            from identity_ui_compat_hooks import build_hook as identity_ui_hook
-            identity_ui_active=identity_enabled(HERE)
-            active_hook+='\n'+identity_ui_hook(medicine_observe=identity_ui_active,atlas_leaves=identity_ui_active,medicine_arity=identity_ui_active,pet_capacity=identity_ui_active,original_knack_text=True)
-            from native_fumo_client_bridge import build_hook as fumo_client_hook
-            active_hook+='\n'+fumo_client_hook()
-            from native_fumo_entry_bridge import build_hook as fumo_entry_hook
-            active_hook+='\n'+fumo_entry_hook()
-            if identity_ui_active:
-                from identity_supply_ui_native import build_hook as identity_supply_ui_hook
-                active_hook+='\n'+identity_supply_ui_hook()
-            # Existing public exit control, armed only by owned D47 context.
-            # Expanded rules add64 exact events and11611 exit-only/null;
-            # the default still accepts only the original audited five maps.
-            from native_instance_exit_ui import build_hook as instance_exit_hook
-            active_hook+='\n'+instance_exit_hook(HERE)
-            from native_dungeon_intros import enabled as introductions_enabled
-            if introductions_enabled(HERE):
-                active_hook+='\n'+(HERE/'static/dungeons/intro/boss_intro_camera_bridge.js').read_text(encoding='utf-8')
-                active_hook+='''
+            if lite_compat:
+                active_hook = wegame_1223_hook() + '\n' + connect_hook(local_server.port)
+            else:
+                active_hook = raw_capacity_hook()+'\n'+connect_hook(local_server.port)+'\n'+terrain_hook()
+                active_hook+='\n'+charm_image_hook(image_server.port)
+                from offline_network_clock import build_hook as network_clock_hook
+                active_hook+='\n'+network_clock_hook()
+                from native_fitting_seasons import processor_source as fitting_season_source,build_hook as fitting_season_hook
+                active_hook+='\n'+fitting_season_source()+'\n'+fitting_season_hook()
+                from native_welfare_ui import processor_source as welfare_ui_source
+                active_hook+='\n'+welfare_ui_source()
+                from weather_skill_text_compile import processor_source as weather_skill_text_source
+                active_hook+='\n'+weather_skill_text_source()
+                from native_welfare_news import build_hook as welfare_news_hook
+                active_hook+='\n'+welfare_news_hook()
+                from native_identity import enabled as identity_enabled
+                from identity_ui_compat_hooks import build_hook as identity_ui_hook
+                identity_ui_active=identity_enabled(HERE)
+                active_hook+='\n'+identity_ui_hook(medicine_observe=identity_ui_active,atlas_leaves=identity_ui_active,medicine_arity=identity_ui_active,pet_capacity=identity_ui_active,original_knack_text=True)
+                from native_fumo_client_bridge import build_hook as fumo_client_hook
+                active_hook+='\n'+fumo_client_hook()
+                from native_fumo_entry_bridge import build_hook as fumo_entry_hook
+                active_hook+='\n'+fumo_entry_hook()
+                if identity_ui_active:
+                    from identity_supply_ui_native import build_hook as identity_supply_ui_hook
+                    active_hook+='\n'+identity_supply_ui_hook()
+                # Existing public exit control, armed only by owned D47 context.
+                # Expanded rules add64 exact events and11611 exit-only/null;
+                # the default still accepts only the original audited five maps.
+                from native_instance_exit_ui import build_hook as instance_exit_hook
+                active_hook+='\n'+instance_exit_hook(HERE)
+                from native_dungeon_intros import enabled as introductions_enabled
+                if introductions_enabled(HERE):
+                    active_hook+='\n'+(HERE/'static/dungeons/intro/boss_intro_camera_bridge.js').read_text(encoding='utf-8')
+                    active_hook+='''
 (() => {
  const previousNpcTick=globalThis.__offlineNpcTerrainTick;
  globalThis.__offlineNpcTerrainTick=()=>{
@@ -610,10 +638,10 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
  };
 })();
 '''
-            # ListenServer suppresses the slot rendering loop. Restore only
-            # that call site's result after this verified build decrypts it.
-            ui_repair=(HERE/'static/items/repair_listen_ui_tick.js').read_text(encoding='utf-8')
-            active_hook+='''
+                # ListenServer suppresses the slot rendering loop. Restore only
+                # that call site's result after this verified build decrypts it.
+                ui_repair=(HERE/'static/items/repair_listen_ui_tick.js').read_text(encoding='utf-8')
+                active_hook+='''
 let uiRepairAttempts=0;
 function installOwnedUiRepair(){
  const b=Process.getModuleByName('WuXia_Client_dx12.exe').base;
@@ -624,8 +652,8 @@ function installOwnedUiRepair(){
 }
 setTimeout(installOwnedUiRepair,1000);
 '''
-            npc_talk_repair=(HERE/'static/npc/repair_talk_exit.js').read_text(encoding='utf-8')
-            active_hook+='''
+                npc_talk_repair=(HERE/'static/npc/repair_talk_exit.js').read_text(encoding='utf-8')
+                active_hook+='''
 let npcTalkRepairAttempts=0;
 function installOwnedNpcTalkRepair(){
  const b=Process.getModuleByName('WuXia_Client_dx12.exe').base;
@@ -636,10 +664,10 @@ function installOwnedNpcTalkRepair(){
 }
 setTimeout(installOwnedNpcTalkRepair,1000);
 '''
-            active_hook += '\n' + __import__('native_dungeon_transport_probe').build_hook(HERE)
-            active_hook += '\n' + __import__('native_dungeon_skill_probe').build_hook(HERE)
-            if (HERE / 'dungeon_wall_probe.flag').is_file():
-                active_hook += '\n' + (HERE / 'static/dungeons/barrier/native_wall_probe_20261116.js').read_text(encoding='utf-8')
+                active_hook += '\n' + __import__('native_dungeon_transport_probe').build_hook(HERE)
+                active_hook += '\n' + __import__('native_dungeon_skill_probe').build_hook(HERE)
+                if (HERE / 'dungeon_wall_probe.flag').is_file():
+                    active_hook += '\n' + (HERE / 'static/dungeons/barrier/native_wall_probe_20261116.js').read_text(encoding='utf-8')
             record['local_server_port'] = local_server.port
             save(record_path, record)
         powershell("if (Get-Process -Name WuXia_Client_dx12,WuXia_Client_x64 -ErrorAction SilentlyContinue) { throw 'Another game started during preparation' }")
@@ -797,6 +825,7 @@ def main():
     actions.add_argument('--watchdog', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--supervisor-pid', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--native-server', action='store_true')
+    parser.add_argument('--game-root', type=Path, default=None)
     args = parser.parse_args()
     if args.stop:
         stop_session()
@@ -825,7 +854,7 @@ def main():
             young, middle, old = thresholds
             gc.set_threshold(max(young, 16_000), max(middle, 30), max(old, 40))
         try:
-            run(args.candidate, args.supervisor_pid, args.native_server)
+            run(args.candidate, args.supervisor_pid, args.native_server, game_root=args.game_root)
         finally:
             if thresholds is not None:
                 if not frozen_before and gc.get_freeze_count():

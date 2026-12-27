@@ -80,9 +80,14 @@ def build_actor_row(role,*,island_profit=(0,0,0),island_investment=()):
     investments = struct.pack('>Q8xi', pool, len(island_investment))
     investments += b''.join(struct.pack('>iQii', identity, amount, 0, 0)
                             for identity, amount in island_investment)
+    # WeGame 2026-12-23 extended codec additions:
+    # 1) stTeji_info (0x13f7320) gained stSkill_switch (0x13f7010: u8 + u16 = 3 zero bytes when empty),
+    #    which sits inside the all-zero span between stPet_info (offset 453) and stClan_info (offset 648).
+    # 2) extended tail (0x13fbe5c) gained bSkill_skin_num (u8 = 0) after stHeal_info.
+    ext_mid = _EXTENDED[429:550] + b'\x00\x00\x00' + _EXTENDED[550:670]
     extended=(_EXTENDED[:1]+model[48:]+_EXTENDED[217:239]+fields.family+fields.union+
-              _EXTENDED[322:413]+fields.alliance+_EXTENDED[429:670]+investments+
-              struct.pack('>qqi',*island_profit)+_EXTENDED[710:])
+              _EXTENDED[322:413]+fields.alliance+ext_mid+investments+
+              struct.pack('>qqi',*island_profit)+_EXTENDED[710:]+b'\x00')
     return basic+extended
 
 def build(actor,role,*,island_profit=(0,0,0),island_investment=()):
