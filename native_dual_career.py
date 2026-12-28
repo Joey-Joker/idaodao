@@ -2,6 +2,7 @@
 from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
+import os
 
 from career_transfer_protocol import decode_dual_career_request, dual_career_result
 from career_transfer_rules import TRANSFER_REJECTED, qualification_issue, transfer_genders
@@ -34,10 +35,32 @@ ISSUES = {
 }
 
 
+RELAXED_CD_SECONDS = 5
+
+
+def _offline_relaxed():
+    return os.environ.get('TD_FAST_MOVEMENT') == '1'
+
+
+def _projected_cd_timestamp(ts, raw_cd, now):
+    if not _offline_relaxed() or not ts:
+        return ts
+    if now < ts + RELAXED_CD_SECONDS:
+        return max(0, ts + RELAXED_CD_SECONDS - raw_cd)
+    return max(0, now - raw_cd - 1)
+
+
 def snapshot(role, state, now):
     data = state.dual_career or initial(role['career'])
+    cfg = rules()
+    projected = dict(
+        data,
+        switches=weekly_count(data, now),
+        switch_at=_projected_cd_timestamp(data['switch_at'], cfg.switch_cd_raw, now),
+        selected_at=_projected_cd_timestamp(data['selected_at'], cfg.reselect_cd_raw, now),
+    )
     # 经脉、诀要由各自的同步包下发。没有来源的附加记录保留为空。
-    return build_dual_career_sync(dict(data,switches=weekly_count(data,now)),
+    return build_dual_career_sync(projected,
         field_04=0,rows_0c=(),pairs_6738=(),pairs_19fbc=(),bytes_1a218=b'',
         jingmai=(0,dict(page=0,pages=[],selections=[],nodes=[])),
         knack=(0,dict(active=0,pages=[])),knack_records=())
@@ -45,7 +68,11 @@ def snapshot(role, state, now):
 
 def _at_teacher(session):
     world = session.npcs
-    if not session.scene_ready or not world or world.map_id not in (10010,10012):
+    if not session.scene_ready or not world:
+        return False
+    if _offline_relaxed():
+        return True
+    if world.map_id not in (10010,10012):
         return False
     if session.travel.location['map_id'] != world.map_id:
         return False
@@ -67,7 +94,12 @@ def _busy(session):
 
 def _check(issues):
     if issues:
-        raise ValueError(ISSUES[issues[0]])
+        code = issues[0]
+        if _offline_relaxed() and code == 'switch_cd':
+            raise ValueError('切换门派尚在 5 秒调息中，请稍后再试。')
+        if _offline_relaxed() and code == 'reselect_cd':
+            raise ValueError('修习后需等待 5 秒才能清除辅门派，请稍后再试。')
+        raise ValueError(ISSUES[code])
 
 
 def _switch(session,store,role,roles,target,now,base_profile_for):
@@ -91,8 +123,10 @@ def apply(session,mid,inner,choice,now,base_profile_for):
     state = store.state
     roles = load_roles(session.roles.store) or []
     role = next((r for r in roles if r['actor_id']==store.actor),None)
-    if role!=session.role:
+    if role is None or {k:v for k,v in role.items() if k!='last_login'}!={k:v for k,v in session.role.items() if k!='last_login'}:
         raise ValueError('角色资料已变更，请重新登录。')
+    if 'last_login' in role:
+        session.role['last_login'] = role['last_login']
     cfg = rules()
     level = role['level']
     if level<cfg.level:
@@ -113,7 +147,7 @@ def apply(session,mid,inner,choice,now,base_profile_for):
         if issue:=qualification_issue(dict(role,career=main),state,now):
             raise ValueError(issue[1].replace('转职前','衍武前'))
     slots = len(data['unlocks'])+1
-    cooldown = now<data['switch_at']+cfg.switch_cd_raw
+    cooldown = (bool(data['switch_at']) and now<data['switch_at']+RELAXED_CD_SECONDS) if _offline_relaxed() else now<data['switch_at']+cfg.switch_cd_raw
     target = choice if choice in transfer_genders() else None
     if mid==SWITCH:
         if target==active:
@@ -130,8 +164,9 @@ def apply(session,mid,inner,choice,now,base_profile_for):
                  if item.container==2 and item.expire_time>now]
         pills = sum(item.count for item in valid)
         if clearing:
+            reselect_cd = (bool(data['selected_at']) and now<data['selected_at']+RELAXED_CD_SECONDS) if _offline_relaxed() else now<data['selected_at']+cfg.reselect_cd_raw
             _check(clear_blockers(cfg,level=level,main=main,active=active,learned=learned,
-                switch_cd_active=cooldown,reselect_cd_active=now<data['selected_at']+cfg.reselect_cd_raw,
+                switch_cd_active=cooldown,reselect_cd_active=reselect_cd,
                 usable_pills=pills))
         else:
             _check(unlock_blockers(cfg,level=level,at_career_limit=slots>=len(transfer_genders())-1,usable_pills=pills))
@@ -166,7 +201,7 @@ def handle(session,mid,inner,base_profile_for):
         actor,*arguments = decode_dual_career_request(mid,inner)
     except ValueError:
         return []
-    if actor!=session.role['actor_id']:
+    if actor!=session.role['actor_id'] and not (_offline_relaxed() and actor==0):
         teacher = session.npcs.by_actor.get(actor) if session.npcs else None
         if not teacher or teacher['template_id']!=rules().npc_id:
             return []

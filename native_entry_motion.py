@@ -38,7 +38,7 @@ def build(packet,points,direction,behavior=FORWARD_BEHAVIOR):
         struct.pack_into('>I',result,0,len(result));result=bytes(result)
     return result
 
-def common_geometry(phase):
+def common_geometry(phase,*,career=None):
     """Original Soar A/B offsets; other geometry is explicit offline policy.
 
     Original virtual speed/650 scaling and collision are not recovered here.
@@ -49,7 +49,7 @@ def common_geometry(phase):
     flight=next((op for op in ops if op.get('career_flight_stage') and op['operation'] in ('Soar','ExportPath')),None)
     if flight:
         from native_career_flight import geometry
-        return geometry(flight)
+        return geometry(flight,career=career,root=phase.get('root'))
     if phase['root']==1103200 and any(op['operation'] in ('Ascend','Slide') for op in ops):
         if os.environ.get('TD_FAST_MOVEMENT')=='1':
             ascend=next((op for op in ops if op['operation']=='Ascend'),None)
@@ -154,9 +154,9 @@ def prepare(r,packet,phase,context):
             raise ValueError('Exact original short hop phase required')
         return constrain_native(r,packet,dict(pending=False,packet=soar_packet(packet,60),issued_motion=False,
             air_seconds=0.,first_jump_native45=True))
-    geometry=common_geometry(phase)
-    if phase['kind']!='default':return None
     e=controller(r)
+    geometry=common_geometry(phase,career=e.profile['id'] if e is not None else None)
+    if phase['kind']!='default':return None
     from native_career_described_motion import LIYUAN,liyuan_backstep
     from fashion_star_stack import LEAVE as STAR_LEAVE, EXIT_ROLL
     liyuan=(phase['root']==phase['skill']==LIYUAN and phase['ordinal']==1

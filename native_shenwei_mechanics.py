@@ -4,7 +4,7 @@ Exact current UI percentages/times take precedence. Missing numbers use the
 declared local rules below; no synthetic Buff IDs or hidden cast grants.
 Basic/native motion and already-projected Knack scalars stay with their owners.
 """
-import math,struct
+import math,os,struct
 from native_career_mechanic_state import Draft,profile_fingerprint
 import native_shenwei_fusion as fusion
 
@@ -98,6 +98,11 @@ def evaluate(event,profile,state,context):
         if root==15305001 and d.selected(15305200):
             d.set_status('tiger_qisha_instant_sky',25)
         if root==15305001 and back and back['source']!=fusion.QISHA:d.modify('description_distance_max_cm',2500,operation='replace')
+        if root==15305001 and os.environ.get('TD_FAST_MOVEMENT')=='1' and c.get('target'):
+            tiger_max=2500 if (back and back['source']!=fusion.QISHA) else (2000 if d.selected(15305100) else 1500)
+            d.action('movement',feature='tiger.approach',mode='rush_to_target',target=c['target'],
+                     maximum_range_cm=tiger_max,stop_distance_cm=200,
+                     provenance='visible_description; original 153060 dashType=0 distance=200')
         if root in(15310001,15311001):
             d.modify('allow_while_suppressed',1,operation='replace');d.modify('allow_airborne',1,operation='replace')
         if back and root not in(15308001,15310001)and(back['source']!=fusion.POJUN or root in fusion.GUNS):
@@ -121,6 +126,10 @@ def evaluate(event,profile,state,context):
             index=cloud['index']if cloud else 0
             d.action('select_stage',skill=children[index],original_entry=root,
                      stage_index=index+1,source='original declared five-element vector')
+            if os.environ.get('TD_FAST_MOVEMENT')=='1' and c.get('target'):
+                d.action('movement',feature='cloud.approach',mode='rush_to_target',target=c['target'],
+                         maximum_range_cm=1300 if index==4 else 500,stop_distance_cm=140,
+                         provenance='visible_description; Yunlong target snap')
             d.set_status(_cast_tag(c),10,cloud_final=index==4)
             if back and back['source']==fusion.POJUN:
                 d.modify('longgang_cloud',1,operation='replace')
@@ -131,8 +140,10 @@ def evaluate(event,profile,state,context):
                 d.action('expose_recast',skill=root,seconds=3,remaining_steps=4-index)
             else:
                 d.remove_status('cloud_combo');d.action('restore_skill_cooldown',skill=root)
+        fulong_stage=0
         if root==15306001:
             old=d.status('fulong_combo');index=old['index']if old else 0
+            fulong_stage=index+1
             row=next(r for r in profile['resources']['rows']if r['id']==root)
             children=row['subSkills']['values']
             if len(children)!=2:raise ValueError('Original Fulong two-stage vector required')
@@ -140,11 +151,24 @@ def evaluate(event,profile,state,context):
             d.set_status(_cast_tag(c),10,fulong_percent=2 if index==0 else 4)
             if index==0:d.set_status('fulong_combo',3,index=1)
             else:d.remove_status('fulong_combo')
-        if root in(15304001,15305001,15306001,15314001):
+        if root in(15304001,15305001,15306001,15314001) and not (os.environ.get('TD_FAST_MOVEMENT')=='1' and root==15306001 and fulong_stage==1):
+            prev_follow=d.status('dragon_followup')
+            recent_liefeng=d.status('liefeng_recent')
             d.cooldown(15303001,reset=True)
             ready=d.now+(0 if d.selected(15304100)else .5)if root==15304001 else d.now
             window=LOCAL['channel_base_seconds']+(2 if d.selected(15304200)else 0)+3 if root==15304001 else 3
-            d.set_status('dragon_followup',window,from_skill=root,ready_at=ready)
+            extra_follow={}
+            if os.environ.get('TD_FAST_MOVEMENT')=='1':
+                if root==15314001:
+                    d.set_status('liefeng_recent',3)
+                    if prev_follow and prev_follow.get('from_skill') in (15304001,15305001,15306001):
+                        extra_follow['cross_ready']=True
+                else:
+                    if recent_liefeng or (prev_follow and prev_follow.get('from_skill')==15314001):
+                        extra_follow['cross_ready']=True
+                    if fulong_stage:
+                        extra_follow['fulong_stage']=fulong_stage
+            d.set_status('dragon_followup',window,from_skill=root,ready_at=ready,**extra_follow)
         if root==15304001:
             length=LOCAL['channel_base_seconds']+(2 if d.selected(15304200)else 0)
             d.action('channel_schedule',skill=root,seconds=length,interval_seconds=.5,
@@ -152,7 +176,12 @@ def evaluate(event,profile,state,context):
         if root==15303001:
             previous=d.status('dragon_followup');from_skill=previous['from_skill']if previous else 0
             if previous and d.now<previous['ready_at']:raise ValueError('Jifeng followup before first LOCAL0.5s interval')
-            d.set_status(_cast_tag(c),10,from_skill=from_skill)
+            cross_combo=bool(os.environ.get('TD_FAST_MOVEMENT')=='1' and previous and previous.get('cross_ready'))
+            fulong_from=previous.get('fulong_stage',0) if previous else 0
+            cast_meta=dict(from_skill=from_skill)
+            if fulong_from:cast_meta['fulong_stage']=fulong_from
+            if cross_combo:cast_meta['cross_combo']=True
+            d.set_status(_cast_tag(c),10,**cast_meta)
             if from_skill==15305001:
                 d.modify('allow_while_suppressed',1,operation='replace')
                 d.action('superarmor_request',target='self',until_sequence_end=True)
@@ -160,7 +189,9 @@ def evaluate(event,profile,state,context):
             if not from_skill:
                 d.modify('description_range_add_cm',90)
             d.remove_status('dragon_followup')
-            cross=from_skill==15314001 and c.get('target_backwater_wuqu')is True
+            if cross_combo:d.remove_status('liefeng_recent')
+            cross_wuqu=from_skill==15314001 and c.get('target_backwater_wuqu')is True
+            cross=cross_wuqu or cross_combo
             # Only fill an uncaptured extra-cost domain. A recovered original
             # cost has its own single proposal and is never charged twice.
             if c.get('custom0_cost_owner')=='original':
@@ -172,7 +203,7 @@ def evaluate(event,profile,state,context):
                 d.spend(9,amount*(2 if doubled else 1))
                 if cross:
                     # LOCAL: keep the cross-spear damage tier tied to the paid cast on retries.
-                    d.set_status(_cast_tag(c),10,from_skill=from_skill,cross_wuqu=True,cross_double=doubled)
+                    d.set_status(_cast_tag(c),10,**cast_meta,cross_wuqu=cross_wuqu,cross_double=doubled)
             if back and d.pair(0)[0]*5>=d.pair(0)[1]:d.change_percent(0,-1.5,nonlethal=True)
         if root==15307001:
             repeat=d.status('sky_repeat');instant=d.status('instant_sky')
@@ -183,6 +214,9 @@ def evaluate(event,profile,state,context):
             elif d.own['counters'].pop('arrow_instant_sky',False) or instant or d.status('tiger_qisha_instant_sky') or back and back.get('instant_sky'):
                 d.modify('reading_time_ms',0,operation='replace')
                 if instant and instant.get('single'):d.remove_status('instant_sky')
+            if os.environ.get('TD_FAST_MOVEMENT')=='1':
+                d.action('movement',feature='tianlong.dash',mode='rush_forward',distance_cm=1800,
+                         provenance='visible_description; original 153080 dashType=5 distance=1800 forward')
         if root==15310001:
             _control(d);d.action('clear_control',target='self',remove_dingli_break=True)
             d.set_status('no_control',4,base_until=d.now+4,extensions=0)
@@ -200,6 +234,11 @@ def evaluate(event,profile,state,context):
                 d.action('control_immunity',target='self',seconds=1)
             _control(d,'suppress'if d.selected(15311201)else'knockup',radius=1000 if d.selected(15311201)else 500)
             d.action('resource_regeneration_lock',index=9,seconds=seconds)
+            if os.environ.get('TD_FAST_MOVEMENT')=='1':
+                bw_buff=(151113 if d.selected(15311001) else
+                         151114 if d.selected(15311101) else
+                         151115 if d.selected(15311201) else 151110)
+                d.action('shenwei_backwater_buff',buff=bw_buff,seconds=seconds,target='self')
 
     if event=='before_damage':
         cast=d.status(_cast_tag(c))or{}
@@ -225,7 +264,9 @@ def evaluate(event,profile,state,context):
                 cross=cast.get('cross_wuqu')is True
                 d.modify('damage_multiplier',3 if cross else LOCAL['dragon_liefeng_followup_multiplier'],operation='multiply')
                 if d.selected(15314200):d.modify('damage_multiplier',1.3,operation='multiply')
-                if cross and cast.get('cross_double'):d.modify('damage_multiplier',2,operation='multiply')
+                if (cross or cast.get('cross_combo')) and cast.get('cross_double'):d.modify('damage_multiplier',2,operation='multiply')
+            elif cast.get('cross_combo') and cast.get('cross_double'):
+                d.modify('damage_multiplier',2,operation='multiply')
             if source==15305001 and d.selected(15305300)and 15305300 not in c.get('native_event_crit_groups',()):d.modify('crit_add',.5)
         if root==15305001:
             if d.selected(15305300)and 15305300 not in c.get('native_event_crit_groups',()):d.modify('crit_add',.5)

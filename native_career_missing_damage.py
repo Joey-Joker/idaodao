@@ -8,7 +8,7 @@ cross-skill coefficient, hidden learned permission, writer or timer is added.
 """
 from functools import lru_cache
 from pathlib import Path
-import copy,hashlib,json,math,struct
+import copy,hashlib,json,math,os,struct
 from native_career_action_read import now as action_now
 from native_career_mechanic_state import profile_fingerprint
 
@@ -41,10 +41,18 @@ def project(e,root,row):
     old=tuple(e.row(root)['words'][24:29])
     if any(old):raise ValueError('Jifeng original direct fields no longer missing')
     f32=lambda v:struct.unpack('<I',struct.pack('<f',v))[0]
-    result['words'][24:29]=[1,3,f32(.143),0,0]
-    result['_current_jifeng_description']=dict(root=root,original_words=list(old),
-        original_logic_pointer=e.row(root).get('logicFunction'),logic_recovered=False,
-        description_sha256=description_sources()['sha256'],damage_type='KNIFE',flat=3,factor=.143,policy=POLICY)
+    if os.environ.get('TD_FAST_MOVEMENT')=='1':
+        # Real 15304301 (Jifeng tick leaf in runtime_20261029_103807/skills.json):
+        # dmg=(1, 2, 0.337, 1.687) — restores authentic life & 破定 dingli damage.
+        result['words'][24:29]=[1,2,f32(.337),f32(1.687),0]
+        result['_current_jifeng_description']=dict(root=root,original_words=list(old),
+            original_logic_pointer=e.row(root).get('logicFunction'),logic_recovered=False,
+            description_sha256=description_sources()['sha256'],damage_type='KNIFE',flat=2,factor=.337,dingli_factor=1.687,policy=POLICY)
+    else:
+        result['words'][24:29]=[1,3,f32(.143),0,0]
+        result['_current_jifeng_description']=dict(root=root,original_words=list(old),
+            original_logic_pointer=e.row(root).get('logicFunction'),logic_recovered=False,
+            description_sha256=description_sources()['sha256'],damage_type='KNIFE',flat=3,factor=.143,policy=POLICY)
     return result
 
 def seed(e,plan):
@@ -92,9 +100,15 @@ def adapt(e,plan,context):
     description_sources()
     if root==JIFENG:
         # Existing pure channel_schedule already owns3s/selectedQisha+2s.
+        # In live mode, stage 1 plays root 15304001 (beh 153031, 6s continuous spin)
+        # while ticks 2..N emit 15304301 (beh 153032, per-tick hit feedback) so the
+        # client never restarts the 6-second spinning-spear animation every 0.5s.
+        live=os.environ.get('TD_FAST_MOVEMENT')=='1'
         for ordinal,stage in enumerate(plan['stages'],1):
             stage['row']=project(e,root,stage['row']);stage['semantic_ordinal']=ordinal
             stage['career_minimum_gap']=0
+            if live and ordinal>=2:
+                stage['wire_skill']=15304301
         return plan,False
     if tuple(e.row(root).get('subSkills',{}).get('values',()))!=CHILDREN:raise ValueError('Original Yuluo two-child vector changed')
     from native_career_sequence import _stage

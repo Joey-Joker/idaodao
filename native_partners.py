@@ -256,7 +256,8 @@ class NativePartners:
             except (PurchaseError, ValueError, OSError) as error:
                 self.emit('partner_training_rejected', actor=self.actor, partner_id=partner_id, reason=str(error))
                 return [partner_protocol.build_training(-120008, record),
-                        build_system_chat(str(error), server_time=int(store.wall_clock()))]
+                        build_system_chat(self._chat_error(partner_protocol.TRAINING_REQ, partner_id, error),
+                                          server_time=int(store.wall_clock()))]
             self.emit('partner_trained', actor=self.actor, partner_id=partner_id, level=updated['level'], exp=updated['exp'])
             return [*self.mall.snapshot_packets(), reply]
 
@@ -303,8 +304,22 @@ class NativePartners:
             except (PurchaseError, ValueError, OSError) as error:
                 self.emit('partner_operation_rejected', actor=self.actor, mid=mid, reason=str(error))
                 return [partner_gameplay.reply(mid, command, -120008, store.state.partners, {}, record(store.state.partners)),
-                        build_system_chat(str(error), server_time=int(store.wall_clock()))]
+                        build_system_chat(self._chat_error(mid, partner_id, error), server_time=int(store.wall_clock()))]
             return self._operation_packets(mid, packet)
+
+    def _chat_error(self, mid, partner_id, error):
+        message = str(error)
+        if message != 'Insufficient exchange items':
+            return message
+        if mid == partner_protocol.ADVANCED_REQ:
+            rule = next((r for r in catalog.tables()['promote'] if int(r['nPartnerId']) == partner_id), None)
+            if rule is not None:
+                cost_tid, cost_num = int(rule['nCostItemId']), int(rule['nCostItemNum'])
+                have = sum(item.count for item in self.mall.store._exchange_candidates(self.mall.store.state, cost_tid))
+                partner_name = catalog.partners().get(partner_id, {}).get('name', str(partner_id))
+                return (f'伙伴破壁材料不足：背包中「{partner_name}」破壁藏心录({cost_tid})仅有 {have}/{cost_num} 个'
+                        f'（若此前清空过背包导致任务藏心录缺失，可在总控台 GM 百宝箱补发道具 {cost_tid}）。')
+        return '伙伴养成所需材料不足。'
 
     def _operation_packets(self, mid, packet):
         packets = []

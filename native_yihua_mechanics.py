@@ -329,7 +329,7 @@ def _hit(d):
             else:
                 if image.get('parent_cast')!=dayin['cast_key']:raise ValueError('Dayin follow original cast mismatch')
                 dayin['image']=image['actor'];d.own['statuses']['dayin']=dayin
-                _delegate(d,'dayin.follow','existing actual jade-image path/phase owner',image_actor=image['actor'],target=target,until=dayin['until'])
+                _delegate(d,'dayin.follow','existing actual jade-image path/phase owner',image_actor=image['actor'],target=target,until=image.get('until',dayin['until']))
     # Absorption only a proved owner event OR explicit local RNG policy;never each click.
     if 20010001 in d.profile.get('skills',())and d.once('mingyu.absorb:'+cast+':'+str(c.get('ordinal'))):
         if c.get('absorption_proven')is True:

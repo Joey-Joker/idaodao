@@ -319,6 +319,99 @@ class WorldMobRuntime:
         try:yield
         finally:self._basic_attack_pose=None
     def _definition(self,p):return self.definitions[p['definition_key']]
+    def spawn_training_dummy(self,mode='normal'):
+        """Spawn an official Yanwu training dummy (10112320/10112322) 3.5m ahead on any public map."""
+        if not self.active():
+            raise ValueError('召唤木桩仅在角色进入大世界地图后可用（请先离开话本）')
+        sample=self._sample()
+        if sample is None and self.terrain is not None:
+            sample=self.terrain.player_sample(self.scene,self.mall.actor,self.map_id,fresh=False)
+        if sample is None:
+            raise ValueError('当前未能读取角色实时坐标，请稍微移动一下再试')
+        from native_yanwu import resources as yanwu_resources
+        template_id=10112322 if mode=='boss' else 10112320
+        ydata=yanwu_resources()
+        ydef=ydata['definitions'][str(template_id)]
+        ynat=ydata['native_definitions'][str(template_id)]
+        attrs=ydef['attributes']
+        hp_max=int(attrs['nMAX_HP']);dingli_max=int(attrs.get('nMAX_DINGLI',0))
+        camp=int(attrs.get('dwGang',9));nature=int(attrs.get('dwAttitude',3))
+        level=int(attrs.get('nLevel',110));name=ynat['name']
+        pos=sample['physical_position'];wire=sample['position'];layer=wire[3]
+        facing_info=sample.get('native_facing') or {}
+        heading=facing_info.get('radians') if isinstance(facing_info.get('radians'),(int,float)) and math.isfinite(facing_info.get('radians')) else 0.0
+        dist=350.0
+        dx=round(pos[0]+math.cos(heading)*dist);dy=round(pos[1]+math.sin(heading)*dist)
+        dummy_heading=(heading+math.pi)%(2*math.pi)
+        key='990001'
+        packets=[]
+        old_entry=self.entries.get(key)
+        gen=1
+        if old_entry is not None:
+            gen=old_entry['generation']+1
+            if old_entry['actor'] in self.visible:
+                packets.append(self._leave(old_entry['actor']))
+            self.state['mobs'].pop(old_entry['actor'],None)
+        defn=dict(
+            template_id=template_id,id=template_id,name=name,level=level,hp=hp_max,
+            camp=camp,nature=nature,attributes=attrs,original_definition=ydef,
+            native_verified=True,spawn_allowed=True,
+        )
+        point=dict(
+            point_id=key,source_point=990001,instance_id=990001,template_id=template_id,definition_key=key,
+            x=dx,y=dy,z=pos[2],layer=layer,heading_radians=dummy_heading,
+            respawn_seconds=1.0,auto_respawn=True,
+        )
+        self.definitions[key]=defn
+        self.points[key]=point
+        self.heights[key]=dict(physical_z=float(pos[2]),wire_z=int(wire[2]))
+        actor=self._actor_id(key,gen)
+        entry=dict(
+            key=key,point_id=key,generation=gen,actor=actor,alive=True,
+            hp=(hp_max,hp_max),dingli=(dingli_max,dingli_max),dead_at=None,respawn_at=None,
+        )
+        self.entries[key]=entry
+        mob=dict(
+            entry,map_id=self.map_id,scene=self.scene,template_id=template_id,
+            service=False,enemy=True,visible=True,
+            physical_position=(dx,dy,float(pos[2]),layer),
+            wire_position=(dx,dy,int(wire[2]),layer),
+            original_definition=ydef,
+            owned_facing_radians=float(dummy_heading),owned_facing_verified=True,
+            owned_facing_origin='server-authored original NpcSpawn direction;not client observation',
+        )
+        from camp_protocol import build_camp_info
+        values=[0]*256;flags=bytearray(32)
+        for p in self.points.values():
+            c_id=self.definitions[p['definition_key']]['camp']
+            values[c_id]=-1200;flags[c_id//8]|=1<<(c_id%8)
+        values[camp]=-1200;flags[camp//8]|=1<<(camp%8)
+        packets.append(build_camp_info(values,bytes(flags),required_camp_ids=range(256)))
+        spawn=NpcSpawn(actor,template_id,dx,dy,int(wire[2]),layer=layer,name=name,
+                       direction=dummy_heading,level=level,instance_id=990001,
+                       hp=(hp_max,hp_max),camp=camp,nature=nature)
+        packets.extend(spawn_feedback(spawn,dingli=(dingli_max,dingli_max)))
+        import native_pve_boss_engine as pve_engine
+        packets.extend(pve_engine.init_world_mob(mob))
+        self.state['mobs'][actor]=mob
+        self.visible.add(actor)
+        self._request_world_name(entry,point)
+        self.emit('world_mob_spawned',actor=actor,template=template_id,point=990001,map_id=self.map_id,
+                  name=name,generation=gen,hp=(hp_max,hp_max),position=mob['wire_position'],gm_dummy=True)
+        return packets
+    def remove_training_dummy(self):
+        """Remove the GM-summoned training dummy if present."""
+        packets=[]
+        for key in ('990001','gm_training_dummy'):
+            old_entry=self.entries.pop(key,None)
+            self.points.pop(key,None)
+            self.definitions.pop(key,None)
+            self.heights.pop(key,None)
+            if old_entry is not None:
+                if old_entry['actor'] in self.visible:
+                    packets.append(self._leave(old_entry['actor']))
+                self.state['mobs'].pop(old_entry['actor'],None)
+        return packets
     def set_family_wave(self,wave):
         if wave==self.family_wave:return []
         boss_key=self.family_drunk.key if self.family_drunk is not None else None
@@ -1315,6 +1408,12 @@ class WorldMobRuntime:
                 result.extend(accept(self,packet)or[]);continue
             if int.from_bytes(packet[4:8],'big')!=0x15f:
                 result.append(packet);continue
+            gx=getattr(self.c.active[0],'gaibang_xp',None)if self.c.active else None
+            if gx is not None:
+                stage=gx.authorize(packet)
+                if stage is not None and stage.get('scope',{}).get('scope')=='world_mob':
+                    result.extend(self._gaibang_stage_hit(packet,stage))
+                    continue
             try:info=accepted_identity(packet)
             except ValueError as error:
                 self.emit('world_mob_feedback_unhandled',error=str(error));result.append(packet);continue
@@ -1709,6 +1808,79 @@ class WorldMobRuntime:
             transition['state']['version']+=1;entry.scope=transition['scope'];entry.state=transition['state']
             extra.extend(transition['packets'])
         return extra
+
+    def _gaibang_entry(self,proposal):
+        """Open-world XP500/MP/cooldown transaction for Gaibang 13400001."""
+        from native_power4 import validated_pair,original_spec
+        from native_purchase_store import copy_store_draft
+        from native_gaibang_xp import ROOT,COST,POLICY as XP_POLICY
+        gx=getattr(self.c.active[0],'gaibang_xp',None)if self.c.active else None
+        if (not self.active() or self.c.profile.get('id')!=3 or gx is None or gx.actor!=self.mall.actor
+                or self.store.state.powers[0][0]<=0 or (sample:=self._sample()) is None):
+            raise ValueError('xp_world_scope_unavailable')
+        pair=validated_pair(self.store.state.powers.get(4));maximum,_=original_spec(self.c.profile)
+        if pair!=tuple(proposal['expected_xp']) or pair[1]!=maximum or pair[0]<COST:
+            raise ValueError('xp_pair_or_threshold_changed')
+        meta=skill_metadata(ROOT,self.c.profile);mp,mmax=self.store.state.powers[1]
+        binding=cd_binding(ROOT);cd_key=binding['cd_id'] if binding else ROOT
+        if mp<meta['mp_cost'] or self.clock()<self.cooldowns.get(cd_key,0):
+            raise ValueError('xp_mp_or_cooldown')
+        new_xp=(pair[0]-COST,pair[1]);new_mp=(mp-meta['mp_cost'],mmax)
+        proposed=copy_store_draft(self.store.state);proposed.powers[4]=new_xp;proposed.powers[1]=new_mp
+        self.store._commit(proposed)
+        self.mall._restore()
+        self.cooldowns[cd_key]=self.clock()+meta['cooldown_ms']/1000
+        powers={4:new_xp}
+        if meta['mp_cost']:powers[1]=new_mp
+        packets=[build_unit_powers(self.mall.actor,powers=powers)]
+        if binding and meta['cooldown_ms']:
+            packets.append(build_skill_cooldown(binding,total_ms=meta['cooldown_ms']))
+        self.emit('world_gaibang_xp_committed',actor=self.mall.actor,flow=proposal['flow'],
+                  generation=proposal['generation'],policy=XP_POLICY)
+        return dict(scope='world_mob',scene=self.scene,map_id=self.map_id,actor=self.mall.actor,
+                    generation=proposal['generation'],sample=sample),packets
+
+    def _gaibang_stage_hit(self,packet,stage):
+        """Apply AoE damage to nearby visible world mobs for a Gaibang XP stage."""
+        if stage.get('kind')!='stage_default' or not stage.get('damage'):
+            return [packet]
+        sample=self._sample()
+        if not sample or not self.visible:
+            return [packet]
+        caster=self._caster(sample)
+        cx,cy=caster['position'][0],caster['position'][1]
+        radius=max(float(stage.get('range_cm') or 600), 600.0)
+        mobs=self.state.get('mobs') or {}
+        targets=[]
+        for actor in list(self.visible):
+            mob=mobs.get(actor)
+            if not mob or mob['hp'][0]<=0 or mob.get('dead'):
+                continue
+            pos=mob['physical_position']
+            if math.hypot(pos[0]-cx,pos[1]-cy)<=radius:
+                targets.append((actor,mob))
+        if not targets:
+            return [packet]
+        from native_dungeon_damage import quote_damage
+        from npc_terrain import show_native_damage_if_missing
+        damages=[];tail=[]
+        sid=stage['skill_id'];flow=stage['flow']
+        for actor,mob in targets:
+            try:
+                plan=quote_damage(caster,mob,sid,policy=POLICY,rng=self.rng)
+            except (DamageRejected,ValueError):
+                continue
+            mob['hp']=plan['new_hp'];mob['dingli']=plan['new_dingli']
+            if plan['damage']:
+                damages.append(damage_row(actor,plan))
+            tail.append(build_unit_powers(actor,hp=plan['new_hp'],dingli=plan['new_dingli']))
+            if plan['killed']:
+                mob['dead']=True;mob['respawn_at']=self.clock()+CORPSE_SECONDS
+                tail.append(build_unit_dead(actor,timestamp=int(time.time())))
+        changed=append_damage_feedback(packet,damages,caster=self.mall.actor,skill_id=sid,request_flow=flow) if damages else packet
+        if changed is not packet:
+            show_native_damage_if_missing(self.terrain,(self.mall.actor,self.map_id,self.scene,0),changed)
+        return [changed,*tail]
 
     def _advanced(self):return getattr(self.c.active[0],'wudu_advanced',None)
 

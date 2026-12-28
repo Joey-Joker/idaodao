@@ -103,7 +103,7 @@ def prepare_and_commit(store, role, target_career, target_model, pill_guid, fash
             raise ValueError('转职角色或目标门派错误')
         current = next((r for r in load_roles(store.path.parent / 'offline_roles.json') or []
                         if r['actor_id'] == store.actor), None)
-        if current != role:
+        if current is None or {k: v for k, v in current.items() if k != 'last_login'} != {k: v for k, v in role.items() if k != 'last_login'}:
             raise ValueError('转职确认后角色资料已经更改，请重新登录')
         validate_role(dict(role, **after))
         prior = store.state.career_transfer

@@ -256,9 +256,9 @@ class EntrySkills:
         rootmax=entry.get('distanceMax')or entry.get('range')or 0
         childmax=selection.get('distanceMax')or selection.get('range')or 0
         if rootmax>0:
-            if root==16101001 and sid!=root and childmax>rootmax and os.environ.get('TD_FAST_MOVEMENT')=='1':
-                # 天峰五云剑续式 16101201-16101501 原表射程 500cm（大于起手 300cm）；
-                # 实时模式下保留续式射程并给足 600cm 容差，避免挥砍位移后中段断连报超出射程。
+            if root in (16101001,15301001) and sid!=root and childmax>rootmax and os.environ.get('TD_FAST_MOVEMENT')=='1':
+                # 天峰五云剑 / 云龙五现续式原表射程大于起手 300cm（500cm / 1300cm）；
+                # 实时模式下保留续式射程并给足 600cm 容差，避免位移后中段断连报超出射程。
                 selection['distanceMax']=max(childmax,600)
             else:
                 selection['distanceMax']=min(rootmax,childmax)if childmax>0 else rootmax
@@ -319,7 +319,7 @@ class EntrySkills:
         retained=fresh_namespace(self,scope)
         if retained:state['career_semantics']=retained
         return mirror_entry(self,scope,state)
-    def cancel(self,reason='cancelled',*,packets=None):
+    def cancel(self,reason='cancelled',*,packets=None,next_spell=None):
         if getattr(self,'_feique_ground',None) is not None:
             from native_wudu_feique_ground import cancel as cancel_ground
             cancel_ground(self)
@@ -334,6 +334,12 @@ class EntrySkills:
             if self.pending['plan'].get('_current_taibai_feiyan_timing'):
                 from native_taibai_current_source import interrupt_feiyan_visual
                 stopped=interrupt_feiyan_visual(self,reason)
+                if stopped is not None:
+                    if packets is None:self._career_cleanup=getattr(self,'_career_cleanup',[])+[stopped]
+                    else:packets.append(stopped)
+            if self.pending['plan'].get('_shendao_channel_bar'):
+                from native_shendao_description_source import interrupt_channel_bar
+                stopped=interrupt_channel_bar(self,reason,next_spell=next_spell)
                 if stopped is not None:
                     if packets is None:self._career_cleanup=getattr(self,'_career_cleanup',[])+[stopped]
                     else:packets.append(stopped)
@@ -1064,9 +1070,16 @@ class EntrySkills:
                 from skill_cast_routines import PREPARE
                 ack_routine|=PREPARE
             ack=build_cast_visual_probe(plan.get('ack_spell',spell),self.actor,flow,routine=ack_routine,caster_direction=None if spell==1108001 else direction)
-            if spell==16108001 and plan.get('stages') and plan['stages'][0].get('override')==161081:
-                from skill_behavior_protocol import with_behavior
-                ack=with_behavior(ack,161081,strike_type=0)
+            if plan.get('stages'):
+                ack_override=plan['stages'][0].get('override')
+                if (spell==16108001 and ack_override==161081) or (
+                    os.environ.get('TD_FAST_MOVEMENT')=='1' and ack_override and (
+                        (spell==15307001 and ack_override==153081)
+                        or (spell==15303001 and ack_override in (153042,153043,153045,153049,153053))
+                    )
+                ):
+                    from skill_behavior_protocol import with_behavior
+                    ack=with_behavior(ack,ack_override,strike_type=0)
             plan['ack']=ack
             # Encode every eventual native phase before the durable entry cost.
             for s in plan['stages']:
@@ -1085,6 +1098,12 @@ class EntrySkills:
                     behavior=s.get('override')or s['behavior']
                     if not behavior:raise ValueError('Missing original entry behavior for strike override')
                     s['open']=with_behavior(s['open'],behavior,strike_type=strike);s['default']=with_behavior(s['default'],behavior,strike_type=strike)
+                if os.environ.get('TD_FAST_MOVEMENT')=='1' and spell in (15307001,15308001) and s['delay']>0 and open_routine==3:
+                    ev2=struct.pack('>Bi',2,int(round(s['delay'])))
+                    buf=bytearray(s['open'][:-8]+ev2+s['open'][-8:])
+                    buf[37]+=1
+                    struct.pack_into('>I',buf,0,len(buf))
+                    s['open']=bytes(buf)
             from native_career_sequence import encode_legacy_motion
             from native_career_motion_bridge import should_skip_legacy_cast
             owner=getattr(self,'_career_cast_owner',None)
@@ -1144,7 +1163,7 @@ class EntrySkills:
         # the new draft. The paid roll carries its guard through that cancellation.
         roll_entry=plan.pop('_shangshan_roll_entry',None)
         if roll_entry is not None:roll_entry[1]=self.interruption_serial
-        self.cancel('new_entry',packets=reply);self.scope=plan['scope'];self.state=plan['state'];self.generation=plan['generation'];now=action_now(self)
+        self.cancel('new_entry',packets=reply,next_spell=spell);self.scope=plan['scope'];self.state=plan['state'];self.generation=plan['generation'];now=action_now(self)
         if spell==16101001:
             from native_career_manual_groups import install_tianfeng
             install_tianfeng(self,plan,now)

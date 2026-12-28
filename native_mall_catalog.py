@@ -84,6 +84,9 @@ class MallCatalog:
         dabei_ov=root.parent/'shenbing/dabei_shenjian_1223.json'
         if dabei_ov.is_file():
             self.items.update(json.loads(dabei_ov.read_text(encoding='utf-8')).get('items',{}))
+        act_ov=root.parent/'activities_1228.json'
+        if act_ov.is_file():
+            self.items.update(json.loads(act_ov.read_text(encoding='utf-8')).get('items',{}))
         self.timed_items=json.loads((root/'item_lifetimes.json').read_text(encoding='utf-8'))['items']
         self.policies={}
         for key,r in self.items.items():

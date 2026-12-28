@@ -14,6 +14,21 @@ import wardrobe_title
 from native_head_print import initial as head_print_sync
 
 CATALOG=Path(__file__).resolve().parent/'static/mall/fashion_resources/fashion_catalog.json'
+CATALOG_1223=Path(__file__).resolve().parent/'static/mall/fashion_resources/fashion_catalog_1223.json'
+
+def load_fashion_catalog():
+    data=json.loads(CATALOG.read_text(encoding='utf-8'))
+    if CATALOG_1223.exists():
+        extra=json.loads(CATALOG_1223.read_text(encoding='utf-8'))
+        fashions=dict(data['fashions'])
+        by_item={k:list(v) for k,v in data['by_item'].items()}
+        for fid,entry in extra.get('fashions',{}).items():
+            fashions.setdefault(fid,entry)
+        for tid,fids in extra.get('by_item',{}).items():
+            if tid not in by_item:
+                by_item[tid]=list(fids)
+        data=dict(data,fashions=fashions,by_item=by_item)
+    return data
 
 class Fashion:
     def __init__(self,mall,role,emit,*,catalog=None,post_commit=None,prepare_effects=None,gongli_provider=None,title_profile_hooks=None):
@@ -22,7 +37,7 @@ class Fashion:
         self.prepare_effects=prepare_effects
         self.gongli_provider=gongli_provider
         self.title_profile_hooks=title_profile_hooks
-        self.catalog=catalog or json.loads(CATALOG.read_text(encoding='utf-8'))
+        self.catalog=catalog or load_fashion_catalog()
         self.definitions={int(k):v for k,v in self.catalog['fashions'].items()}
         self.timed_definitions={r['fashion_id']for r in aliases().values()}
         self.completed={};self.expiry_seen=set()

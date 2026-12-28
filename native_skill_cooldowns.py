@@ -140,4 +140,11 @@ def build_skill_cooldown(binding, *, remaining_ms=None, total_ms=None):
         raise ValueError('authoritative total milliseconds')
     if type(remaining) is not int or not 0<=remaining<=total:
         raise ValueError('authoritative remaining milliseconds')
-    return build_cooldown_instance([CooldownRow(1,binding['cd_id'],remaining,total)])
+    cd_id=binding['cd_id']
+    rows=[CooldownRow(1,cd_id,remaining,total)]
+    from native_career_max_ranks import CAREER_MAX_RANK,live_enabled
+    if live_enabled():
+        info=CAREER_MAX_RANK.get(cd_id)
+        if info is not None and info[1]!=cd_id:
+            rows.append(CooldownRow(1,info[1],remaining,total))
+    return build_cooldown_instance(rows)

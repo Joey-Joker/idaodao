@@ -23,6 +23,7 @@ import time
 import uuid
 
 from offline_game_path import resolve_game_root
+from offline_wfp import WfpIsolationSession, probe_wfp_available
 
 HERE = Path(__file__).resolve().parent
 ROOT = resolve_game_root()
@@ -31,7 +32,9 @@ CLIENT_CONNECT_TIMEOUT = 240  # Cold asset loading can exceed a minute before th
 EXE = ROOT / 'XVersion/WuXia_Client_dx12.exe'
 EXPECTED_EXE = 'e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063'
 WEGAME_20261223_EXE = 'ae1ffae2f4baab14b6da011cfde4327e0d909f9c930290f68ef26e3344ea8214'
-SUPPORTED_EXES = frozenset((EXPECTED_EXE, WEGAME_20261223_EXE))
+WEGAME_20261228_EXE = 'e53b766b7ba13db13caa1b6a8d12a67fffcdd57aaed798074bbbca34d5d15740'
+WEGAME_COMPAT_EXES = frozenset((WEGAME_20261223_EXE, WEGAME_20261228_EXE))
+SUPPORTED_EXES = frozenset((EXPECTED_EXE, WEGAME_20261223_EXE, WEGAME_20261228_EXE))
 ORIGINAL = ROOT / 'log/SavedPacket.dat'
 
 
@@ -256,13 +259,18 @@ def cleanup(path):
                 errors.append('Replay changed externally; preserved it. Original backup retained.')
         except Exception as error:
             errors.append(str(error))
-    try:
-        group = ps_quote(record['group'])
-        powershell(f"Get-NetFirewallRule -Group {group} -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction Stop; "
-                   f"if (@(Get-NetFirewallRule -Group {group} -ErrorAction SilentlyContinue).Count) {{ throw 'Rules remain' }}")
-        record['firewall_cleanup'] = 'complete'
-    except Exception as error:
-        errors.append(str(error))
+    if record.get('isolation_mode') == 'wfp_dynamic':
+        # Dynamic WFP session filters are purged automatically by the Windows kernel
+        # when the owning engine handle closes or the owner exits.
+        record['firewall_cleanup'] = 'wfp_dynamic_auto'
+    else:
+        try:
+            group = ps_quote(record['group'])
+            powershell(f"Get-NetFirewallRule -Group {group} -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction Stop; "
+                       f"if (@(Get-NetFirewallRule -Group {group} -ErrorAction SilentlyContinue).Count) {{ throw 'Rules remain' }}")
+            record['firewall_cleanup'] = 'complete'
+        except Exception as error:
+            errors.append(str(error))
     record['state'] = 'cleanup_attention' if errors else 'complete'
     record['cleanup_errors'] = errors
     record['finished'] = time.time()
@@ -461,10 +469,18 @@ def run(candidate, supervisor_pid, native_server=False, game_root=None):
     if actual_exe_sha not in SUPPORTED_EXES:
         raise RuntimeError('Unsupported client build; no game was launched.')
     ORIGINAL.parent.mkdir(parents=True, exist_ok=True)
-    powershell("$p=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent()); "
-               "if (-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator token required' }; "
-               "if (@(Get-NetFirewallProfile | Where-Object { -not $_.Enabled }).Count) { throw 'Firewall must already be enabled' }; "
-               "if (Get-Process -Name WuXia_Client_dx12,WuXia_Client_x64 -ErrorAction SilentlyContinue) { throw 'Game already running' }")
+    wfp_ok, wfp_reason = probe_wfp_available()
+    preflight = (
+        "$p=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent()); "
+        "if (-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator token required' }; "
+        "if (Get-Process -Name WuXia_Client_dx12,WuXia_Client_x64 -ErrorAction SilentlyContinue) { throw 'Game already running' }"
+    )
+    if not wfp_ok:
+        preflight += (
+            "; if (@(Get-NetFirewallProfile | Where-Object { -not $_.Enabled }).Count) { "
+            f"throw 'WFP (BFE) unavailable ({wfp_reason}) and Firewall must already be enabled' }}"
+        )
+    powershell(preflight)
     if native_server:
         # Allocate session callbacks after the startup freeze so disconnect can release them.
         print(f'Launcher {supervisor_pid} loading game data', flush=True)
@@ -483,6 +499,7 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
     local_server = None
     image_server = None
     terrain = None
+    wfp_session = None
     try:
         supervisor = checked(open_process(0x100000 | 0x1000, False, supervisor_pid))
         supervisor_identity = dict(identity(supervisor), pid=supervisor_pid)
@@ -495,7 +512,7 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
         record_path = RUNS / (token + '.json')
         owner = dict(identity(current_process()), pid=os.getpid())
         actual_exe_sha = sha(EXE)
-        lite_compat = (actual_exe_sha == WEGAME_20261223_EXE)
+        lite_compat = (actual_exe_sha in WEGAME_COMPAT_EXES)
         record = dict(token=token, root=str(ROOT), group='Codex-Tianya-Offline-' + token,
                       owner=owner, supervisor=supervisor_identity, state='preparing', started=time.time(), game_sha256=actual_exe_sha,
                       lite_compat=lite_compat,
@@ -541,13 +558,27 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
             raise RuntimeError('Client missing from firewall program list.')
         record['programs'] = programs
         save(record_path, record)  # Journal group before rule creation, even if helper fails midway.
-        addresses = "'0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'"
-        source = '$programs=@(' + ','.join(ps_quote(p) for p in programs) + '); '
-        source += '$group=' + ps_quote(record['group']) + '; $i=0; '
-        source += "foreach($program in $programs) { foreach($direction in @('Outbound','Inbound')) { "
-        source += "$name=$group+'-'+$i; New-NetFirewallRule -Name $name -DisplayName $name -Group $group -Program $program -Direction $direction -Action Block -Profile Any -RemoteAddress " + addresses + " | Out-Null; $i++ } }; "
-        source += "$active=@(Get-NetFirewallRule -PolicyStore ActiveStore -Group $group); if($active.Count -ne $i -or @($active | Where-Object { $_.Enabled -ne 'True' -or $_.Action -ne 'Block' }).Count) { throw 'Rules not active' }"
-        powershell(source)
+        try:
+            wfp_session = WfpIsolationSession(programs, session_name=record['group'])
+            wfp_info = wfp_session.activate()
+            record['isolation_mode'] = 'wfp_dynamic'
+            record['wfp'] = wfp_info
+            save(record_path, record)
+        except Exception as wfp_err:
+            if wfp_session is not None:
+                wfp_session.close()
+                wfp_session = None
+            record['wfp_fallback_reason'] = str(wfp_err)
+            record['isolation_mode'] = 'netfirewall_fallback'
+            save(record_path, record)
+            addresses = "'0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'"
+            source = "if (@(Get-NetFirewallProfile | Where-Object { -not $_.Enabled }).Count) { throw 'WFP unavailable and Firewall must already be enabled' }; "
+            source += '$programs=@(' + ','.join(ps_quote(p) for p in programs) + '); '
+            source += '$group=' + ps_quote(record['group']) + '; $i=0; '
+            source += "foreach($program in $programs) { foreach($direction in @('Outbound','Inbound')) { "
+            source += "$name=$group+'-'+$i; New-NetFirewallRule -Name $name -DisplayName $name -Group $group -Program $program -Direction $direction -Action Block -Profile Any -RemoteAddress " + addresses + " | Out-Null; $i++ } }; "
+            source += "$active=@(Get-NetFirewallRule -PolicyStore ActiveStore -Group $group); if($active.Count -ne $i -or @($active | Where-Object { $_.Enabled -ne 'True' -or $_.Action -ne 'Block' }).Count) { throw 'Rules not active' }"
+            powershell(source)
         if wait(supervisor, 0) != 258:
             raise RuntimeError('Launcher supervisor exited during preparation.')
         if Path(record['stop']).exists():
@@ -596,7 +627,7 @@ def _run_session(candidate, supervisor_pid, native_server, native_selection, fri
             record['charm_image_port'] = image_server.port
             if native_selection:record['native_autoselect']=native_selection
             if lite_compat:
-                active_hook = wegame_1223_hook() + '\n' + connect_hook(local_server.port)
+                active_hook = wegame_1223_hook(actual_exe_sha) + '\n' + connect_hook(local_server.port)
             else:
                 active_hook = raw_capacity_hook()+'\n'+connect_hook(local_server.port)+'\n'+terrain_hook()
                 active_hook+='\n'+charm_image_hook(image_server.port)
@@ -806,6 +837,8 @@ setTimeout(installOwnedNpcTalkRepair,1000);
             close(pi.hThread)
         if pi.hProcess:
             close(pi.hProcess)
+        if wfp_session is not None:
+            wfp_session.close()
         try:
             if record_path:
                 if record_path.exists():

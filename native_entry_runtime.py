@@ -241,14 +241,109 @@ def shared_entry_binding(owner, entry, binding, context, flow=None):
     from native_career_sequence import allows_recast
     recast = bool(groups) and allows_recast(entry, context['scope'], root)
     if root == 15301001:
-        # 云龙五现的首次输入同时启动入口组 79 和第一段。后四次只读写当前子段。
+        # 云龙五现：实时模式下不发送入口组 79 (10800ms) 以免客户端 10.8s 锁键打不出后四段；
+        # 非实时模式保留原合同测试行为。
         index = entry.state['career_semantics']['2']['statuses']['cloud_combo']['index'] if recast else 0
         child = entry.row(root)['subSkills']['values'][index]
         stage_groups = effective_gcd_groups(entry.stage_row(root, child), [])
-        if not recast:
+        if not recast and os.environ.get('TD_FAST_MOVEMENT') != '1':
             stage_ids = {g['id'] for g in stage_groups}
             stage_groups.extend(g for g in groups if g['id'] not in stage_ids)
-        return dict(binding, id=child if recast else root, groups=stage_groups, martial=True)
+        return dict(binding, id=child if recast or os.environ.get('TD_FAST_MOVEMENT') == '1' else root, groups=stage_groups, martial=True)
+    if root == 15306001 and os.environ.get('TD_FAST_MOVEMENT') == '1':
+        # 伏龙枪：使用子段原表公共调息（一段 430ms，二段 450ms + 组4 1000ms），
+        # 避免根行全 0ms 导致无限连发自断动画且二段后无回气间隔。
+        fulong = (entry.state or {}).get('career_semantics', {}).get('2', {}).get('statuses', {}).get('fulong_combo')
+        now_t = action_now(entry)
+        stage_idx = fulong['index'] if fulong and now_t < fulong.get('until', 0) else 0
+        if stage_idx == 0:
+            return dict(binding, id=15306101, martial=True, groups=[
+                dict(id=0, duration_ms=430.0, factor=1.0),
+                dict(id=4, duration_ms=0.0, factor=1.0),
+            ])
+        return dict(binding, id=15306201, martial=True, groups=[
+            dict(id=0, duration_ms=450.0, factor=1.0),
+            dict(id=4, duration_ms=1000.0, factor=1.0),
+        ])
+    if root == 15303001 and os.environ.get('TD_FAST_MOVEMENT') == '1':
+        # 断龙枪追加释放：采用子段顺畅调息（400ms）且不被前驱技能组1/组3卡住。
+        followup = (entry.state or {}).get('career_semantics', {}).get('2', {}).get('statuses', {}).get('dragon_followup')
+        if followup and action_now(entry) < followup.get('until', 0):
+            return dict(binding, id=15303101, martial=True, groups=[
+                dict(id=0, duration_ms=400.0, factor=0.5),
+                dict(id=9, duration_ms=360.0, factor=0.0),
+            ])
+    if root == 15314001 and os.environ.get('TD_FAST_MOVEMENT') == '1':
+        # 烈风枪：缩短起手组 0 调息以便无缝接续断龙枪 / 十字枪。
+        return dict(binding, id=15314001, martial=True, groups=[
+            dict(id=0, duration_ms=320.0, factor=1.0),
+            dict(id=9, duration_ms=250.0, factor=0.0),
+        ])
+    if entry.profile.get('id') == 8 and os.environ.get('TD_FAST_MOVEMENT') == '1':
+        now_t = action_now(entry)
+        sd_statuses = (entry.state or {}).get('career_semantics', {}).get('8', {}).get('statuses', {})
+        canghai = sd_statuses.get('canghai')
+        canghai_on = bool(canghai and now_t < canghai.get('until', 0))
+        if root == 19107001:
+            # 浪子三唱：下发子段真实组 0/9 公共调息（500/700/600ms，沧海状态下 0.7x），
+            # 避免根行全 0ms 导致无调息狂按自断或三段触发 offline_action_hold。
+            cursor = (entry.state or {}).get('combos', {}).get('19107001')
+            idx = cursor['index'] % 3 if cursor and now_t < cursor.get('until', 0) else 0
+            child, g0, g9 = ((19107101, 500.0, 300.0), (19107201, 700.0, 300.0), (19107301, 600.0, 400.0))[idx]
+            scale = 0.7 if canghai_on else 1.0
+            return dict(binding, id=child, martial=True, groups=[
+                dict(id=0, duration_ms=round(g0 * scale), factor=1.0),
+                dict(id=9, duration_ms=round(g9 * scale), factor=0.0),
+            ])
+        if root == 19108001:
+            # 狂风刀：下发引导调息并允许 200ms 后翻滚（组 9 = 200ms）。
+            qisha = 19113200 in entry.profile.get('_knack_deco_groups', ())
+            return dict(binding, id=19108101, martial=True, groups=[
+                dict(id=0, duration_ms=600.0 if qisha else 1000.0, factor=1.0),
+                dict(id=9, duration_ms=200.0, factor=0.0),
+            ])
+        if root == 19130001:
+            # 天地风火：下发转圈主调息，允许随时翻滚（组 9 = 0ms）并在 500ms 后追加断中流（组 23 = 500ms）。
+            return dict(binding, id=19130101, martial=True, groups=[
+                dict(id=0, duration_ms=1000.0, factor=1.0),
+                dict(id=9, duration_ms=0.0, factor=0.0),
+                dict(id=23, duration_ms=500.0, factor=0.0),
+            ])
+        if root == 19120001:
+            fenghuo = sd_statuses.get('fenghuo')
+            if fenghuo and now_t < fenghuo.get('until', 0):
+                # 天地风火旋转中可随时追加断中流，不被天地风火的组 0/组 23 卡住。
+                return dict(binding, id=19120001, martial=True, groups=[
+                    dict(id=0, duration_ms=600.0, factor=0.0),
+                    dict(id=9, duration_ms=100.0, factor=0.0),
+                    dict(id=23, duration_ms=600.0, factor=0.0),
+                ])
+    if os.environ.get('TD_FAST_MOVEMENT') == '1' and entry.data['entries'].get(root, {}).get('basic_attack'):
+        # 全门派编号普攻统一修复（真武/太白/丐帮/五毒/少林/天香/移花/从龙/雪衣/长生/万象）：
+        # 根技能 GCD 全为 0ms，真实逐段公共调息在子段上；保留根行校验系数（组 0 恒为 1.0）与子段时长，
+        # 防止全职业普攻无调息无限连按自断动画。
+        meta = entry.data['entries'][root]
+        input_groups = meta.get('input_groups') or ()
+        if input_groups:
+            from native_basic_attacks import combo_input_index
+            idx = combo_input_index(entry.state, root, action_now(entry)) % len(input_groups)
+            child = input_groups[idx][0]
+            child_bind = cd_binding(child)
+            child_groups = effective_gcd_groups(
+                entry.stage_row(root, child),
+                child_bind['groups'] if child_bind else [],
+            )
+            root_factors = {g['id']: g['factor'] for g in groups}
+            stage_groups = [
+                dict(
+                    id=g['id'],
+                    duration_ms=g['duration_ms'],
+                    factor=1.0 if g['id'] == 0 else root_factors.get(g['id'], 0.0),
+                )
+                for g in child_groups if g['duration_ms'] > 0
+            ]
+            if stage_groups:
+                return dict(binding, id=child, martial=True, groups=stage_groups)
     if recast:
         from native_career_daquying_request import SHOUZHONG,SHANGSHAN,SHOUZHONG_SECOND,SHANGSHAN_PURSUIT,routed_second
         # 原 18109901 与 18110201 各自读取并写入自己的组。旧快捷键同样消费已付款的二段。
@@ -319,7 +414,7 @@ def checked_snapshot(owner, entry, request, take_snapshot, check_groups):
         context = None
         binding = dict(binding, groups=[g for g in binding['groups'] if g['duration_ms'] > 0])
     from native_basic_attacks import own_repeat
-    if binding['groups'] and not own_repeat(entry, request['spell']):
+    if binding['groups'] and (os.environ.get('TD_FAST_MOVEMENT') == '1' or not own_repeat(entry, request['spell'])):
         summons = owner.c.fashion_summons
         now = action_now(owner) if action_read(owner) is not None else summons.clock()
         check_shared_entry(summons, entry, binding, now)
@@ -402,8 +497,12 @@ def authority(r,action,proposal):
     if rose is not None:proposed,changes=rose.after_state,rose.changes
     packets=[]
     binding=cd_binding(sid)
-    suppress_tianfeng_cd=(sid==16101001 and os.environ.get('TD_FAST_MOVEMENT')=='1'
-        and proposal.get('original_manual_chain',{}).get('grouped')is True)
+    suppress_tianfeng_cd=(
+        os.environ.get('TD_FAST_MOVEMENT')=='1' and (
+            (sid==16101001 and proposal.get('original_manual_chain',{}).get('grouped')is True)
+            or (sid==15301001 and (recast or bool(proposal.get('state',{}).get('career_semantics',{}).get('2',{}).get('statuses',{}).get('cloud_combo'))))
+        )
+    )
     if cd and binding and 'bianfu_transition'not in proposal and '_town_window'not in proposal and not suppress_tianfeng_cd:
         packets.append(build_skill_cooldown(binding,total_ms=cd))
     if sid==20162407:
@@ -509,7 +608,10 @@ def owns_visual(r,packet):
     if not(e and len(packet)>=24 and int.from_bytes(packet[4:8],'big')==0x15f and int.from_bytes(packet[16:24],'big')==e.actor):
         return False
     from native_taibai_current_source import is_feiyan_interrupt
-    return packet in e.issued or (e.profile['id']==1 and is_feiyan_interrupt(packet))
+    from native_shendao_description_source import is_channel_bar_interrupt
+    return (packet in e.issued
+            or (e.profile['id']==1 and is_feiyan_interrupt(packet))
+            or (e.profile['id'] in (8,2) and is_channel_bar_interrupt(packet)))
 
 def accept(r,packet):
     from native_career_phase_guard import invoke
@@ -518,6 +620,9 @@ def accept(r,packet):
     if e is not None and e.profile['id']==1:
         from native_taibai_current_source import is_feiyan_interrupt,deliver_feiyan_interrupt
         if is_feiyan_interrupt(packet):return deliver_feiyan_interrupt(r,e,packet)
+    if e is not None and e.profile['id'] in (8,2):
+        from native_shendao_description_source import is_channel_bar_interrupt,deliver_channel_bar_interrupt
+        if is_channel_bar_interrupt(packet):return deliver_channel_bar_interrupt(r,e,packet)
     phase=e.authorize(packet)if e is not None else None
     with phase_scope(r,e,phase):
         if phase and phase['kind']=='default' and r.active() and (e.profile['id']==5 or e.profile.get('_description_semantics_enabled')is True):
@@ -928,6 +1033,11 @@ def _accept(r,packet,*,ground_hints=None):
         if key[0]==16106001 and phase['last']:
             from native_taibai_current_source import finish_feiyan_visual
             result.extend(finish_feiyan_visual(e,phase))
+        if ((e.profile.get('id')==8 and key[0] in (19130001,19108001)) or (e.profile.get('id')==2 and key[0]==15304001)) and not logical_stop:
+            from native_shendao_description_source import channel_phase_packets
+            has_dmg=bool(plan and plan.get('damage')) or bool(career_batch and any(q['damage_plan'].get('damage') for q in career_batch.quotes))
+            cast_list=channel_phase_packets(e,phase,list(cast_feedback),has_damage=has_dmg)
+            result=[*cast_list,*status_packets]
         if bamen_transition is not None:
             result.extend(bamen.install_hits(bamen_transition))
         if reason is None:

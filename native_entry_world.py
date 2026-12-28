@@ -174,8 +174,12 @@ def authority(w,action,proposal):
     rose=rose_prepare(e,proposal,context,w.store,proposed,changed)
     if rose is not None:proposed,changed=rose.after_state,rose.changes
     packets=[]
-    suppress_tianfeng_cd=(sid==16101001 and os.environ.get('TD_FAST_MOVEMENT')=='1'
-        and proposal.get('original_manual_chain',{}).get('grouped')is True)
+    suppress_tianfeng_cd=(
+        os.environ.get('TD_FAST_MOVEMENT')=='1' and (
+            (sid==16101001 and proposal.get('original_manual_chain',{}).get('grouped')is True)
+            or (sid==15301001 and (recast or bool(proposal.get('state',{}).get('career_semantics',{}).get('2',{}).get('statuses',{}).get('cloud_combo'))))
+        )
+    )
     if binding and cd and 'bianfu_transition'not in proposal and '_town_window'not in proposal and not suppress_tianfeng_cd:
         packets.append(build_skill_cooldown(binding,total_ms=cd))
     resets=[]
@@ -259,7 +263,10 @@ def owns_visual(w,packet):
            and int.from_bytes(packet[16:24],'big')==e.actor):
         return False
     from native_taibai_current_source import is_feiyan_interrupt
-    return packet in e.issued or (e.profile['id']==1 and is_feiyan_interrupt(packet))
+    from native_shendao_description_source import is_channel_bar_interrupt
+    return (packet in e.issued
+            or (e.profile['id']==1 and is_feiyan_interrupt(packet))
+            or (e.profile['id'] in (8,2) and is_channel_bar_interrupt(packet)))
 
 def accept(w,packet):
     from native_career_phase_guard import invoke
@@ -268,6 +275,9 @@ def accept(w,packet):
     if e is not None and e.profile['id']==1:
         from native_taibai_current_source import is_feiyan_interrupt,deliver_feiyan_interrupt
         if is_feiyan_interrupt(packet):return deliver_feiyan_interrupt(w,e,packet)
+    if e is not None and e.profile['id'] in (8,2):
+        from native_shendao_description_source import is_channel_bar_interrupt,deliver_channel_bar_interrupt
+        if is_channel_bar_interrupt(packet):return deliver_channel_bar_interrupt(w,e,packet)
     phase=e.authorize(packet) if e is not None else None
     if phase and phase['kind']=='default' and phase.get('done'):return []
     with phase_scope(w,e,phase):
@@ -601,5 +611,9 @@ def _accept(w,packet):
         if phase['last'] and (career_batch is None or career_batch.player_wave is None):
             from native_taibai_current_source import finish_feiyan_visual
             status.extend(finish_feiyan_visual(e,phase))
+    if (e.profile.get('id')==8 and key[0] in (19130001,19108001)) or (e.profile.get('id')==2 and key[0]==15304001):
+        from native_shendao_description_source import channel_phase_packets
+        has_dmg=bool(quote and quote['damage_plan'].get('damage')) or bool(area_quotes and any(q['damage_plan'].get('damage') for q in area_quotes))
+        feedback=channel_phase_packets(e,phase,feedback,has_damage=has_dmg)
     return phase_packets(e,phase,order_xueyi_command(e,phase,[*feedback,*status]),
                          motion=description_move if reason is None else None)

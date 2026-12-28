@@ -17,9 +17,11 @@ CONFIG_PATH = HERE / 'launcher_config.json'
 
 EXPECTED_EXE_SHA = 'e551b79600fc0b4a210905c07ae7ca75b261db5c6cee9c09bdbfa3ef09009063'
 WEGAME_20261223_EXE_SHA = 'ae1ffae2f4baab14b6da011cfde4327e0d909f9c930290f68ef26e3344ea8214'
+WEGAME_20261228_EXE_SHA = 'e53b766b7ba13db13caa1b6a8d12a67fffcdd57aaed798074bbbca34d5d15740'
 SUPPORTED_EXE_BUILDS = {
     EXPECTED_EXE_SHA: '2026-10-26 归档版',
     WEGAME_20261223_EXE_SHA: 'WeGame 2026-12-23 版',
+    WEGAME_20261228_EXE_SHA: 'WeGame 2026-12-28 版',
 }
 
 _SHA_CACHE = {}
@@ -160,7 +162,7 @@ def save_game_root(raw_path) -> dict:
     if sha_hex not in SUPPORTED_EXE_BUILDS:
         raise ValueError(
             f'所选客户端版本暂未适配（SHA256={sha_hex[:12]}…）。'
-            f'当前已适配：2026-10-26 归档版 / WeGame 2026-12-23 版'
+            f'当前已适配：2026-10-26 归档版 / WeGame 2026-12-23 版 / WeGame 2026-12-28 版'
         )
     cfg = _read_config()
     cfg['game_root'] = str(root)

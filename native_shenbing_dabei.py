@@ -189,7 +189,7 @@ class DabeifuCast(GroundCast):
         visual=with_move_path(visual,[MovePoint(*sample['position']),MovePoint(*destination)],direction)
         self.serial+=1
         eye=(2<<48)|int.from_bytes(sha256(f'dabei:{self.c.session_nonce}:{self.serial}'.encode()).digest()[:6],'big')
-        spawn=build_npc_spawn(NpcSpawn(eye,2300,*destination[:3],layer=destination[3],name='大悲赋阵眼',level=120,direction=direction))
+        spawn=build_npc_spawn(NpcSpawn(eye,20161040,*destination[:3],layer=destination[3],name='大悲赋',level=90,direction=direction))
         marker=build_buff_add(eye,plan.eye,scope[0],self.serial,plan.duration*1000)
         cd_ms=self.effective_cooldown_ms(plan)
         if cd_ms>0:self.cooldowns[scope[0]]=now+cd_ms/1000

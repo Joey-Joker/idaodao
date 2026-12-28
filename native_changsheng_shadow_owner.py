@@ -4,7 +4,7 @@ PAT_NORMAL NPC2301..3 and avatar170040042..44 are saved original sources.
 Slot0 is explicit LOCAL selection of the original four config indices.
 Transport-confirmed server pose is not native physics observation/arrival.
 """
-from dataclasses import dataclass,replace
+from dataclasses import asdict,dataclass,is_dataclass,replace
 from pathlib import Path
 from functools import lru_cache
 import copy,hashlib,json,math
@@ -21,10 +21,12 @@ def _serial(v):
  if type(v)is bytes:return('bytes',v.hex())
  if type(v)is dict:return{k:_serial(x)for k,x in v.items()}
  if type(v)in(tuple,list):return tuple(_serial(x)for x in v)
+ if type(v)in(set,frozenset):return('set',tuple(sorted((_serial(x)for x in v),key=repr)))
+ if is_dataclass(v)and not isinstance(v,type):return(type(v).__name__,_serial(asdict(v)))
  return v
 def _hash(v):return hashlib.sha256(repr(_freeze(_serial(v))).encode()).hexdigest()
 def _branch(s):return copy.deepcopy((s or{}).get(KEY,{}))
-def _store(s):return copy.deepcopy(vars(s))
+def _store(s):return asdict(s)if is_dataclass(s)and not isinstance(s,type)else copy.deepcopy(vars(s))
 def _pos(p):
  if len(p)!=4 or any(type(v)not in(int,float)or not math.isfinite(v)for v in p):raise ValueError('Exact finite CS shadow pose required')
  return tuple(round(v)for v in p)
@@ -119,7 +121,7 @@ class Owner:
    old=self.jobs.get(token)
    if old is None:
     if len(self.jobs)>=16:raise ValueError('Bounded CS source ground queue full')
-    points=tuple(dict(key=token+':'+str(i),x=physical[0],y=physical[1],layer=physical[3])for i in range(4))
+    points=tuple(dict(key=_hash((token,i)),x=physical[0],y=physical[1],layer=physical[3])for i in range(4))
     ticket=self.owner.terrain.request(self.scope[2],self.e.actor,self.scope[1],list(points),wire[2])
     if not ticket:raise ValueError('CS native ground query unavailable')
     old=dict(token=token,ticket=ticket,terrain=self.owner.terrain,points=points,physical=physical,wire=wire,deadline=now+1.5);self.jobs[token]=old

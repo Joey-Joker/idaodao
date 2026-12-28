@@ -2,6 +2,7 @@
 """Native request handlers under active verification for the offline client."""
 from collections import OrderedDict
 import json
+import os
 from pathlib import Path
 import time
 
@@ -62,17 +63,19 @@ class Skills:
         if self.learn_packet:
             # Offline convenience grant: original resources at skill rank one.
             # Character level is unchanged; learning is not full combat support.
+            from native_career_max_ranks import upgrade_entries
             self.entries=display_entries(self.resources)
-            self.learn_packet=build_learn_all(self.actor,self.entries)
+            self.learn_packet=build_learn_all(self.actor,upgrade_entries(self.entries))
             self.groups={s.group_id for s in self.entries}
             self.spells={s.skill_id for s in self.entries}
         self.spells.update(r['id'] for r in self.resources['rows'] if r['group_at8'] in self.groups)
         if profile is not None:
+            from native_career_max_ranks import upgrade_entries
             self.actor=actor
             self.resources=profile['resources']
             self.entries=([SkillEntry(**row)for row in profile['skill_entries']]if 'skill_entries'in profile
                           else[SkillEntry(s,1,s)for s in profile['skills']])
-            self.learn_packet=build_learn_all(self.actor,self.entries)
+            self.learn_packet=build_learn_all(self.actor,upgrade_entries(self.entries))
             self.groups={s.group_id for s in self.entries}
             self.spells={r['id'] for r in self.resources['rows'] if r['group_at8'] in self.groups}
             self.spells.update(profile['skills'])
@@ -127,9 +130,10 @@ class Skills:
         if self.entry_skills:self.entry_skills.update_profile(profile)
         from native_jump import jump_rows
         self.resources=dict(profile['resources'],rows=[*profile['resources']['rows'],*jump_rows()])
+        from native_career_max_ranks import upgrade_entries
         self.entries=([SkillEntry(**row) for row in profile['skill_entries']] if 'skill_entries' in profile
                       else [SkillEntry(s,1,s) for s in profile['skills']])
-        self.learn_packet=build_learn_all(self.actor,self.entries)
+        self.learn_packet=build_learn_all(self.actor,upgrade_entries(self.entries))
         self.groups={s.group_id for s in self.entries}
         self.spells={r['id'] for r in self.resources['rows'] if r['group_at8'] in self.groups}
         self.spells.update(profile['skills'])
@@ -165,7 +169,8 @@ class Skills:
                 granted=context['yulingong']['wood']['phase']=='capture'
         else:granted=self._wood_scene_owner() is not None
         if not granted:return self.learn_packet
-        return build_learn_all(self.actor,[*self.entries,
+        from native_career_max_ranks import upgrade_entries
+        return build_learn_all(self.actor,[*upgrade_entries(self.entries),
             *(SkillEntry(spell,1,spell) for spell in sorted(WOOD_SCENE_SKILLS))])
 
     def decorate_replies(self,mid,packets):
@@ -247,6 +252,10 @@ class Skills:
             return []
         if mid!=0x172 or not self.learn_packet:
             return None
+        from native_career_max_ranks import normalize_cast_frame, remap_failure_packets
+        norm_inner, raw_spell, root_spell = normalize_cast_frame(inner, self.spells)
+        if raw_spell != root_spell:
+            return remap_failure_packets(self.handle_request(mid, norm_inner, spatial=spatial), root_spell, raw_spell)
         request=decode_cast_request(inner)
         from native_jump_request import normalize_self_jump_request
         request=normalize_self_jump_request(request,inner,self.actor,self.profile)
@@ -356,6 +365,22 @@ class Skills:
         basic_entry=bool(self.entry_skills and self.entry_skills.handles(spell)
                          and self.entry_skills.data['entries'][spell].get('basic_attack'))
         from native_knack_effects import base_motion_overridden
+        if (os.environ.get('TD_FAST_MOVEMENT') == '1'
+            and spell in PATH_DISTANCE and not basic_entry
+            and self.movement is not None
+            and self.entry_skills is not None
+            and callable(getattr(self.entry_skills, 'authority', None))):
+            try:
+                _snap = self.entry_skills.authority(
+                    'snapshot',
+                    dict(spell=spell, flow=request['request_flow'], target=0, observe_only=True),
+                )
+            except Exception:
+                _snap = None
+            _wp = _snap.get('wire_position') if isinstance(_snap, dict) else None
+            if isinstance(_wp, (list, tuple)) and len(_wp) == 4 and all(isinstance(v, int) for v in _wp):
+                self.movement.position = tuple(_wp)
+                self.movement.sampled = True
         if (spell in PATH_DISTANCE and not basic_entry and (self.movement is None or not self.movement.sampled)
             and not base_motion_overridden(self.profile,spell)):
             self.emit('skill_cast_restricted',spell=spell,flow=request['request_flow'],reason='ground_position_not_received')

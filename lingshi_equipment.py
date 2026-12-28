@@ -51,15 +51,20 @@ def quote_equip(role,progress,request,wall_now):
         if previous:
             old=previous[0];_equipment(old);equipped.remove(old)
             old.update(container=2,position=source_slot);bag.append(old);updates.append(_equipment(old));unload=old['guid']
+            clear.extend([(2,source_slot),(CONTAINER,slot)])
         else:clear.append((2,source_slot))
         row.update(container=CONTAINER,position=slot);equipped.append(row);load=row['guid'];updates.append(_equipment(row))
     else:
         if any(i['container']==2 and i['position']==destination_slot for i in bag):raise ValueError('卸下目标背包位置已占用')
         row.update(container=2,position=destination_slot);bag.append(row);unload=row['guid'];updates.append(_equipment(row));clear.append((CONTAINER,source_slot))
+    notifications=[]
+    if clear:notifications.append(build_update([],clear))
+    if updates:notifications.append(build_update(updates))
+    notifications.append(build_equip_notification(load,unload))
     return {'progress':copy.deepcopy(progress),'costs':{},'materials':[],'consumes':[],'grants':[],'skills':[],
        'equipment_transfer':{'inventory':bag,'equipped':equipped},
        'response':build_result(1,0,row['template_id'],request.get('callback',0)),
-       'notifications':[build_update(updates,clear),build_equip_notification(load,unload)],
+       'notifications':notifications,
        'source':{'guid':row['guid'],'container':source,'slot':source_slot,'destination':destination,'destination_slot':destination_slot}}
 
 

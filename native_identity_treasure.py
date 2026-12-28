@@ -5,7 +5,7 @@ The next shovel's two tickets are durably frozen before fees/outcomes; count,
 flow, failed delivery, or fee retries cannot reroll an unconsumed ticket.
 NPC branches create real owned enemies, never immediate replacement items.
 """
-import copy,hashlib,json,math,time,uuid
+import copy,hashlib,json,math,os,time,uuid
 from functools import lru_cache
 from pathlib import Path
 import identity_treasure as rules
@@ -27,6 +27,69 @@ from skill_support import build_cast_failure
 
 POLICY='offline-modern-shovel-original-weights-local-base-rank-v1'
 TICKET_DOMAIN=100_000_000 # Both original total domains100M/500 divide this.
+_ZHENPIN_SHOVEL_TID=2100125
+# 2026-12-28 珍品洛阳铲(2100125) 珍品宝箱产物：
+# 固定：500金×7 格（共3500金） + 镇派·衍心卷残页(151203)×10 一组×15 格（共150个）
+# 随机：其余 8 种绑定珍品道具按概率出 1~3 格
+_ZHENPIN_SILVER_SLOT_AMOUNT=5_000_000  # 500金（10000文=1金）
+_ZHENPIN_SILVER_SLOTS=7
+_ZHENPIN_ZHENPAI_TID=151203
+_ZHENPIN_ZHENPAI_NAME='镇派·衍心卷残页'
+_ZHENPIN_ZHENPAI_STACK=10
+_ZHENPIN_ZHENPAI_SLOTS=15
+_ZHENPIN_BONUS_POOL=(
+    (180932,'陨焰之石',1,1,30),
+    (581001,'夜耀之晶',1,1,60),
+    (180909,'陨焰之石碎片',1,2,120),
+    (180908,'冶玲珑·焰',1,2,140),
+    (151103,'绝品·衍心卷残页',2,4,160),
+    (151303,'研习·彻',2,4,160),
+    (151302,'研习·明',3,6,160),
+    (151301,'研习·观',5,10,170),
+)
+_ZHENPIN_POOL_TOTAL=sum(r[4] for r in _ZHENPIN_BONUS_POOL)
+
+
+def _pick_zhenpin_item(roll,qty_seed):
+    acc=0
+    for tid,name,lo,hi,w in _ZHENPIN_BONUS_POOL:
+        acc+=w
+        if roll<acc:
+            amt=lo+(qty_seed%(hi-lo+1))
+            return tid,name,amt
+    tid,name,lo,hi,_=_ZHENPIN_BONUS_POOL[-1]
+    return tid,name,lo
+
+
+def _zhenpin_chest_outcome(unit_id,ordinal,ticket,row):
+    mt=int(ticket['main_ticket']);mat=int(ticket['material_ticket'])
+    slots=[]
+    # 1. 500金 × 7 格（item_type=3, item_id=0=银两）
+    for _ in range(_ZHENPIN_SILVER_SLOTS):
+        slots.append(dict(item_type=3,template_id=0,amount=_ZHENPIN_SILVER_SLOT_AMOUNT,flags=0,name='银两'))
+    # 2. 镇派·衍心卷残页×10 一组 × 15 格（item_type=1, flags=1）
+    for _ in range(_ZHENPIN_ZHENPAI_SLOTS):
+        slots.append(dict(item_type=1,template_id=_ZHENPIN_ZHENPAI_TID,amount=_ZHENPIN_ZHENPAI_STACK,flags=1,name=_ZHENPIN_ZHENPAI_NAME))
+    # 3. 其余 8 种道具随机 1~3 格
+    bonus_count=1
+    if (mt//13)%10<6:
+        bonus_count+=1
+    if (mt//97)%4==0:
+        bonus_count+=1
+    bonus_summary=[]
+    for b in range(bonus_count):
+        roll=((mt//(1 if b==0 else (1000 if b==1 else 100000)))+mat*37+b*251)%_ZHENPIN_POOL_TOTAL
+        qty_seed=(mt//(7+b*11))+mat+b
+        tid,name,amt=_pick_zhenpin_item(roll,qty_seed)
+        slots.append(dict(item_type=1,template_id=tid,amount=amt,flags=1,name=name))
+        bonus_summary.append(f'{name}×{amt}')
+    total_silver=_ZHENPIN_SILVER_SLOT_AMOUNT*_ZHENPIN_SILVER_SLOTS
+    summary=[f'银两 {total_silver//10000}金',f'{_ZHENPIN_ZHENPAI_NAME}×{_ZHENPIN_ZHENPAI_STACK*_ZHENPIN_ZHENPAI_SLOTS}',*bonus_summary]
+    out=dict(ordinal=ordinal,unit_id=unit_id,main_ticket=mt,material_ticket=mat,
+        original_reward_row=int(row['iUniqueId']),
+        selected_branch=dict(type='TREASURE_REWARD_TYPE_ZHENPIN_CHEST',id=_ZHENPIN_SHOVEL_TID,weight=_ZHENPIN_POOL_TOTAL),
+        kind='zhenpin-chest',silver_gain=total_silver,items=summary)
+    return out,dict(slots=slots)
 
 @lru_cache(maxsize=1)
 def _source_epoch():
@@ -86,6 +149,8 @@ class Treasure:
         self.h=host;self.c=host.c;self.mono=monotonic
         self.terrain=terrain or getattr(getattr(self.c,'world_mobs',None),'terrain',None)
         self.combat=Contracts.create_encounter_runtime(self);self.pending=None;self.session=uuid.uuid4().hex;self.cast_requests={}
+        from native_zhenpin_chests import ZhenpinGroundChests
+        self.chests=ZhenpinGroundChests(self)
         self._sources=copy.deepcopy(_source_epoch());self._source_stats={p:v['stat']for p,v in self._sources.items()}
         self.resource_epoch=hashlib.sha256(json.dumps({p.name:v['sha256']for p,v in self._sources.items()},sort_keys=True).encode()).hexdigest()
     @property
@@ -129,8 +194,11 @@ class Treasure:
         cost=rules.quote_cost(command,inventory,vitality_current=advance(self.h.state['vitality'],context['now'],self.h.schedule)['current'])
         by_slot={(r['container'],r['slot']):r for r in inventory}
         for row in cost['consumes']:row['expected_flags']=by_slot[(row['container'],row['slot'])]['flags']
-        tool=catalog().data['tools'][str(cost['consumes'][0]['template_id'])]
-        if context['actor_level']<tool['level_min']:raise ValueError('original shovel level requirement')
+        tid=cost['consumes'][0]['template_id']
+        tool=catalog().data['tools'].get(str(tid))
+        if tool is None and tid==2100125 and os.environ.get('TD_FAST_MOVEMENT')=='1':
+            tool={'level_min':1}
+        if tool is None or context['actor_level']<tool['level_min']:raise ValueError('original shovel level requirement')
         return cost
     def _guard(self):
         if self.state['active']:raise ValueError('finish or cancel owned treasure enemies first')
@@ -150,8 +218,17 @@ class Treasure:
         # the same next shovel ordinals until a FULL atomic batch consumes them.
         if changed:self._save(s)
         return self.state
-    def _outcomes(self,state,command,context):
+    def _outcomes(self,state,command,context,*,shovel_tid=None):
         results=[];grants=[];encounters=[];row=context['row'];branches=catalog().branches(row)
+        if os.environ.get('TD_FAST_MOVEMENT')=='1' and shovel_tid==_ZHENPIN_SHOVEL_TID:
+            chest_loot=[]
+            for ordinal in range(state['cursor'],state['cursor']+command['count']):
+                ticket=state['tickets'][str(ordinal)];unit_id=f"{context['actor']}:{ordinal}"
+                out,loot_row=_zhenpin_chest_outcome(unit_id,ordinal,ticket,row)
+                results.append(out);chest_loot.append(loot_row)
+            return dict(outcomes=results,grants=[],encounters=[],original_branches=branches,
+                chest_loot=chest_loot,
+                original_row_sha256=hashlib.sha256(json.dumps(row,sort_keys=True,ensure_ascii=False).encode()).hexdigest())
         if TICKET_DOMAIN%sum(r['weight']for r in branches):raise ValueError('original weight domain not covered by frozen ticket')
         for ordinal in range(state['cursor'],state['cursor']+command['count']):
             ticket=state['tickets'][str(ordinal)];branch=catalog().select_branch(row,ticket['main_ticket']);unit_id=f"{context['actor']}:{ordinal}"
@@ -179,7 +256,8 @@ class Treasure:
             if self.pending['inner']==inner:return []
             raise ValueError('modern treasure NPC preflight pending')
         self._guard();context=self._context();cost=self._cost(command,context)
-        state=self._freeze(command['count'],context);outcomes=self._outcomes(state,command,context)
+        shovel_tid=cost['consumes'][0]['template_id']
+        state=self._freeze(command['count'],context);outcomes=self._outcomes(state,command,context,shovel_tid=shovel_tid)
         job=dict(context,id=uuid.uuid4().hex,inner=inner,command=command,cursor=state['cursor'],outcome=outcomes,cost_snapshot=cost)
         if not outcomes['encounters']:return self._commit(job,None)
         points=[];rows=[]
@@ -195,7 +273,8 @@ class Treasure:
         self._guard();ctx=self._context();cost=self._cost(j['command'],ctx);state=self.state
         if cost!=j['cost_snapshot']:raise ValueError('modern treasure selected shovel instances changed during preflight')
         if state['cursor']!=j['cursor']:raise ValueError('modern treasure shovel cursor changed')
-        current=self._outcomes(state,j['command'],ctx)
+        shovel_tid=cost['consumes'][0]['template_id']
+        current=self._outcomes(state,j['command'],ctx,shovel_tid=shovel_tid)
         if current!=j['outcome']:raise ValueError('modern treasure frozen outcome changed')
         if any(r['kind']=='original-NPC'for r in current['outcomes'])and plan is None:raise ValueError('modern treasure NPC preflight mandatory')
         if plan and math.dist(ctx['position'],j['position'])>int(catalog().config['iDigDistance']):raise ValueError('modern treasure navigation preflight actor moved away')
@@ -223,11 +302,15 @@ class Treasure:
                 expected_amount=r['expected_count'],expected_flags=inventory[(r['container'],r['slot'])]['flags']))
         packets=self.h._commit('treasure_single',j['command'],j['inner'],self.h._plan(new,vitality_cost=cost['vitality_cost'],consumes=consumes,
             grants=current['grants'],response=[wire.single_result(),*progress['packets']]))
+        if current.get('chest_loot'):
+            packets+=self.chests.spawn(ctx['scene'],ctx['map_id'],ctx['layer'],ctx['position'],loot_rows=current['chest_loot'])
         if plan:
             packets+=Contracts.activate_treasure_encounters(self.combat,plan)
             packets+=self.combat.atomic(self.combat.poll_replies)
         self.h.emit('identity_treasure_committed',policy=POLICY,original_drop_restored=False,batch=j['id'],count=j['command']['count'],
             original_reward_row=int(ctx['row']['iUniqueId']),npc_branches=len(current['encounters']),original_branches=current['original_branches'])
+        from native_treasure_scan import on_dig_committed
+        packets+=on_dig_committed(self.h.mall.actor,ctx['map_id'],int(getattr(self.c,'instance_id',0)or 0))
         return packets
     def _persist_combat(self,c):
         state=self.state;a=state['active']
@@ -271,7 +354,7 @@ class Treasure:
         if active and not self._same_context(dict(active,actor=active['owner'])):return [*packets,*self.close()]
         return self.combat.atomic(self.combat.accepted,packets)
     def poll_replies(self):
-        packets=[]
+        packets=self.chests.poll() if hasattr(self,'chests') else []
         if self.pending:
             j=self.pending
             if not self._same_context(j)or self.mono()>j['deadline']:self.pending=None;return [wire.single_result(-1)]
@@ -303,12 +386,17 @@ class Treasure:
             try:self._save(state)
             except PurchaseError as error:
                 if str(error)!='角色存档已在其他会话更新，请重新登录。':raise
-        out=[build_npc_leave(rid)for rid in self.combat.visible];self.combat.reset();return out
+        out=[build_npc_leave(rid)for rid in self.combat.visible];self.combat.reset()
+        if hasattr(self,'chests'):out+=self.chests.close()
+        return out
     def initial(self):
         # 4808 plus bag/vitality/practice synchronizes the modern operation.
         # Legacy47E4/47FC counter IDs are not guessed to fabricate UI ownership.
         return []
     def handle_request(self,mid,inner):
+        if hasattr(self,'chests'):
+            chest_reply=self.chests.handle(mid,inner)
+            if chest_reply is not None:return chest_reply
         if mid!=wire.SINGLE_REQUEST:return None
         try:
             command=wire.decode_request(mid,inner,self.h.mall.actor);self.h._ready()

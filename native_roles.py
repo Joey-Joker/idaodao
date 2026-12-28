@@ -168,8 +168,9 @@ class Roles:
             self.emit('local_role_created',actor=rid,career=role['career'],name=name)
             return [response]
         if mid==0x320:
-            self.rename.clear()
             req=decode_enter_request(inner)
+            if not self.rename.has_reservation(req['actor_id']):
+                self.rename.clear()
             with self.ownership(req['actor_id']):
                 self._refresh_edits()
                 if self.recover is not None:self.recover(self.roles)
@@ -186,6 +187,7 @@ class Roles:
                         updated=[dict(r,last_login=stamp) if r['actor_id']==role['actor_id'] else r for r in self.roles]
                         save_roles(self.store,updated)
                         self.roles=updated
+                        role['last_login']=stamp
                 except OSError:
                     pass
             packets=[build_enter_response(self.uid,role['actor_id'],req['tail']) if int.from_bytes(p[4:8],'big')==0x32b else p for p in self.scene_packets]

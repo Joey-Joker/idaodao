@@ -122,7 +122,8 @@ class Combat:
         for sid in sorted(granted.keys() & ready_roots()):
             row = skill_resources()['rows'][str(sid)]
             entries.append(SkillEntry(row['group_at8'], row['original_fields']['m_nLevel'], sid))
-        return [build_learn_all(self.store.actor, entries)]
+        from native_career_max_ranks import upgrade_entries
+        return [build_learn_all(self.store.actor, upgrade_entries(entries))]
 
     def prepare_profile(self, profile, proposed):
         state = proposed.identity['activities'].get('fybattle')

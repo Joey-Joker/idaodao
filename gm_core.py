@@ -28,7 +28,7 @@ WALLETS={'points':'点券','bound_points':'绑定点券','score':'积分','silve
 # Original MoneyLimitInfo +C8/+E8, identical at levels 1–200.
 WALLET_LIMITS={'qingmei_tokens':1000000,'langwen_smelt_points':10000000}
 POWER_LABELS={0:'气血',1:'内息',3:'定力',4:'杀意',9:'职业资源1',10:'职业资源2',11:'职业资源3',12:'职业资源4'}
-ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','set_skill_cd','sort_bag','clear_bag','max_base_xinfa','max_identity_exp','dungeon_control','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
+ACTIONS={'longzhu_select','longzhu_feed','grant','grant_batch','wallet','restore','restore_resources','clear_item_cooldowns','set_skill_cd','b2_showcase','training_dummy','sort_bag','clear_bag','max_base_xinfa','max_identity_exp','dungeon_control','resync_skills','set_level','set_mentor','cloud_city_exchange','open_zongxiang','complete_partner_story','yulingong_fire','yulingong_smelter','yulingong_season','yulingong_final','yulingong_growth','yulingong_gear','yulingong_plans','yulingong_hunyuan','yulingong_team'}
 
 def validate_grant(row,policies):
     if type(row) is not dict or set(row)!={'template_id','count','bound'}:raise ValueError('批量道具字段错误')
@@ -58,7 +58,10 @@ def validate_command(command,policies):
                 {'difficulty'} if command.get('operation')=='set_difficulty' else
                 {'stage'} if command.get('operation')=='jump_stage' else set()),
             'wallet':{'action','currency','amount'},'restore':{'action'},
-            'clear_item_cooldowns':{'action'},'set_skill_cd':{'action','target','seconds'},'complete_partner_story':{'action','partner_id'},
+            'clear_item_cooldowns':{'action'},'set_skill_cd':{'action','target','seconds'},
+            'b2_showcase':{'action','operation'} | ({'career'} if command.get('operation')=='start' else set()),
+            'training_dummy':{'action','operation'} | ({'mode'} if command.get('operation')=='spawn' else set()),
+            'complete_partner_story':{'action','partner_id'},
             'yulingong_fire':{'action','operation','instance_id'},
             'yulingong_hunyuan':{'action','operation'} | (
                 {'layer','drop_index'} if command.get('operation')=='challenge' else
@@ -110,6 +113,15 @@ def validate_command(command,policies):
         if command.get('target') not in ('peacock','dabei','zhenpai','all'):raise ValueError('无效的技能冷却目标')
         sec=command.get('seconds')
         if sec is not None and (type(sec) is not int or not 0<=sec<=3600):raise ValueError('技能冷却秒数须为0–3600的整数或空（恢复正常）')
+    if action=='b2_showcase':
+        op=command.get('operation')
+        if op not in ('start','stop'):raise ValueError('无效的同屏演武指令')
+        if op=='start':integer(command.get('career'),0,13,'门派编号须为0–13')
+    if action=='training_dummy':
+        op=command.get('operation')
+        if op not in ('spawn','remove'):raise ValueError('无效的木桩操作指令')
+        if op=='spawn' and command.get('mode') not in ('normal','boss'):
+            raise ValueError('木桩类型须为 normal 或 boss')
     if action=='set_mentor':
         name,rid=command['master_name'],command['master_id']
         if type(name) is not str or not name.strip() or '\0' in name or len(name.encode('utf-8'))>31:
@@ -258,7 +270,7 @@ def execute(mall,command,request_id,*,profile=None,role=None,coordinator=None):
             return _execute(mall,command,request_id,profile,role,coordinator)
     # 名单核对到徒弟存档提交期间，不能并发改名或替换角色。
     with purchase_save_guard if command['action']=='set_mentor' else nullcontext():
-        return _execute(mall,command,request_id,profile,role)
+        return _execute(mall,command,request_id,profile,role,coordinator)
 
 def _execute(mall,command,request_id,profile,role,coordinator=None):
     if command['action']in ('longzhu_select','longzhu_feed'):raise ValueError('珑铸本地操作必须由在线养成处理器执行')
@@ -361,8 +373,15 @@ def _execute(mall,command,request_id,profile,role,coordinator=None):
         result={'message':f'背包已按编号整理，普通区{ordinary}/{proposed.bag_slots}格，食物作物区{special}/300格（原{before}组）'}
     elif action=='clear_bag':
         if proposed.cultivation['lingshi'].get('pending_refine'):raise ValueError('请先保留或放弃待确认的淬灵结果，再清空背包')
-        before=len(proposed.items);proposed.items=[]
-        result={'message':f'背包已清空，共删除{before}组物品（已保留当前装备、扩展背包与货币，执行前已自动备份）'}
+        import native_partner_catalog as _partner_catalog
+        _owned_partners=proposed.partners.get('owned',{})
+        _keep_tids={int(r['nCostItemId']) for r in _partner_catalog.tables()['promote']
+                    if not _owned_partners.get(str(int(r['nPartnerId'])),{}).get('advanced')}
+        kept=[i for i in proposed.items if i.template_id in _keep_tids]
+        removed=len(proposed.items)-len(kept)
+        proposed.items=kept
+        kept_note=f'、{len(kept)}组未破壁伙伴藏心录' if kept else ''
+        result={'message':f'背包已清空，共删除{removed}组物品（已保留当前装备、扩展背包、货币{kept_note}，执行前已自动备份）'}
     elif action=='max_base_xinfa':
         updated_books,maxed_nodes,maxed_skills=_max_base_xinfa(proposed.cultivation['xinfa'],role['level'] if role else 200)
         result={'message':f'已将{updated_books}本非衍心基础心法点满至最高重数（最高九重）、穴位{maxed_nodes}个、心法技能{maxed_skills}项（未改动衍心新心法，执行前已自动备份）'}
@@ -387,6 +406,31 @@ def _execute(mall,command,request_id,profile,role,coordinator=None):
         exp['exp']=exp['max_exp']
         identity_core.validate_core(core,catalog)
         result={'message':f'身份历练已补满至上限 {exp["max_exp"]:,}（原 {before:,}）'}
+    elif action=='b2_showcase':
+        if coordinator is None or getattr(coordinator,'b2_showcase',None) is None or not coordinator.scene_ready:
+            raise ValueError('同屏演武仅在游戏在线并进入场景后可用')
+        op=command['operation']
+        if op=='start':
+            from career_profiles import load_profiles
+            cname=load_profiles(70,career_id=command['career'])[command['career']]['name']
+            result={'message':f'已在角色身旁召唤「演武·{cname}」，开始依次演示全部主动技能（不占角色槽、不改存档）'}
+        else:
+            result={'message':'已收起同屏演武伙伴'}
+    elif action=='training_dummy':
+        if coordinator is None or getattr(coordinator,'world_mobs',None) is None or not coordinator.scene_ready:
+            raise ValueError('召唤木桩仅在游戏在线并进入大世界场景后可用')
+        if command['operation']=='spawn':
+            if not coordinator.world_mobs.active():
+                raise ValueError('当前处于话本或未激活大世界场景，请回到大世界后再召唤木桩')
+            if coordinator.world_mobs._sample() is None and (
+                    coordinator.world_mobs.terrain is None
+                    or coordinator.world_mobs.terrain.player_sample(
+                        coordinator.world_mobs.scene,mall.actor,coordinator.world_mobs.map_id,fresh=False) is None):
+                raise ValueError('当前未能读取角色实时坐标，请稍微移动一下再试')
+            label='高防木桩·傀儡御高级（5000万血/高定力）' if command['mode']=='boss' else '练功木桩·傀儡御初级（3000万血/可破定）'
+            result={'message':f'已在角色身前 3.5 米召唤「{label}」，绝不还手，可直接测连招与伤害'}
+        else:
+            result={'message':'已移除身前的练功木桩'}
     elif action=='dungeon_control':
         op=command['operation']
         if op=='set_difficulty':
@@ -552,6 +596,16 @@ def sync_packets(mall,command,*,profile=None,coordinator=None):
             if coordinator is not None and getattr(coordinator,'instances',None) is not None and coordinator.instances.context is not None:
                 return coordinator.instances._leave(b'gm-force-leave:'+str(time.time_ns()).encode('ascii'),voluntary=True)
             return []
+    if action=='b2_showcase':
+        if coordinator is None or getattr(coordinator,'b2_showcase',None) is None:return []
+        if command['operation']=='start':
+            return coordinator.b2_showcase.start(command['career'])
+        return coordinator.b2_showcase.stop()
+    if action=='training_dummy':
+        if coordinator is None or getattr(coordinator,'world_mobs',None) is None:return []
+        if command['operation']=='spawn':
+            return coordinator.world_mobs.spawn_training_dummy(command['mode'])
+        return coordinator.world_mobs.remove_training_dummy()
     if action=='set_skill_cd':
         if coordinator is None:return []
         target=command['target']
@@ -574,9 +628,10 @@ def sync_packets(mall,command,*,profile=None,coordinator=None):
     if action in ('restore','restore_resources'):return [mall.items.bag.effect_handler.sync()]
     if action=='resync_skills':
         from skill_protocol import SkillEntry,build_learn_all
+        from native_career_max_ranks import upgrade_entries
         entries=([SkillEntry(**row) for row in profile['skill_entries']] if 'skill_entries' in profile
                  else [SkillEntry(s,1,s) for s in profile['skills']])
-        return [build_learn_all(mall.actor,entries)]
+        return [build_learn_all(mall.actor,upgrade_entries(entries))]
     from native_item_cooldowns import ITEM_CD,build_item_cooldown
     return [packet for tid in ITEM_CD for packet in build_item_cooldown(tid,0)]
 

@@ -1,0 +1,2728 @@
+{
+  "schema": "wegame-1228-activities-v1",
+  "version": 1,
+  "items": {
+    "2100125": {
+      "template_id": 2100125,
+      "name": "珍品洛阳铲",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 1,
+      "level_min": 1
+    },
+    "151401": {
+      "template_id": 151401,
+      "name": "衍心注解",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050206": {
+      "template_id": 18050206,
+      "name": "缘材·镇派",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050207": {
+      "template_id": 18050207,
+      "name": "大悲赋典注",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050422": {
+      "template_id": 18050422,
+      "name": "绑定点券10万",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050423": {
+      "template_id": 18050423,
+      "name": "绑定点券2万",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050424": {
+      "template_id": 18050424,
+      "name": "周享兑换券×50",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050425": {
+      "template_id": 18050425,
+      "name": "墨洒千秋×2",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050426": {
+      "template_id": 18050426,
+      "name": "珍藏兑换券×108",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050427": {
+      "template_id": 18050427,
+      "name": "灵运币×128",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050428": {
+      "template_id": 18050428,
+      "name": "绑定点券15万",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050442": {
+      "template_id": 18050442,
+      "name": "绑定点券4万",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 9999,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    },
+    "18050445": {
+      "template_id": 18050445,
+      "name": "天刀投资人",
+      "source_table": 560,
+      "kind": "normal",
+      "stack_limit": 99,
+      "ext_param_type": 0,
+      "type_param": 0,
+      "durability": null,
+      "sell_cost": 0,
+      "level_min": 1
+    }
+  },
+  "fixed_gifts": {
+    "18050206": {
+      "id": 18050206,
+      "name": "缘材·镇派",
+      "grants": [
+        {
+          "template_id": 1082004,
+          "count": 1,
+          "bound": 1
+        }
+      ]
+    },
+    "18050207": {
+      "id": 18050207,
+      "name": "大悲赋典注",
+      "grants": [
+        {
+          "template_id": 1081404,
+          "count": 1,
+          "bound": 1
+        }
+      ]
+    },
+    "18050422": {
+      "id": 18050422,
+      "name": "绑定点券10万",
+      "grants": [
+        {
+          "template_id": 2490012,
+          "count": 10,
+          "bound": 1
+        }
+      ]
+    },
+    "18050423": {
+      "id": 18050423,
+      "name": "绑定点券2万",
+      "grants": [
+        {
+          "template_id": 2490012,
+          "count": 2,
+          "bound": 1
+        }
+      ]
+    },
+    "18050424": {
+      "id": 18050424,
+      "name": "周享兑换券×50",
+      "grants": [
+        {
+          "template_id": 3000383,
+          "count": 50,
+          "bound": 1
+        }
+      ]
+    },
+    "18050425": {
+      "id": 18050425,
+      "name": "墨洒千秋×2",
+      "grants": [
+        {
+          "template_id": 33350001,
+          "count": 2,
+          "bound": 1
+        }
+      ]
+    },
+    "18050426": {
+      "id": 18050426,
+      "name": "珍藏兑换券×108",
+      "grants": [
+        {
+          "template_id": 1801578,
+          "count": 108,
+          "bound": 1
+        }
+      ]
+    },
+    "18050427": {
+      "id": 18050427,
+      "name": "灵运币×128",
+      "grants": [
+        {
+          "template_id": 3333051,
+          "count": 128,
+          "bound": 1
+        }
+      ]
+    },
+    "18050428": {
+      "id": 18050428,
+      "name": "绑定点券15万",
+      "grants": [
+        {
+          "template_id": 2490012,
+          "count": 15,
+          "bound": 1
+        }
+      ]
+    },
+    "18050442": {
+      "id": 18050442,
+      "name": "绑定点券4万",
+      "grants": [
+        {
+          "template_id": 2490012,
+          "count": 4,
+          "bound": 1
+        }
+      ]
+    }
+  },
+  "head_prints": {
+    "18050445": {
+      "id": 18050445,
+      "name": "天刀投资人",
+      "head_print": 9381,
+      "slot": 1,
+      "seconds": 0,
+      "notice": "恭喜你获得天刀投资人头顶边框装饰"
+    }
+  },
+  "jubaopen": {
+    "cfg": {
+      "id": 1,
+      "activity_id": 2920,
+      "open_activity_id": 2921,
+      "wish_silver": 50,
+      "bound_limit": 0,
+      "investment_step": 1000,
+      "recent_invest_threshold": 100000,
+      "server_progress_targets": [
+        500000,
+        1000000,
+        1500000,
+        2000000,
+        3000000
+      ],
+      "server_progress_reward_ids": [
+        1910690,
+        1910691,
+        1910692,
+        1910693,
+        1910694
+      ],
+      "server_progress_bound_points": [
+        1118,
+        1888,
+        3288,
+        5088,
+        8888
+      ],
+      "investor_points": 1000000,
+      "investor_reward_id": 1910695,
+      "investor_reward_items": [
+        [
+          18050445,
+          1,
+          1
+        ]
+      ]
+    },
+    "nodes": [
+      {
+        "id": 1,
+        "group_id": 1,
+        "need_points": 0,
+        "bonus_points": 0,
+        "wheel_add": 0,
+        "item_id": 0,
+        "pot_level": 1
+      },
+      {
+        "id": 2,
+        "group_id": 1,
+        "need_points": 30000,
+        "bonus_points": 20000,
+        "wheel_add": 1,
+        "item_id": 0,
+        "pot_level": 0
+      },
+      {
+        "id": 3,
+        "group_id": 1,
+        "need_points": 50000,
+        "bonus_points": 10000,
+        "wheel_add": 1,
+        "item_id": 0,
+        "pot_level": 0
+      },
+      {
+        "id": 4,
+        "group_id": 1,
+        "need_points": 80000,
+        "bonus_points": 10000,
+        "wheel_add": 1,
+        "item_id": 0,
+        "pot_level": 2
+      },
+      {
+        "id": 5,
+        "group_id": 1,
+        "need_points": 120000,
+        "bonus_points": 40000,
+        "wheel_add": 1,
+        "item_id": 0,
+        "pot_level": 0
+      },
+      {
+        "id": 6,
+        "group_id": 1,
+        "need_points": 180000,
+        "bonus_points": 40000,
+        "wheel_add": 1,
+        "item_id": 0,
+        "pot_level": 0
+      },
+      {
+        "id": 7,
+        "group_id": 1,
+        "need_points": 250000,
+        "bonus_points": 130000,
+        "wheel_add": 1,
+        "item_id": 0,
+        "pot_level": 3
+      },
+      {
+        "id": 8,
+        "group_id": 1,
+        "need_points": 500000,
+        "bonus_points": 250000,
+        "wheel_add": 1,
+        "item_id": 0,
+        "pot_level": 0
+      },
+      {
+        "id": 9,
+        "group_id": 1,
+        "need_points": 750000,
+        "bonus_points": 250000,
+        "wheel_add": 1,
+        "item_id": 0,
+        "pot_level": 0
+      },
+      {
+        "id": 10,
+        "group_id": 1,
+        "need_points": 1000000,
+        "bonus_points": 250000,
+        "wheel_add": 1,
+        "item_id": 0,
+        "pot_level": 0
+      }
+    ],
+    "wheel": {
+      "pool_id": 2,
+      "grades": [
+        3,
+        1,
+        2,
+        1,
+        2,
+        0,
+        1,
+        2,
+        1
+      ],
+      "rewards": [
+        180932,
+        18050422,
+        18050425,
+        18050426,
+        18050428,
+        18050424,
+        18050442,
+        18050427,
+        18050423
+      ]
+    }
+  },
+  "jingui": {
+    "cfgs": {
+      "1": {
+        "id": 1,
+        "draw_cost_dianquan": 500,
+        "cost_item_name": "寻珍洛阳铲",
+        "super_reward_ids": [
+          101,
+          103
+        ]
+      },
+      "2": {
+        "id": 2,
+        "draw_cost_dianquan": 500,
+        "cost_item_name": "寻珍洛阳铲",
+        "super_reward_ids": [
+          121,
+          123
+        ]
+      }
+    },
+    "regions": [
+      {
+        "id": 1000,
+        "name": "秦川"
+      },
+      {
+        "id": 1001,
+        "name": "燕云"
+      },
+      {
+        "id": 1002,
+        "name": "开封"
+      },
+      {
+        "id": 1003,
+        "name": "荆湖"
+      },
+      {
+        "id": 1004,
+        "name": "杭州"
+      }
+    ],
+    "rewards": [
+      {
+        "id": 600101,
+        "cfg_id": 1,
+        "comm_reward_id": 1910511,
+        "group_id": 101,
+        "show_name": "大悲赋典注×15",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600102,
+        "cfg_id": 1,
+        "comm_reward_id": 1910512,
+        "group_id": 101,
+        "show_name": "大悲赋典注×15",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600103,
+        "cfg_id": 1,
+        "comm_reward_id": 1910513,
+        "group_id": 101,
+        "show_name": "大悲赋典注×15",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600107,
+        "cfg_id": 1,
+        "comm_reward_id": 1910517,
+        "group_id": 102,
+        "show_name": "大悲赋典注×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600108,
+        "cfg_id": 1,
+        "comm_reward_id": 1910518,
+        "group_id": 102,
+        "show_name": "大悲赋典注×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600109,
+        "cfg_id": 1,
+        "comm_reward_id": 1910519,
+        "group_id": 102,
+        "show_name": "大悲赋典注×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600104,
+        "cfg_id": 1,
+        "comm_reward_id": 1910514,
+        "group_id": 103,
+        "show_name": "缘材·镇派×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600105,
+        "cfg_id": 1,
+        "comm_reward_id": 1910515,
+        "group_id": 103,
+        "show_name": "缘材·镇派×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600106,
+        "cfg_id": 1,
+        "comm_reward_id": 1910516,
+        "group_id": 103,
+        "show_name": "缘材·镇派×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600113,
+        "cfg_id": 1,
+        "comm_reward_id": 1910523,
+        "group_id": 104,
+        "show_name": "大悲赋典注×3",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600114,
+        "cfg_id": 1,
+        "comm_reward_id": 1910524,
+        "group_id": 104,
+        "show_name": "大悲赋典注×3",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600115,
+        "cfg_id": 1,
+        "comm_reward_id": 1910553,
+        "group_id": 104,
+        "show_name": "大悲赋典注×3",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600119,
+        "cfg_id": 1,
+        "comm_reward_id": 1910527,
+        "group_id": 105,
+        "show_name": "大悲赋典注×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600120,
+        "cfg_id": 1,
+        "comm_reward_id": 1910528,
+        "group_id": 105,
+        "show_name": "大悲赋典注×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600121,
+        "cfg_id": 1,
+        "comm_reward_id": 1910555,
+        "group_id": 105,
+        "show_name": "大悲赋典注×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600110,
+        "cfg_id": 1,
+        "comm_reward_id": 1910520,
+        "group_id": 106,
+        "show_name": "缘材·镇派×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600111,
+        "cfg_id": 1,
+        "comm_reward_id": 1910521,
+        "group_id": 106,
+        "show_name": "缘材·镇派×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600112,
+        "cfg_id": 1,
+        "comm_reward_id": 1910522,
+        "group_id": 106,
+        "show_name": "缘材·镇派×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600134,
+        "cfg_id": 1,
+        "comm_reward_id": 1910560,
+        "group_id": 107,
+        "show_name": "珍品洛阳铲×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 2100125,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600135,
+        "cfg_id": 1,
+        "comm_reward_id": 1910561,
+        "group_id": 107,
+        "show_name": "珍品洛阳铲×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 2100125,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600136,
+        "cfg_id": 1,
+        "comm_reward_id": 1910562,
+        "group_id": 107,
+        "show_name": "珍品洛阳铲×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 2100125,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600137,
+        "cfg_id": 1,
+        "comm_reward_id": 1910563,
+        "group_id": 107,
+        "show_name": "珍品洛阳铲×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 2100125,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600122,
+        "cfg_id": 1,
+        "comm_reward_id": 1910529,
+        "group_id": 108,
+        "show_name": "衍心注解×1000",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1000,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600123,
+        "cfg_id": 1,
+        "comm_reward_id": 1910530,
+        "group_id": 108,
+        "show_name": "衍心注解×1000",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1000,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600124,
+        "cfg_id": 1,
+        "comm_reward_id": 1910556,
+        "group_id": 108,
+        "show_name": "衍心注解×1000",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1000,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600125,
+        "cfg_id": 1,
+        "comm_reward_id": 1910531,
+        "group_id": 109,
+        "show_name": "衍心注解×500",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 500,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600126,
+        "cfg_id": 1,
+        "comm_reward_id": 1910532,
+        "group_id": 109,
+        "show_name": "衍心注解×500",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 500,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600127,
+        "cfg_id": 1,
+        "comm_reward_id": 1910557,
+        "group_id": 109,
+        "show_name": "衍心注解×500",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 500,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600128,
+        "cfg_id": 1,
+        "comm_reward_id": 1910533,
+        "group_id": 110,
+        "show_name": "衍心注解×250",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 250,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600129,
+        "cfg_id": 1,
+        "comm_reward_id": 1910534,
+        "group_id": 110,
+        "show_name": "衍心注解×250",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 250,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600130,
+        "cfg_id": 1,
+        "comm_reward_id": 1910558,
+        "group_id": 110,
+        "show_name": "衍心注解×250",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 250,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600131,
+        "cfg_id": 1,
+        "comm_reward_id": 1910535,
+        "group_id": 111,
+        "show_name": "衍心注解×100",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 100,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600132,
+        "cfg_id": 1,
+        "comm_reward_id": 1910536,
+        "group_id": 111,
+        "show_name": "衍心注解×100",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 100,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600133,
+        "cfg_id": 1,
+        "comm_reward_id": 1910559,
+        "group_id": 111,
+        "show_name": "衍心注解×100",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 100,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600138,
+        "cfg_id": 1,
+        "comm_reward_id": 1910537,
+        "group_id": 112,
+        "show_name": "衍心注解×75",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 75,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600139,
+        "cfg_id": 1,
+        "comm_reward_id": 1910564,
+        "group_id": 112,
+        "show_name": "衍心注解×75",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 75,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600140,
+        "cfg_id": 1,
+        "comm_reward_id": 1910565,
+        "group_id": 112,
+        "show_name": "衍心注解×75",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 75,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600141,
+        "cfg_id": 1,
+        "comm_reward_id": 1910566,
+        "group_id": 112,
+        "show_name": "衍心注解×75",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 75,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600142,
+        "cfg_id": 1,
+        "comm_reward_id": 1910538,
+        "group_id": 113,
+        "show_name": "衍心注解×50",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 50,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600143,
+        "cfg_id": 1,
+        "comm_reward_id": 1910567,
+        "group_id": 113,
+        "show_name": "衍心注解×50",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 50,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600144,
+        "cfg_id": 1,
+        "comm_reward_id": 1910568,
+        "group_id": 113,
+        "show_name": "衍心注解×50",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 50,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600145,
+        "cfg_id": 1,
+        "comm_reward_id": 1910569,
+        "group_id": 113,
+        "show_name": "衍心注解×50",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 50,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600146,
+        "cfg_id": 1,
+        "comm_reward_id": 1910539,
+        "group_id": 114,
+        "show_name": "衍心注解×25",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 25,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600147,
+        "cfg_id": 1,
+        "comm_reward_id": 1910570,
+        "group_id": 114,
+        "show_name": "衍心注解×25",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 25,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600148,
+        "cfg_id": 1,
+        "comm_reward_id": 1910571,
+        "group_id": 114,
+        "show_name": "衍心注解×25",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 25,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600149,
+        "cfg_id": 1,
+        "comm_reward_id": 1910572,
+        "group_id": 114,
+        "show_name": "衍心注解×25",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 25,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600150,
+        "cfg_id": 1,
+        "comm_reward_id": 1910540,
+        "group_id": 115,
+        "show_name": "衍心注解×15",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600151,
+        "cfg_id": 1,
+        "comm_reward_id": 1910573,
+        "group_id": 115,
+        "show_name": "衍心注解×15",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600152,
+        "cfg_id": 1,
+        "comm_reward_id": 1910574,
+        "group_id": 115,
+        "show_name": "衍心注解×15",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600153,
+        "cfg_id": 1,
+        "comm_reward_id": 1910575,
+        "group_id": 115,
+        "show_name": "衍心注解×15",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600154,
+        "cfg_id": 1,
+        "comm_reward_id": 1910541,
+        "group_id": 116,
+        "show_name": "衍心注解×10",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 10,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600155,
+        "cfg_id": 1,
+        "comm_reward_id": 1910576,
+        "group_id": 116,
+        "show_name": "衍心注解×10",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 10,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600156,
+        "cfg_id": 1,
+        "comm_reward_id": 1910577,
+        "group_id": 116,
+        "show_name": "衍心注解×10",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 10,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600157,
+        "cfg_id": 1,
+        "comm_reward_id": 1910578,
+        "group_id": 116,
+        "show_name": "衍心注解×10",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 10,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600158,
+        "cfg_id": 1,
+        "comm_reward_id": 1910543,
+        "group_id": 117,
+        "show_name": "衍心注解×5",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600159,
+        "cfg_id": 1,
+        "comm_reward_id": 1910579,
+        "group_id": 117,
+        "show_name": "衍心注解×5",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600160,
+        "cfg_id": 1,
+        "comm_reward_id": 1910580,
+        "group_id": 117,
+        "show_name": "衍心注解×5",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600161,
+        "cfg_id": 1,
+        "comm_reward_id": 1910581,
+        "group_id": 117,
+        "show_name": "衍心注解×5",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600162,
+        "cfg_id": 1,
+        "comm_reward_id": 1910545,
+        "group_id": 118,
+        "show_name": "衍心注解×3",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600163,
+        "cfg_id": 1,
+        "comm_reward_id": 1910582,
+        "group_id": 118,
+        "show_name": "衍心注解×3",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600164,
+        "cfg_id": 1,
+        "comm_reward_id": 1910583,
+        "group_id": 118,
+        "show_name": "衍心注解×3",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600165,
+        "cfg_id": 1,
+        "comm_reward_id": 1910584,
+        "group_id": 118,
+        "show_name": "衍心注解×3",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600166,
+        "cfg_id": 1,
+        "comm_reward_id": 1910546,
+        "group_id": 119,
+        "show_name": "衍心注解×2",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 2,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600167,
+        "cfg_id": 1,
+        "comm_reward_id": 1910585,
+        "group_id": 119,
+        "show_name": "衍心注解×2",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 2,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600168,
+        "cfg_id": 1,
+        "comm_reward_id": 1910586,
+        "group_id": 119,
+        "show_name": "衍心注解×2",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 2,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600169,
+        "cfg_id": 1,
+        "comm_reward_id": 1910587,
+        "group_id": 119,
+        "show_name": "衍心注解×2",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 2,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600170,
+        "cfg_id": 1,
+        "comm_reward_id": 1910547,
+        "group_id": 120,
+        "show_name": "衍心注解×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600171,
+        "cfg_id": 1,
+        "comm_reward_id": 1910588,
+        "group_id": 120,
+        "show_name": "衍心注解×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600172,
+        "cfg_id": 1,
+        "comm_reward_id": 1910589,
+        "group_id": 120,
+        "show_name": "衍心注解×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600173,
+        "cfg_id": 1,
+        "comm_reward_id": 1910590,
+        "group_id": 120,
+        "show_name": "衍心注解×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600179,
+        "cfg_id": 2,
+        "comm_reward_id": 1910511,
+        "group_id": 121,
+        "show_name": "大悲赋典注×15",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600180,
+        "cfg_id": 2,
+        "comm_reward_id": 1910512,
+        "group_id": 121,
+        "show_name": "大悲赋典注×15",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600181,
+        "cfg_id": 2,
+        "comm_reward_id": 1910513,
+        "group_id": 121,
+        "show_name": "大悲赋典注×15",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600182,
+        "cfg_id": 2,
+        "comm_reward_id": 1910517,
+        "group_id": 122,
+        "show_name": "大悲赋典注×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600183,
+        "cfg_id": 2,
+        "comm_reward_id": 1910518,
+        "group_id": 122,
+        "show_name": "大悲赋典注×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600184,
+        "cfg_id": 2,
+        "comm_reward_id": 1910519,
+        "group_id": 122,
+        "show_name": "大悲赋典注×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600185,
+        "cfg_id": 2,
+        "comm_reward_id": 1910514,
+        "group_id": 123,
+        "show_name": "缘材·镇派×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600186,
+        "cfg_id": 2,
+        "comm_reward_id": 1910515,
+        "group_id": 123,
+        "show_name": "缘材·镇派×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600187,
+        "cfg_id": 2,
+        "comm_reward_id": 1910516,
+        "group_id": 123,
+        "show_name": "缘材·镇派×5",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600188,
+        "cfg_id": 2,
+        "comm_reward_id": 1910523,
+        "group_id": 124,
+        "show_name": "大悲赋典注×3",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600189,
+        "cfg_id": 2,
+        "comm_reward_id": 1910524,
+        "group_id": 124,
+        "show_name": "大悲赋典注×3",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600190,
+        "cfg_id": 2,
+        "comm_reward_id": 1910553,
+        "group_id": 124,
+        "show_name": "大悲赋典注×3",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600191,
+        "cfg_id": 2,
+        "comm_reward_id": 1910527,
+        "group_id": 125,
+        "show_name": "大悲赋典注×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600192,
+        "cfg_id": 2,
+        "comm_reward_id": 1910528,
+        "group_id": 125,
+        "show_name": "大悲赋典注×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600193,
+        "cfg_id": 2,
+        "comm_reward_id": 1910555,
+        "group_id": 125,
+        "show_name": "大悲赋典注×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050207,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600194,
+        "cfg_id": 2,
+        "comm_reward_id": 1910520,
+        "group_id": 126,
+        "show_name": "缘材·镇派×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600195,
+        "cfg_id": 2,
+        "comm_reward_id": 1910521,
+        "group_id": 126,
+        "show_name": "缘材·镇派×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600196,
+        "cfg_id": 2,
+        "comm_reward_id": 1910522,
+        "group_id": 126,
+        "show_name": "缘材·镇派×1",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_SHENCHI",
+        "grants": [
+          {
+            "template_id": 18050206,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600197,
+        "cfg_id": 2,
+        "comm_reward_id": 1910560,
+        "group_id": 127,
+        "show_name": "珍品洛阳铲×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 2100125,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600198,
+        "cfg_id": 2,
+        "comm_reward_id": 1910561,
+        "group_id": 127,
+        "show_name": "珍品洛阳铲×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 2100125,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600199,
+        "cfg_id": 2,
+        "comm_reward_id": 1910562,
+        "group_id": 127,
+        "show_name": "珍品洛阳铲×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 2100125,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600200,
+        "cfg_id": 2,
+        "comm_reward_id": 1910563,
+        "group_id": 127,
+        "show_name": "珍品洛阳铲×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 2100125,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600201,
+        "cfg_id": 2,
+        "comm_reward_id": 1910529,
+        "group_id": 128,
+        "show_name": "衍心注解×1000",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1000,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600202,
+        "cfg_id": 2,
+        "comm_reward_id": 1910530,
+        "group_id": 128,
+        "show_name": "衍心注解×1000",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1000,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600203,
+        "cfg_id": 2,
+        "comm_reward_id": 1910556,
+        "group_id": 128,
+        "show_name": "衍心注解×1000",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1000,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600204,
+        "cfg_id": 2,
+        "comm_reward_id": 1910531,
+        "group_id": 129,
+        "show_name": "衍心注解×500",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 500,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600205,
+        "cfg_id": 2,
+        "comm_reward_id": 1910532,
+        "group_id": 129,
+        "show_name": "衍心注解×500",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 500,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600206,
+        "cfg_id": 2,
+        "comm_reward_id": 1910557,
+        "group_id": 129,
+        "show_name": "衍心注解×500",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 500,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600207,
+        "cfg_id": 2,
+        "comm_reward_id": 1910533,
+        "group_id": 130,
+        "show_name": "衍心注解×250",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 250,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600208,
+        "cfg_id": 2,
+        "comm_reward_id": 1910534,
+        "group_id": 130,
+        "show_name": "衍心注解×250",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 250,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600209,
+        "cfg_id": 2,
+        "comm_reward_id": 1910558,
+        "group_id": 130,
+        "show_name": "衍心注解×250",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 250,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600210,
+        "cfg_id": 2,
+        "comm_reward_id": 1910535,
+        "group_id": 131,
+        "show_name": "衍心注解×100",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 100,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600211,
+        "cfg_id": 2,
+        "comm_reward_id": 1910536,
+        "group_id": 131,
+        "show_name": "衍心注解×100",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 100,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600212,
+        "cfg_id": 2,
+        "comm_reward_id": 1910559,
+        "group_id": 131,
+        "show_name": "衍心注解×100",
+        "is_top_reward": true,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 100,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600213,
+        "cfg_id": 2,
+        "comm_reward_id": 1910537,
+        "group_id": 132,
+        "show_name": "衍心注解×75",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 75,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600214,
+        "cfg_id": 2,
+        "comm_reward_id": 1910564,
+        "group_id": 132,
+        "show_name": "衍心注解×75",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 75,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600215,
+        "cfg_id": 2,
+        "comm_reward_id": 1910565,
+        "group_id": 132,
+        "show_name": "衍心注解×75",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 75,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600216,
+        "cfg_id": 2,
+        "comm_reward_id": 1910566,
+        "group_id": 132,
+        "show_name": "衍心注解×75",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 75,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600217,
+        "cfg_id": 2,
+        "comm_reward_id": 1910538,
+        "group_id": 133,
+        "show_name": "衍心注解×50",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 50,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600218,
+        "cfg_id": 2,
+        "comm_reward_id": 1910567,
+        "group_id": 133,
+        "show_name": "衍心注解×50",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 50,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600219,
+        "cfg_id": 2,
+        "comm_reward_id": 1910568,
+        "group_id": 133,
+        "show_name": "衍心注解×50",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 50,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600220,
+        "cfg_id": 2,
+        "comm_reward_id": 1910569,
+        "group_id": 133,
+        "show_name": "衍心注解×50",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_BANNER",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 50,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600221,
+        "cfg_id": 2,
+        "comm_reward_id": 1910539,
+        "group_id": 134,
+        "show_name": "衍心注解×25",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 25,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600222,
+        "cfg_id": 2,
+        "comm_reward_id": 1910570,
+        "group_id": 134,
+        "show_name": "衍心注解×25",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 25,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600223,
+        "cfg_id": 2,
+        "comm_reward_id": 1910571,
+        "group_id": 134,
+        "show_name": "衍心注解×25",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 25,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600224,
+        "cfg_id": 2,
+        "comm_reward_id": 1910572,
+        "group_id": 134,
+        "show_name": "衍心注解×25",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 25,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600225,
+        "cfg_id": 2,
+        "comm_reward_id": 1910540,
+        "group_id": 135,
+        "show_name": "衍心注解×15",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600226,
+        "cfg_id": 2,
+        "comm_reward_id": 1910573,
+        "group_id": 135,
+        "show_name": "衍心注解×15",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600227,
+        "cfg_id": 2,
+        "comm_reward_id": 1910574,
+        "group_id": 135,
+        "show_name": "衍心注解×15",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600228,
+        "cfg_id": 2,
+        "comm_reward_id": 1910575,
+        "group_id": 135,
+        "show_name": "衍心注解×15",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 15,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600229,
+        "cfg_id": 2,
+        "comm_reward_id": 1910541,
+        "group_id": 136,
+        "show_name": "衍心注解×10",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 10,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600230,
+        "cfg_id": 2,
+        "comm_reward_id": 1910576,
+        "group_id": 136,
+        "show_name": "衍心注解×10",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 10,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600231,
+        "cfg_id": 2,
+        "comm_reward_id": 1910577,
+        "group_id": 136,
+        "show_name": "衍心注解×10",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 10,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600232,
+        "cfg_id": 2,
+        "comm_reward_id": 1910578,
+        "group_id": 136,
+        "show_name": "衍心注解×10",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 10,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600233,
+        "cfg_id": 2,
+        "comm_reward_id": 1910543,
+        "group_id": 137,
+        "show_name": "衍心注解×5",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600234,
+        "cfg_id": 2,
+        "comm_reward_id": 1910579,
+        "group_id": 137,
+        "show_name": "衍心注解×5",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600235,
+        "cfg_id": 2,
+        "comm_reward_id": 1910580,
+        "group_id": 137,
+        "show_name": "衍心注解×5",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600236,
+        "cfg_id": 2,
+        "comm_reward_id": 1910581,
+        "group_id": 137,
+        "show_name": "衍心注解×5",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_CHAT",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 5,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600237,
+        "cfg_id": 2,
+        "comm_reward_id": 1910545,
+        "group_id": 138,
+        "show_name": "衍心注解×3",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600238,
+        "cfg_id": 2,
+        "comm_reward_id": 1910582,
+        "group_id": 138,
+        "show_name": "衍心注解×3",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600239,
+        "cfg_id": 2,
+        "comm_reward_id": 1910583,
+        "group_id": 138,
+        "show_name": "衍心注解×3",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600240,
+        "cfg_id": 2,
+        "comm_reward_id": 1910584,
+        "group_id": 138,
+        "show_name": "衍心注解×3",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 3,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600241,
+        "cfg_id": 2,
+        "comm_reward_id": 1910546,
+        "group_id": 139,
+        "show_name": "衍心注解×2",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 2,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600242,
+        "cfg_id": 2,
+        "comm_reward_id": 1910585,
+        "group_id": 139,
+        "show_name": "衍心注解×2",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 2,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600243,
+        "cfg_id": 2,
+        "comm_reward_id": 1910586,
+        "group_id": 139,
+        "show_name": "衍心注解×2",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 2,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600244,
+        "cfg_id": 2,
+        "comm_reward_id": 1910587,
+        "group_id": 139,
+        "show_name": "衍心注解×2",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 2,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600245,
+        "cfg_id": 2,
+        "comm_reward_id": 1910547,
+        "group_id": 140,
+        "show_name": "衍心注解×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600246,
+        "cfg_id": 2,
+        "comm_reward_id": 1910588,
+        "group_id": 140,
+        "show_name": "衍心注解×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600247,
+        "cfg_id": 2,
+        "comm_reward_id": 1910589,
+        "group_id": 140,
+        "show_name": "衍心注解×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      },
+      {
+        "id": 600248,
+        "cfg_id": 2,
+        "comm_reward_id": 1910590,
+        "group_id": 140,
+        "show_name": "衍心注解×1",
+        "is_top_reward": false,
+        "notice_level": "RES_JINGUI_NOTICE_NONE",
+        "grants": [
+          {
+            "template_id": 151401,
+            "count": 1,
+            "bound": 0
+          }
+        ]
+      }
+    ]
+  }
+}

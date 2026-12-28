@@ -378,6 +378,24 @@ def load_catalog(path=None):
         apply_composite_uses(doc)
         from gift_simple_rules import apply_conditional_xiuwei_rules
         apply_conditional_xiuwei_rules(doc)
+        act_path = ROOT / 'static/activities_1228.json'
+        if act_path.is_file():
+            act_doc = json.loads(act_path.read_bytes())
+            for key, g in act_doc.get('fixed_gifts', {}).items():
+                grants = [
+                    dict(template_id=int(gr['template_id']), count=int(gr['count']),
+                         bound=bool(gr.get('bound', 1)), binding=1 if gr.get('bound', 1) else 0)
+                    for gr in g['grants']
+                ]
+                script = ';'.join(
+                    f"AddGoods({gr['template_id']},{gr['count']},{'true' if gr['bound'] else 'false'})"
+                    for gr in grants
+                )
+                doc['items'][str(key)] = dict(
+                    id=int(g['id']), name=g['name'], min_level=1, max_level=255,
+                    binding=1, cooldown_ms=0, script=script, grants=grants,
+                )
+                doc['unsupported'].pop(str(key), None)
         if fingerprint is not None:
             _save_gift_cache(fingerprint, doc)
     return doc

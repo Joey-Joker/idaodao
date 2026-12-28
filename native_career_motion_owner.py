@@ -227,9 +227,13 @@ def _owned_anchor(a,action,position):
     if spin_anchor(a,action,position):return
     raise MotionRejected('Original owned entity/anchor configuration not proved;no arbitrary teleport')
 def _canglong_endpoint(job,pose):
-    # 苍龙的前冲可能在地形回执前已有位置样本。只允许沿本次有向线段继续，终点不外推。
+    # 苍龙/踏浪的前冲可能在地形回执前已有位置样本。只允许沿本次有向线段继续，终点不外推。
     a=job.authority
-    if (a.kind,a.root,a.skill,a.behavior)!=('phase',16103001,16103001,161030) or job.action['kind']!='delegate_motion':
+    talang_live=(os.environ.get('TD_FAST_MOVEMENT')=='1'
+                 and (a.kind,a.root,a.skill,a.behavior)==('phase',19106001,19106001,19106101))
+    if (a.kind,a.root,a.skill,a.behavior)!=('phase',16103001,16103001,161030) and not talang_live:
+        return None
+    if job.action['kind']!='delegate_motion':
         return None
     first,last=job.points[0],job.points[-1]
     dx,dy=last['x']-first['x'],last['y']-first['y']
@@ -312,7 +316,7 @@ def _geometry(a,action,extra,context,registry):
         else:
             delta=math.dist(origin[:2],dest[:2]);ratio=max(0,delta-stop)/delta if delta else 0
             endxy=(origin[0]+(dest[0]-origin[0])*ratio,origin[1]+(dest[1]-origin[1])*ratio)
-        facing_point=dest if action.get('feature')=='shangshan.pursuit' else endxy
+        facing_point=dest if action.get('feature') in ('shangshan.pursuit','tiger.approach','cloud.approach') else endxy
         direction=math.atan2(facing_point[1]-origin[1],facing_point[0]-origin[0])
         if mode!='through_target':local=f'LOCAL source-described actual-target approach/stop{stop:g}'
     else:
@@ -328,7 +332,8 @@ def _geometry(a,action,extra,context,registry):
         from native_wanxiang_original_attack_knacks import described_ground_path as original_wanxiang_path
         described_wanxiang=described_wanxiang or original_wanxiang_path(a,action)
         if described_wanxiang:local='LOCAL source-bound Wanxiang15m/17m ground reconstruction;original authored multi/vertical curve unresolved'
-        if native and native.get('status')=='excluded'and native.get('events')and original is None and not(current_finisher or described_wanxiang or spec is not None):
+        live_tianlong=(os.environ.get('TD_FAST_MOVEMENT')=='1' and root==15307001 and action.get('feature')=='tianlong.dash')
+        if native and native.get('status')=='excluded'and native.get('events')and original is None and not(current_finisher or described_wanxiang or spec is not None or live_tianlong):
             raise MotionRejected('Original movement has unverified rotation/multiple/vertical groups;no unsafe replacement')
         distance+=extra;_number(distance,'extended distance',.001,3000)
         backwards=original<0 if original is not None else mode=='retreat'
@@ -661,6 +666,23 @@ class CareerMotionOwner:
                 return self._replace_job(j,replace(j,state=live_state,before_state=live_state,
                     before_store=copy.deepcopy(self.owner.store.state),store_base=copy.deepcopy(self.owner.store.state),
                     before_powers=self._actual_powers(),signature=''))
+            if (os.environ.get('TD_FAST_MOVEMENT')=='1'
+                and j.action.get('feature') in ('tiger.approach','cloud.approach')
+                and j.target is not None and not _target_static(j.target) and j.requeries<2
+                and self.controller.state==j.before_state and self.controller.scope==j.before_scope
+                and follows(j.before_store,self.owner.store.state,j.before_powers,self._actual_powers())):
+                # 实时模式下突进等待地形期间目标小幅移动时，按最新目标坐标重算落点。
+                context=dict(j.authority.original_context,position=(*pose['physical_position'],pose['position'][3]),powers=self._actual_powers())
+                begin,points,direction,target,anchor,policy=_geometry(j.authority,j.action,j.extra,context,None)
+                now=self.owner.clock()
+                ticket=j.terrain.request(j.authority.scope[2],j.authority.scope[0],j.authority.scope[1],list(points),begin['position'][2])
+                if not ticket:raise MotionRejected('Rebased Shenwei target ground query unavailable')
+                self.answers.pop(j.ticket,None)
+                new=replace(j,begin=begin,points=points,direction=direction,target=target,anchor=anchor,policy=policy,
+                    before_store=copy.deepcopy(self.owner.store.state),store_base=copy.deepcopy(self.owner.store.state),
+                    before_powers=self._actual_powers(),ticket=ticket,
+                    deadline=min(j.commit_deadline,now+QUERY_SECONDS),requeries=j.requeries+1,signature='')
+                return self._replace_job(j,new)
             store=j.before_store;state=j.before_state;powers=j.before_powers;target_before=j.target.before if j.target else None;used=[]
             for change in self.incoming_changes:
                 c=change.start
@@ -746,16 +768,53 @@ class CareerMotionOwner:
                 if self.owner.clock()>=job.deadline:raise MotionRejected('Original ground query timeout')
                 return None
             self.answers[job.ticket]=copy.deepcopy(answer)
+        live_motion=os.environ.get('TD_FAST_MOVEMENT')=='1'
+        drift_limit=250 if live_motion else MAX_DRIFT
+        step_limit=300 if live_motion else MAX_STEP
         answer=self.answers[job.ticket];a=job.authority;s=_sample(self.owner,a.scope,air=a.root in CLOUD_BODY_ROOTS|SHENDAO_CLOUD_BODY_ROOTS|TAIBAI_HEIGHTS.keys()|{ZHUIFENG})
-        if s['position'][3]!=job.begin['position'][3]or math.dist(s['physical_position'][:2],job.begin['physical_position'][:2])>MAX_DRIFT:raise MotionRejected('Motion origin changed while waiting for ground')
+        if s['position'][3]!=job.begin['position'][3]or math.dist(s['physical_position'][:2],job.begin['physical_position'][:2])>drift_limit:raise MotionRejected('Motion origin changed while waiting for ground')
         if type(answer)is not dict or type(answer.get('points'))not in(list,tuple)or answer.get('scene')!=a.scope[2]or len(answer['points'])!=4:raise MotionRejected('Original ground reply scene/count mismatch')
         if any(type(r)is not dict or type(r.get('key'))is not str for r in answer['points']):raise MotionRejected('Malformed original ground point')
         rows={r.get('key'):r for r in answer['points']};path=[];physical_path=[];previous=None
         air_height=0.;wire_height=0.
         max_air_height=GAIBANG_CLOUD_BODY_MAX_HEIGHT_CM if a.root==ZHUIFENG else TAIBAI_HEIGHTS.get(a.root,CLOUD_BODY_MAX_HEIGHT_CM)
         if len(rows)!=4:raise MotionRejected('Original ground key collision')
+        clamped_wall=False
         for i,q in enumerate(job.points):
             r=rows.get(q['key'])
+            if live_motion:
+                if i==0:
+                    if r and r.get('ok') is True and all(r.get(k)==q[k] for k in('x','y')) and r.get('layer',q['layer'])==q['layer']:
+                        z=_number(r.get('physical_z'),'queried physical Z');wz=_number(r.get('wire_z'),'queried wire Z')
+                    else:
+                        z=float(s['physical_position'][2]);wz=float(s['position'][2])
+                    height=s['physical_position'][2]-z
+                    if s.get('airborne') and 0<height<=max_air_height:
+                        air_height=height;wire_height=s['position'][2]-wz
+                    elif not air_height and abs(height)>step_limit:
+                        z=float(s['physical_position'][2]);wz=float(s['position'][2])
+                    previous=z;remaining=(3-i)/3
+                    path.append((q['x'],q['y'],round(wz+wire_height*remaining),q['layer']))
+                    physical_path.append((q['x'],q['y'],z+air_height*remaining,q['layer']))
+                    continue
+                if not clamped_wall:
+                    valid_pt=(r and r.get('ok') is True and all(r.get(k)==q[k] for k in('x','y'))
+                              and r.get('layer',q['layer'])==q['layer'])
+                    if valid_pt:
+                        z=_number(r.get('physical_z'),'queried physical Z');wz=_number(r.get('wire_z'),'queried wire Z')
+                        if abs(z-previous)>step_limit:
+                            clamped_wall=True
+                    else:
+                        clamped_wall=True
+                if clamped_wall:
+                    # Hit a wall/cliff/steep obstacle: stop cleanly at the last walkable ground point instead of eating CD.
+                    path.append(path[-1])
+                    physical_path.append(physical_path[-1])
+                    continue
+                previous=z;remaining=(3-i)/3
+                path.append((q['x'],q['y'],round(wz+wire_height*remaining),q['layer']))
+                physical_path.append((q['x'],q['y'],z+air_height*remaining,q['layer']))
+                continue
             if not r or r.get('ok')is not True or any(r.get(k)!=q[k]for k in('x','y'))or r.get('layer',q['layer'])!=q['layer']:raise MotionRejected('Original ground reply point binding mismatch')
             z=_number(r.get('physical_z'),'queried physical Z');wz=_number(r.get('wire_z'),'queried wire Z')
             if i==0:
@@ -796,16 +855,25 @@ class CareerMotionOwner:
             if len(path)>1:wire_path=(path[0],path[-1])
         shangshan=job.action.get('feature')=='shangshan.pursuit'
         fenglei=job.action.get('feature')=='fenglei.pass_through'
+        shenwei_live_feat=job.action.get('feature') in ('tiger.approach','cloud.approach','tianlong.dash') and os.environ.get('TD_FAST_MOVEMENT')=='1'
         # 所列原本体默认行为各有一个移动组，只读取节点1。
         single_group=(a.root,a.skill,a.behavior)in((18105001,18105001,181050),
             (16103001,16103001,161030),(16112001,16112001,161120),
-            (18114001,18115101,181059))
+            (18114001,18115101,181059)) or (
+            os.environ.get('TD_FAST_MOVEMENT')=='1' and (
+                (a.root,a.skill,a.behavior) in (
+                    (19106001,19106001,19106101),(19104001,19104001,19104001),
+                    (15305001,15305001,153060),(15307001,15307001,153080),(15307001,15307001,153081))
+                or (a.root==15301001 and job.action.get('feature')=='cloud.approach')))
         weiming=(a.root==18103001 and a.skill in range(18103101,18103502,100)
             and a.behavior==a.skill//100 and int.from_bytes(a.packet[12:16],'big')in(a.skill,a.skill+1000))
         if (shangshan or fenglei or single_group or weiming) and len(path)>1:
             wire_path=(path[0],path[-1])
+        if (shenwei_live_feat and job.action.get('feature') in ('tiger.approach','cloud.approach')
+            and len(wire_path)>1 and math.hypot(wire_path[-1][0]-wire_path[0][0],wire_path[-1][1]-wire_path[0][1])<20):
+            wire_path=(wire_path[0],)
         packet=append_events(base,[build_move_event([MovePoint(*p)for p in wire_path],job.direction)])if len(wire_path)>1 else base
-        if shangshan or fenglei:
+        if shangshan or fenglei or shenwei_live_feat:
             from native_zhenwu_target_visuals import aim_packet
             packet=aim_packet(packet,job.direction)
         receipt='motion:'+_hash((a.scope,a.root,a.flow,a.generation,a.ordinal,job.action))
@@ -849,7 +917,8 @@ class CareerMotionOwner:
         # 保留的同场景样本可用于这次复核，起手与写盘前继续要求新鲜位置。
         shared_phase=after_store and type(j.authority)is Authority and j.authority.kind=='phase' and getattr(self.owner,'shared_npc',None)is not None
         s=native_sample(self.owner,j.authority.scope,allow_retained=shared_phase)
-        if s['position'][3]!=j.begin['position'][3]or math.dist(s['physical_position'][:2],j.begin['physical_position'][:2])>MAX_DRIFT:raise MotionOriginChanged('Actual source position drifted before motion commit')
+        drift_limit=250 if os.environ.get('TD_FAST_MOVEMENT')=='1' else MAX_DRIFT
+        if s['position'][3]!=j.begin['position'][3]or math.dist(s['physical_position'][:2],j.begin['physical_position'][:2])>drift_limit:raise MotionOriginChanged('Actual source position drifted before motion commit')
         if not after_store:
             if(self.controller.state!=j.before_state and not self._authorized_liyuan_state(j)
                 or self.controller.scope!=j.before_scope or self.owner.store.state!=j.before_store

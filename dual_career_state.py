@@ -75,6 +75,12 @@ def switch_proposal(state, target, now):
         if training:
             current['training'] = training
     prepare_skills(draft,source,target,temporary=True)
+    zp_slots = draft.cultivation.get('zhenpai', {}).get('slots')
+    if zp_slots:
+        from native_zhenpai import base as zhenpai_base
+        for pos_key, row in zp_slots.items():
+            if int(pos_key) in (0, 1):
+                row['group'] = zhenpai_base(target, int(pos_key), row['level'])['group']
     draft.dual_career.update(active=target,switch_at=now,switches=weekly_count(data,now)+1)
     fee = switch_cost(data,now)
     bound = min(fee,draft.wallets.get('bound_silver',0))

@@ -14,6 +14,7 @@ from fashion_protocol import build_set_wire,decode_set_wire
 from native_items import EquipmentItem
 
 CATALOG=Path(__file__).resolve().parent/'static/mall/fashion_resources/fashion_catalog.json'
+CATALOG_1223=Path(__file__).resolve().parent/'static/mall/fashion_resources/fashion_catalog_1223.json'
 
 class FashionProjectionError(ValueError):
     pass
@@ -25,7 +26,14 @@ def _integer(value,lo,hi,label):
 
 @lru_cache(maxsize=1)
 def _catalog():
-    return json.loads(CATALOG.read_text(encoding='utf-8'))
+    data=json.loads(CATALOG.read_text(encoding='utf-8'))
+    if CATALOG_1223.exists():
+        extra=json.loads(CATALOG_1223.read_text(encoding='utf-8'))
+        fashions=dict(data['fashions'])
+        for fid,entry in extra.get('fashions',{}).items():
+            fashions.setdefault(fid,entry)
+        data=dict(data,fashions=fashions)
+    return data
 
 def _definitions(catalog):
     catalog=_catalog() if catalog is None else catalog

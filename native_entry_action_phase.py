@@ -273,11 +273,12 @@ def complete_party_cancel(action, original, before):
 
 def _open_completion(receipt, raw):
     """两个原普攻 CHANT 在接受时消费 open，并安装原移动预测。"""
-    from native_basic_attack_motion import CHANT_KNOWN, prepare
+    from native_basic_attack_motion import CHANT_KNOWN, live_chant_distance, prepare
     action = receipt.action
     entry = action.entry
     phase = entry.issued[raw]
-    if (entry.profile['id'], phase['root'], phase['skill']) not in CHANT_KNOWN:
+    key = (entry.profile['id'], phase['root'], phase['skill'])
+    if key not in CHANT_KNOWN and live_chant_distance(key, raw) is None:
         return receipt
     from native_entry_runtime import _snapshot
     cast = action.owner.casts[(phase['root'], phase['flow'])]

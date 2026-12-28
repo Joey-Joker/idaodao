@@ -1,7 +1,7 @@
 # Production before SHA256 c02c7b54710202b2af6bbcdf9f4aa3b896a10e161336cba42d2368ed90849f18
 """追加断中流后保留原已付费天地风火的有限剩余阶段，同一socket/Store结算。"""
 from native_dungeon_damage import damage_row
-import copy,math
+import copy,math,os
 from dataclasses import dataclass,replace
 from native_career_mechanic_state import profile_fingerprint
 from native_career_sequence import _sha
@@ -84,7 +84,7 @@ def poll(e):
  s=getattr(e,ATTR,None);return s.poll()if s else[]
 def owns(owner,raw):
  e=owner.c.active[0].entry_skills;s=getattr(e,ATTR,None)
- return bool(s and raw in s.issued)
+ return bool(s and s.source and s.source.owner is owner and raw in s.issued)
 
 def _context(o,e):
  if getattr(o,'context',None)is not None:
@@ -202,7 +202,16 @@ def accept(owner,raw,*,completion=None):
  if damages:
   from npc_terrain import show_native_damage_if_missing
   show_native_damage_if_missing(owner.terrain,ctx['scope'],feedback)
- packets=[feedback,*tails,*result['packets'],*([build_unit_powers(e.actor,powers=result['changes'])]if result['changes']else[])]
+ live=os.environ.get('TD_FAST_MOVEMENT')=='1'
+ bar_tail=[]
+ if live and not body:
+  from skill_protocol import build_cast_visual_probe
+  from skill_cast_routines import FINISH
+  bar_tail.append(build_cast_visual_probe(19130201,e.actor,src.flow,routine=FINISH,caster_direction=src.direction))
+ if live and body and not damages:
+  packets=[*tails,*result['packets'],*([build_unit_powers(e.actor,powers=result['changes'])]if result['changes']else[])]
+ else:
+  packets=[*bar_tail,feedback,*tails,*result['packets'],*([build_unit_powers(e.actor,powers=result['changes'])]if result['changes']else[])]
  if completion is not None:
   from native_entry_fenghuo_action import complete_hit
   s.last_completion=complete_hit(completion,s,job,commit,receipt,quotes,packets)

@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import datetime
 from functools import cache
 import json
+import os
 from pathlib import Path
 import struct
 
@@ -124,8 +125,25 @@ def prepare_equipment_wardrobe_and_longzhu(state, source_career, target_career, 
                         fashion={target:fid for target,fid in fashion_origins.items() if target != fid})
 
 
+RELAXED_TRANSFER_CD_SECONDS = 5
+
+
+def projected_transfer_time(at, now):
+    if os.environ.get('TD_FAST_MOVEMENT') != '1' or not at:
+        return at
+    raw_cd = original_tables()['basic']['rows'][0]['nZhuanzhiCD'] * 3600
+    if now < at + RELAXED_TRANSFER_CD_SECONDS:
+        return max(0, at + RELAXED_TRANSFER_CD_SECONDS - raw_cd)
+    return max(0, now - raw_cd - 1)
+
+
 def timing_issue(state, now):
     rules = original_tables()['basic']['rows'][0]
+    if os.environ.get('TD_FAST_MOVEMENT') == '1':
+        transfer = state.career_transfer
+        if transfer and now < transfer['at'] + RELAXED_TRANSFER_CD_SECONDS:
+            return -120008, '仍在 5 秒转职冷却内，请稍后再试。'
+        return None
     start, end = (datetime.fromisoformat(rules[field]).replace(tzinfo=LOCAL_TIME).timestamp()
                   for field in ('nZhuanzhiBeginTime', 'nZhuanzhiEndTime'))
     elapsed = now - week_start(now)

@@ -839,6 +839,9 @@ class WorldNpcs:
         if (self.map_id,point['template_id'],point['instance_id']) in ((10012,10112318,4998),(11610,10112319,2)):
             # 原生2468530先构建静态根菜单；CE5补充项不去重。
             functions=[]
+        if point['template_id']==2338026 and not functions:
+            # 薛无泪（开封/杭州）：补齐 NpcFuncListTable 原生无条件根菜单（衍武 / 照性）。
+            functions=[233802600,233802601]
         if len(functions)>3:
             self.emit('npc_functions_unresolved',template=point['template_id'],reason='conditional selection not recovered')
             functions=[]

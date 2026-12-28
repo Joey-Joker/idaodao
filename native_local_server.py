@@ -63,7 +63,8 @@ class FrameReader:
     def __new__(cls,*,allow_npc_stop_echo=False,allow_attribute_echo=False,allow_instance_entry_echo=False,
                 allow_calendar_info_echo=False,allow_knack_info_echo=False,allow_statistics_echo=False,
                 allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,
-                allow_mode_info_echo=False,allow_rank_info_echo=False,allow_any_s2c_echo_resync=False,on_echo=None):
+                allow_mode_info_echo=False,allow_rank_info_echo=False,allow_any_s2c_echo_resync=False,
+                allow_stream_resync=False,on_echo=None):
         if cls is FrameReader and _RustFrameReader is not None:
             try:
                 return _RustFrameReader(
@@ -73,7 +74,7 @@ class FrameReader:
                     allow_login_3fa_echo=allow_login_3fa_echo,allow_manor_info_echo=allow_manor_info_echo,
                     allow_actor_info_echo=allow_actor_info_echo,allow_mode_info_echo=allow_mode_info_echo,
                     allow_rank_info_echo=allow_rank_info_echo,allow_any_s2c_echo_resync=allow_any_s2c_echo_resync,
-                    on_echo=on_echo)
+                    allow_stream_resync=allow_stream_resync,on_echo=on_echo)
             except TypeError:
                 pass
         return super().__new__(cls)
@@ -81,9 +82,11 @@ class FrameReader:
     def __init__(self,*,allow_npc_stop_echo=False,allow_attribute_echo=False,allow_instance_entry_echo=False,
                  allow_calendar_info_echo=False,allow_knack_info_echo=False,allow_statistics_echo=False,
                  allow_login_3fa_echo=False,allow_manor_info_echo=False,allow_actor_info_echo=False,
-                 allow_mode_info_echo=False,allow_rank_info_echo=False,allow_any_s2c_echo_resync=False,on_echo=None):
+                 allow_mode_info_echo=False,allow_rank_info_echo=False,allow_any_s2c_echo_resync=False,
+                 allow_stream_resync=False,on_echo=None):
         self.pending = bytearray()
         self.allow_any_s2c_echo_resync=allow_any_s2c_echo_resync
+        self.allow_stream_resync=allow_stream_resync
         self.allow_npc_stop_echo=allow_npc_stop_echo;self.on_echo=on_echo
         self.recent_npc_stops=deque(maxlen=32)
         self.allow_attribute_echo=allow_attribute_echo
@@ -199,7 +202,9 @@ class FrameReader:
             # also1966. Reject unmatched bare candidates before a long wait.
             if self.allow_knack_info_echo and len(self.pending)>=12 and self.pending[4:12]==struct.pack('>II',0x1966,0x1966) and size!=0x1966:
                 raise ValueError('Unmatched native KNACK INFO bare response: prefix='+bytes(self.pending[:16]).hex())
-            if not 8 <= size <= MAX_FRAME:
+            inner_mismatch = (8 <= size <= MAX_FRAME and len(self.pending) >= 8
+                              and struct.unpack_from('>I', self.pending, 4)[0] != size)
+            if not 8 <= size <= MAX_FRAME or inner_mismatch:
                 echoed=next((response for response in self.recent_sent_echoes
                              if self.pending.startswith(response)),None)
                 if echoed is not None:
@@ -250,6 +255,33 @@ class FrameReader:
                         echoed=bytes(self.pending[:be_len]);del self.pending[:be_len]
                         if self.on_echo:self.on_echo(echoed)
                         continue
+                if self.allow_stream_resync:
+                    found=None
+                    n=len(self.pending)
+                    for off in range(1,n-11):
+                        le_l=struct.unpack_from('<I',self.pending,off)[0]
+                        be_l,m1=struct.unpack_from('>II',self.pending,off+4)
+                        if 8<=le_l<=MAX_FRAME and be_l==le_l and 1<=m1<=0xffff:
+                            if le_l<28 or off+32>n or struct.unpack_from('>I',self.pending,off+28)[0]==m1:
+                                found=off;break
+                    if found is None:
+                        for off in range(1,n-11):
+                            bl,m1,m2=struct.unpack_from('>III',self.pending,off)
+                            if 12<=bl<=MAX_FRAME and m1==m2 and 1<=m1<=0xffff:
+                                found=off;break
+                    if found is not None:
+                        discarded=bytes(self.pending[:found]);del self.pending[:found]
+                        if self.on_echo:self.on_echo(discarded)
+                        continue
+                    if n>32:
+                        discarded=bytes(self.pending[:n-32]);del self.pending[:n-32]
+                        if self.on_echo:self.on_echo(discarded)
+                    break
+                if inner_mismatch:
+                    if len(self.pending) < size + 4:
+                        break
+                    del self.pending[:4+size]
+                    raise ValueError('Native inner length mismatch')
                 # Retain bounded known response-shaped candidates for
                 # diagnostics; never dump arbitrary payloads or relax framing.
                 detail_size=32 if self.pending[:12]==struct.pack('>III',32,0x1bd,0x1bd) else 24 if self.pending[:12] in (struct.pack('>III',24,0x1d6c,0x1d6c),struct.pack('>III',24,0x1b6d,0x1b6d)) else 16
@@ -473,6 +505,9 @@ class LocalServer:
 
     def _echo_ignored(self,packet,emit=None):
         emit=self.emit if emit is None else emit
+        if len(packet)<12:
+            emit('native_stream_resync_discarded',length=len(packet),prefix=packet[:32].hex())
+            return
         mid=int.from_bytes(packet[4:8],'big')
         if mid==0xb:
             emit('native_npc_stop_echo_ignored',actor=int.from_bytes(packet[12:20],'big'),length=len(packet))
@@ -498,6 +533,8 @@ class LocalServer:
             emit('native_mode_info_echo_ignored',mid=mid,length=len(packet))
         elif mid==0x38b6:
             emit('native_rank_info_echo_ignored',mid=mid,length=len(packet))
+        else:
+            emit('native_stream_resync_discarded',mid=mid,length=len(packet),prefix=packet[:32].hex())
 
     def _send_response(self,connection,response,session=None,reader=None):
         """One original socket write,or a sealed handler-owned replacement."""
@@ -557,6 +594,7 @@ class LocalServer:
                                  allow_login_3fa_echo=True,allow_manor_info_echo=True,allow_actor_info_echo=True,
                                  allow_mode_info_echo=True,allow_rank_info_echo=True,
                                  allow_any_s2c_echo_resync=True,
+                                 allow_stream_resync=(os.environ.get('TD_FAST_MOVEMENT') == '1'),
                                  on_echo=lambda packet:self._echo_ignored(packet,emit))
             def _record_runtime_error(stage, error, **extra):
                 fields = _exception_fields(error)
@@ -770,34 +808,80 @@ globalThis.__offlineNativeEndpointProof=socketKey=>{
   }catch(_){return null;}
 };
 let installed=0;
+let blockedEvents=0;
+function isLoopbackV6(p){
+  let allZero10=true;
+  for(let i=0;i<10;i++)if(p.add(8+i).readU8()!==0){allZero10=false;break;}
+  if(!allZero10)return false;
+  if(p.add(18).readU8()===0 && p.add(19).readU8()===0 && p.add(20).readU8()===0 &&
+     p.add(21).readU8()===0 && p.add(22).readU8()===0 && p.add(23).readU8()===1)return true;
+  if(p.add(18).readU8()===0xff && p.add(19).readU8()===0xff && p.add(20).readU8()===127)return true;
+  return false;
+}
 for(const name of ['connect','WSAConnect']) {
   let address;
   try { address=winsock.getExportByName(name); } catch(_) { continue; }
   Interceptor.attach(address, {
     onEnter(args) {
       const lastError=this.lastError;
-      this.copy=null;this.redirected=false;this.socketHandle=null;
+      this.copy=null;this.redirected=false;this.blocked=false;this.socketHandle=null;
       try {
-        if(args[2].toInt32()<16)return;
+        const namelen=args[2].toInt32();
+        if(namelen<16)return;
         const p=args[1];
-        if(p.readU16()!==2)return;
-        const port=(p.add(2).readU8()<<8)|p.add(3).readU8();
-        if(port!==5002 || p.add(4).readU8()!==127 || p.add(5).readU8()!==0 ||
-           p.add(6).readU8()!==0 || p.add(7).readU8()!==1)return;
-        this.copy=Memory.alloc(16);
-        this.copy.writeByteArray(p.readByteArray(16));
-        this.copy.add(2).writeU8(targetPort>>8);
-        this.copy.add(3).writeU8(targetPort&255);
-        args[1]=this.copy;
-        this.redirected=true;this.socketKey=args[0].toString();
-        this.endpointBefore=endpoints.get(this.socketKey);
-        const handle=Number(this.socketKey);
-        if(Number.isSafeInteger(handle)&&handle>=0)this.socketHandle=handle;
-        send({kind:'local_connection_redirected',api:name,host:'127.0.0.1',from:5002,to:targetPort});
+        const af=p.readU16();
+        if(af===2){
+          const port=(p.add(2).readU8()<<8)|p.add(3).readU8();
+          const b0=p.add(4).readU8(),b1=p.add(5).readU8(),b2=p.add(6).readU8(),b3=p.add(7).readU8();
+          if(b0===127){
+            if(port!==5002 || b1!==0 || b2!==0 || b3!==1)return;
+            this.copy=Memory.alloc(16);
+            this.copy.writeByteArray(p.readByteArray(16));
+            this.copy.add(2).writeU8(targetPort>>8);
+            this.copy.add(3).writeU8(targetPort&255);
+            args[1]=this.copy;
+            this.redirected=true;this.socketKey=args[0].toString();
+            this.endpointBefore=endpoints.get(this.socketKey);
+            const handle=Number(this.socketKey);
+            if(Number.isSafeInteger(handle)&&handle>=0)this.socketHandle=handle;
+            send({kind:'local_connection_redirected',api:name,host:'127.0.0.1',from:5002,to:targetPort});
+            return;
+          }
+          // In-process defense-in-depth: never allow non-loopback IPv4 outbound connect.
+          this.copy=Memory.alloc(16);
+          this.copy.writeByteArray(p.readByteArray(16));
+          this.copy.add(2).writeU8(0);this.copy.add(3).writeU8(0);
+          this.copy.add(4).writeU8(127);this.copy.add(5).writeU8(0);
+          this.copy.add(6).writeU8(0);this.copy.add(7).writeU8(1);
+          args[1]=this.copy;
+          this.blocked=true;
+          if(++blockedEvents<=16){
+            send({kind:'non_loopback_blocked',api:name,family:2,host:`${b0}.${b1}.${b2}.${b3}`,port:port});
+          }
+          return;
+        }
+        if(af===23 && namelen>=28 && !isLoopbackV6(p)){
+          const port=(p.add(2).readU8()<<8)|p.add(3).readU8();
+          this.copy=Memory.alloc(28);
+          this.copy.writeByteArray(p.readByteArray(28));
+          this.copy.add(2).writeU8(0);this.copy.add(3).writeU8(0);
+          for(let i=8;i<23;i++)this.copy.add(i).writeU8(0);
+          this.copy.add(23).writeU8(1);
+          args[1]=this.copy;
+          this.blocked=true;
+          if(++blockedEvents<=16){
+            send({kind:'non_loopback_blocked',api:name,family:23,host:'non-loopback-v6',port:port});
+          }
+        }
       }catch(e){send({kind:'failed',error:String(e)});}
       finally{this.lastError=lastError;}
     },
     onLeave(retval) {
+      if(this.blocked){
+        try{if(typeof retval.replace==='function' && typeof ptr==='function')retval.replace(ptr(-1));}catch(_){}
+        this.lastError=10013;
+        return;
+      }
       const lastError=this.lastError;
       try {
         if(!this.redirected || this.socketHandle===null)return;

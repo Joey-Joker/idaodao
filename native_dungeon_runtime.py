@@ -1479,7 +1479,17 @@ class DungeonRuntime:
         packets=ordinary
         if not self.active():
             self._cancel_followups('inactive_scene')
-            return [*routed,*[p for p in packets if not self._gaibang_visual(p)]]
+            wm_active = bool(getattr(self.c, 'world_mobs', None) and self.c.world_mobs.active())
+            gx = getattr(self.c.active[0], 'gaibang_xp', None) if getattr(self.c, 'active', None) else None
+            def _drop_gaibang(p):
+                if not self._gaibang_visual(p):
+                    return False
+                if wm_active and gx is not None:
+                    st = gx.authorize(p)
+                    if st is not None and st.get('scope', {}).get('scope') == 'world_mob':
+                        return False
+                return True
+            return [*routed,*[p for p in packets if not _drop_gaibang(p)]]
         result=[];cooldown_packets=[]
         for packet in packets:
             if len(packet)<46 or int.from_bytes(packet[4:8],'big')!=0x15f or int.from_bytes(packet[16:24],'big')!=self.mall.actor:

@@ -200,6 +200,24 @@ button{cursor:pointer}
   font-family:var(--mono);font-size:11px;color:var(--muted);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
+.launch-err{
+  display:none;margin-top:10px;padding:11px 13px;border-radius:9px;
+  background:rgba(120,26,28,.24);border:1px solid rgba(226,91,85,.55);
+  box-shadow:inset 0 1px 0 rgba(255,180,175,.12);
+}
+.launch-err.show{display:block;animation:fadeUp .2s ease both}
+.launch-err-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;
+}
+.launch-err-title{font-size:12.5px;font-weight:700;color:#ffb8b3}
+.launch-err-time{font-family:var(--mono);font-size:10.5px;color:#e09a95}
+.launch-err-hint{font-size:12px;color:#f3d6d4;line-height:1.55;margin-bottom:6px}
+.launch-err-detail{
+  font-family:var(--mono);font-size:10.5px;color:#d6a19d;
+  background:rgba(7,11,17,.52);border:1px solid rgba(226,91,85,.24);
+  padding:5px 8px;border-radius:6px;word-break:break-all;margin-bottom:8px;
+}
+.launch-err-actions{display:flex;align-items:center;gap:8px}
 .path-bar{
   margin-top:12px;padding:10px 12px;border-radius:9px;
   background:rgba(7,11,17,.62);border:1px solid rgba(218,179,102,.18);
@@ -462,6 +480,18 @@ table.data-tbl tbody tr:hover{background:rgba(226,189,114,.05)}
                 <div class="step-node" data-step="4"><span class="dot"></span>4. 已入江湖</div>
               </div>
               <div class="stage-line" id="txt-stage">就绪：点击「踏入江湖」后将在此实时显示启动阶段，关闭本窗口不影响游戏运行。</div>
+              <div class="launch-err" id="launch-err-box">
+                <div class="launch-err-head">
+                  <span class="launch-err-title" id="launch-err-title">启动失败</span>
+                  <span class="launch-err-time" id="launch-err-time"></span>
+                </div>
+                <div class="launch-err-hint" id="launch-err-hint"></div>
+                <div class="launch-err-detail" id="launch-err-detail"></div>
+                <div class="launch-err-actions">
+                  <button class="btn-sm danger" id="btn-err-logs">查看报错日志</button>
+                  <button class="btn-sm" id="btn-err-dismiss">知道了</button>
+                </div>
+              </div>
               <div class="path-bar">
                 <div class="path-head">
                   <span>游戏客户端路径 <span id="path-mode-tag" style="color:var(--dim)">（默认目录）</span></span>
@@ -518,6 +548,25 @@ table.data-tbl tbody tr:hover{background:rgba(226,189,114,.05)}
                 <button class="btn-sub" id="btn-max-idexp">一键补满身份历练</button>
                 <button class="btn-sub" id="btn-max-xinfa">基础心法一键满重</button>
                 <button class="btn-danger" id="btn-leave-dung" style="font-size:12px;padding:8px">强制离开副本</button>
+              </div>
+              <div style="margin-top:12px;padding-top:10px;border-top:1px dashed rgba(218,179,102,.18);display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center">
+                <select class="role-select" id="b2-career-select" style="max-width:none;padding:7px 9px;font-size:12px" title="选择要同屏召唤演示全套主动技能的门派">
+                  <option value="0">0 · 真武</option><option value="1">1 · 太白</option><option value="2">2 · 神威</option>
+                  <option value="3">3 · 丐帮</option><option value="4">4 · 唐门</option><option value="5">5 · 五毒</option>
+                  <option value="6">6 · 少林</option><option value="7">7 · 天香</option><option value="8">8 · 神刀</option>
+                  <option value="9">9 · 移花</option><option value="10">10 · 从龙</option><option value="11">11 · 雪衣</option>
+                  <option value="12">12 · 长生</option><option value="13">13 · 万象</option>
+                </select>
+                <button class="btn-sm gold" id="btn-b2-start" title="不新建角色、不改存档，在你身旁召唤该门派演示全套主动技能">同屏演武</button>
+                <button class="btn-sm" id="btn-b2-stop" title="立即收起同屏演武伙伴">收起伙伴</button>
+              </div>
+              <div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(218,179,102,.18);display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center">
+                <select class="role-select" id="dummy-mode-select" style="max-width:none;padding:7px 9px;font-size:12px" title="选择召唤到身前的练功木桩类型">
+                  <option value="normal">练功木桩 · 可破定（3000万血）</option>
+                  <option value="boss">高防木桩 · 高定力（5000万血）</option>
+                </select>
+                <button class="btn-sm gold" id="btn-dummy-spawn" title="在大世界身前3.5米召唤练功木桩，绝不还手，重复点击可重招回满">召唤木桩</button>
+                <button class="btn-sm" id="btn-dummy-remove" title="移除当前召唤的练功木桩">移除木桩</button>
               </div>
             </div>
 
@@ -826,6 +875,7 @@ async function refreshStatus() {
     });
 
     if (s.launch_stage) $('txt-stage').textContent = s.launch_stage;
+    renderLaunchError(s.launch_error);
     if (s.game_path) renderGamePath(s.game_path, !!(s.game_running || s.server_running));
     $('git-ver').textContent = s.git ? ('版本 ' + s.git) : '本地离线版';
     $('pill-saves').textContent = s.roles ? (s.roles.length + ' 角色') : '—';
@@ -834,6 +884,25 @@ async function refreshStatus() {
   } catch (e) {
     $('refresh-ts').textContent = '连接中断';
   }
+}
+
+function renderLaunchError(err) {
+  const box = $('launch-err-box');
+  if (!err) {
+    box.classList.remove('show');
+    return;
+  }
+  $('launch-err-title').textContent = '⚠ ' + (err.title || '离线启动异常退出');
+  $('launch-err-time').textContent = err.time_text ? ('时间 ' + err.time_text) : '';
+  $('launch-err-hint').textContent = err.hint || '';
+  const det = $('launch-err-detail');
+  if (err.detail) {
+    det.textContent = err.detail;
+    det.style.display = 'block';
+  } else {
+    det.style.display = 'none';
+  }
+  box.classList.add('show');
 }
 
 function renderGamePath(gp, running) {
@@ -947,6 +1016,15 @@ $('btn-start').onclick = () => runAction({ action: 'start_game' }, $('btn-start'
 $('btn-stop').onclick = () => runAction({ action: 'stop_game' }, $('btn-stop'));
 $('btn-recover').onclick = () => runAction({ action: 'recover_session' }, $('btn-recover'));
 $('btn-roaming').onclick = () => runAction({ action: 'start_roaming' }, $('btn-roaming'));
+$('btn-err-logs').onclick = () => {
+  currentLogKind = 'error';
+  document.querySelectorAll('#log-tabs .log-tab').forEach(x => x.classList.toggle('active', x.dataset.kind === 'error'));
+  switchTab('logs');
+};
+$('btn-err-dismiss').onclick = async () => {
+  $('launch-err-box').classList.remove('show');
+  try { await callApi('/api/action', 'POST', { action: 'dismiss_launch_error' }); } catch (_) {}
+};
 $('btn-browse-path').onclick = async () => {
   const btn = $('btn-browse-path');
   btn.disabled = true;
@@ -1008,6 +1086,10 @@ $('btn-restore-all').onclick = () => runAction({ action: 'quick_restore_all' }, 
 $('btn-max-idexp').onclick = () => runAction({ action: 'quick_max_identity_exp' }, $('btn-max-idexp'));
 $('btn-max-xinfa').onclick = () => runAction({ action: 'quick_max_xinfa' }, $('btn-max-xinfa'));
 $('btn-leave-dung').onclick = () => runAction({ action: 'quick_leave_dungeon' }, $('btn-leave-dung'));
+$('btn-b2-start').onclick = () => runAction({ action: 'b2_showcase', operation: 'start', career: Number($('b2-career-select').value) }, $('btn-b2-start'));
+$('btn-b2-stop').onclick = () => runAction({ action: 'b2_showcase', operation: 'stop' }, $('btn-b2-stop'));
+$('btn-dummy-spawn').onclick = () => runAction({ action: 'training_dummy', operation: 'spawn', mode: $('dummy-mode-select').value }, $('btn-dummy-spawn'));
+$('btn-dummy-remove').onclick = () => runAction({ action: 'training_dummy', operation: 'remove' }, $('btn-dummy-remove'));
 $('btn-backup-hero').onclick = () => runAction({ action: 'backup_save' }, $('btn-backup-hero'));
 $('rail-backup').onclick = () => runAction({ action: 'backup_save' }, $('rail-backup'));
 

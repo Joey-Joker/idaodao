@@ -44,6 +44,7 @@ LAST_LOG = HERE / 'last_session.log'
 LAST_STOP_LOG = HERE / 'last_stop.log'
 LAST_ERROR_LOG = HERE / 'last_error.log'
 RUNTIME_ERROR_LOG = HERE / 'server_runtime_errors.log'
+_LAUNCH_STATE = {'started_at': 0.0, 'dismissed_err_mtime': 0.0}
 CANDIDATE_DAT = HERE / 'player_speed_candidate.dat'
 EXPECTED_CANDIDATE_SHA256 = 'C41B71EDD6DFDEA24EBFB3931E9070F8C48E01C0E7B810A1D216F6EFB8A52B8B'
 START_PS1 = HERE / 'start_offline_prototype.ps1'
@@ -549,28 +550,139 @@ def _submit_gm_command(embedded_gm, command, actor_id=None):
     from gm_core import CommandBus, validate_command
     from native_role_store import load_roles
     roles = load_roles(HERE / 'offline_roles.json') or []
+    bus = embedded_gm.app.bus if embedded_gm.ready and embedded_gm.app else CommandBus(HERE / 'gm_commands.sqlite3')
     if actor_id:
         active_role = next((r for r in roles if str(r.get('actor_id')) == str(actor_id)), None)
     else:
-        active_role = _pick_active_role(roles)
+        online_actor = bus.active_actor()
+        active_role = next((r for r in roles if str(r.get('actor_id')) == str(online_actor)), None) if online_actor else None
+        if active_role is None:
+            active_role = _pick_active_role(roles)
     if not active_role:
         raise ValueError('未找到本地角色存档')
     target_actor = active_role['actor_id']
     policies = embedded_gm.app.catalog.policies if embedded_gm.ready and embedded_gm.app else {}
     validate_command(command, policies)
-    bus = embedded_gm.app.bus if embedded_gm.ready and embedded_gm.app else CommandBus(HERE / 'gm_commands.sqlite3')
     req_id = bus.submit(target_actor, command)
     # Wait up to 3.0s for either live server or embedded offline_worker to consume
     deadline = time.time() + 3.0
     while time.time() < deadline:
-        row = bus.status(req_id)
+        row = bus.get(req_id)
         if row and row['state'] in ('applied', 'error'):
-            data = json.loads(row['result'] or '{}')
+            raw_res = row.get('result')
+            data = json.loads(raw_res) if isinstance(raw_res, str) else (raw_res or {})
             if row['state'] == 'error':
                 raise ValueError(data.get('message', '执行失败'))
             return data.get('message', '已执行生效')
         time.sleep(0.12)
     return '指令已写入队列（内置 GM 加载完毕或游戏在线后自动执行）'
+
+
+def _summarize_launch_error(raw_text, mtime):
+    text = (raw_text or '').strip()
+    low = text.lower()
+    patterns = [
+        (
+            ('firewall must already be enabled', 'wfp (bfe) unavailable', 'wfp unavailable'),
+            '网络隔离初始化失败（Windows BFE 服务与防火墙均不可用）',
+            '离线版默认使用 Windows WFP 内核隔离（无需打开防火墙）；当前系统连 BFE 服务也被禁用了，请启用「Base Filtering Engine」服务或临时开启 Windows 防火墙后重试。',
+        ),
+        (
+            ('administrator token required',),
+            '缺少管理员权限（UAC 提权未生效）',
+            '点击「踏入江湖」后，请在系统弹出的 UAC 权限确认窗口中点击「是」。',
+        ),
+        (
+            ('game already running', 'another game started'),
+            '检测到游戏进程已在运行中',
+            '请先点击「安全停止」，或在任务管理器中结束残留的 WuXia_Client_dx12.exe 后重试。',
+        ),
+        (
+            ('needs recovery', 'another offline session', 'session.lock'),
+            '检测到上次异常退出的残留会话',
+            '请先点击「异常恢复」按钮清理残留会话，再重新点击「踏入江湖」。',
+        ),
+        (
+            ('unsupported client build',),
+            '当前客户端版本暂未适配',
+            '请在下方「游戏客户端路径」重新选择已适配的目录（2026-10-26 归档版 / WeGame 2026-12-23 版 / WeGame 2026-12-28 版）。',
+        ),
+        (
+            ('game exited before connecting', 'client did not connect'),
+            '客户端在连接本地服务前已退出或超时',
+            '请点击「查看报错日志」核对具体原因，并确认客户端文件完整、未被杀毒软件拦截。',
+        ),
+        (
+            ('no module named', 'dll load failed', 'frida'),
+            '内置运行库（Python / Frida）加载失败',
+            '请确认压缩包内的 runtime\\python 目录已完整解压，未被杀毒软件误隔离。',
+        ),
+    ]
+    title = '离线启动异常退出'
+    hint = '请点击「查看报错日志」查看完整诊断信息。'
+    for keys, matched_title, matched_hint in patterns:
+        if any(k in low for k in keys):
+            title, hint = matched_title, matched_hint
+            break
+
+    detail_line = ''
+    for line in text.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if any(tok in s for tok in ('RuntimeError:', 'FileNotFoundError:', 'ValueError:', 'WfpError:', 'OSError:', 'PermissionError:', 'ImportError:', 'throw ')):
+            detail_line = s
+            break
+    if not detail_line:
+        for line in reversed(text.splitlines()):
+            s = line.strip()
+            if s and not s.startswith('Offline prototype failed') and not s.startswith('Time:'):
+                detail_line = s
+                break
+    return {
+        'title': title,
+        'hint': hint,
+        'detail': detail_line[:240],
+        'time_text': time.strftime('%H:%M:%S', time.localtime(mtime)) if mtime else '',
+        'mtime': mtime,
+    }
+
+
+def _read_recent_launch_error(game_running, server_running):
+    if game_running or server_running:
+        return None
+    if not LAST_ERROR_LOG.is_file():
+        return None
+    try:
+        st = LAST_ERROR_LOG.stat()
+    except OSError:
+        return None
+    err_mtime = st.st_mtime
+    if err_mtime <= _LAUNCH_STATE['dismissed_err_mtime']:
+        return None
+    started_at = _LAUNCH_STATE['started_at']
+    if started_at > 0:
+        if err_mtime < started_at - 2.0:
+            return None
+    else:
+        if time.time() - err_mtime > 600:
+            return None
+        if LAST_LOG.is_file():
+            try:
+                log_st = LAST_LOG.stat()
+                if log_st.st_mtime > err_mtime:
+                    log_tail = LAST_LOG.read_text(encoding='utf-8', errors='replace')[-400:].lower()
+                    if 'connected after' in log_tail:
+                        return None
+            except OSError:
+                pass
+    try:
+        raw = LAST_ERROR_LOG.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return None
+    if not raw.strip():
+        return None
+    return _summarize_launch_error(raw, err_mtime)
 
 
 def _collect_status(embedded_gm, portal_proxy):
@@ -580,6 +692,7 @@ def _collect_status(embedded_gm, portal_proxy):
     roles = _all_roles_summary()
     portal_state = portal_proxy.probe() if (game_pids and server_pids) else {'ready': False, 'reason': '游戏未启动'}
     stage_info = _launch_stage_info()
+    launch_error = _read_recent_launch_error(bool(game_pids), bool(server_pids))
     return {
         'game_running': bool(game_pids),
         'game_pids': game_pids,
@@ -591,6 +704,7 @@ def _collect_status(embedded_gm, portal_proxy):
         'portal_reason': portal_state.get('reason', ''),
         'launch_stage': stage_info['text'],
         'launch_step': stage_info['step'],
+        'launch_error': launch_error,
         'role': roles[0] if roles else None,
         'roles': roles,
         'game_path': inspect_game_root(),
@@ -619,7 +733,7 @@ def _verify_client_exe():
     if not info['supported']:
         raise ValueError(
             f"客户端版本不匹配，无法注入启动！当前 WuXia_Client_dx12.exe SHA256={info['sha256_short']}…，"
-            f"已适配版本：2026-10-26 归档版 / WeGame 2026-12-23 版"
+            f"已适配版本：2026-10-26 归档版 / WeGame 2026-12-23 版 / WeGame 2026-12-28 版"
         )
     return info
 
@@ -766,7 +880,12 @@ def _perform_action(action, payload, embedded_gm):
         ]
         if action == 'start_game':
             ps_args.append('-NativeServer')
-        _launch_hidden_elevated_ps(ps_args)
+        _LAUNCH_STATE['dismissed_err_mtime'] = LAST_ERROR_LOG.stat().st_mtime if LAST_ERROR_LOG.is_file() else 0.0
+        _LAUNCH_STATE['started_at'] = time.time()
+        try:
+            _launch_hidden_elevated_ps(ps_args)
+        except Exception as exc:
+            raise ValueError(f'未能拉起提权启动器（可能取消了 UAC 管理员确认）：{exc}')
         label = '本地离线游戏（完整原生服）' if action == 'start_game' else '本地漫游旧版'
         return {'message': f'已静默拉起{label}，可在下方实时查看启动进度（无 CMD 黑框）'}
 
@@ -853,6 +972,22 @@ def _perform_action(action, payload, embedded_gm):
         msg = _submit_gm_command(embedded_gm, {'action': 'dungeon_control', 'operation': 'force_leave'}, payload.get('actor_id'))
         return {'message': msg}
 
+    if action == 'b2_showcase':
+        op = payload.get('operation', 'start')
+        cmd = {'action': 'b2_showcase', 'operation': op}
+        if op == 'start':
+            cmd['career'] = int(payload.get('career', 0))
+        msg = _submit_gm_command(embedded_gm, cmd, payload.get('actor_id'))
+        return {'message': msg}
+
+    if action == 'training_dummy':
+        op = payload.get('operation', 'spawn')
+        cmd = {'action': 'training_dummy', 'operation': op}
+        if op == 'spawn':
+            cmd['mode'] = str(payload.get('mode', 'normal'))
+        msg = _submit_gm_command(embedded_gm, cmd, payload.get('actor_id'))
+        return {'message': msg}
+
     if action == 'backup_save':
         BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime('%Y%m%d_%H%M%S')
@@ -934,6 +1069,10 @@ def _perform_action(action, payload, embedded_gm):
             'game_path': info,
         }
 
+    if action == 'dismiss_launch_error':
+        _LAUNCH_STATE['dismissed_err_mtime'] = LAST_ERROR_LOG.stat().st_mtime if LAST_ERROR_LOG.is_file() else time.time()
+        return {'message': '已关闭错误提示'}
+
     if action == 'open_folder':
         which = payload.get('which', 'root')
         active_root = resolve_game_root()
@@ -974,9 +1113,32 @@ def _open_desktop_window(url):
     return False
 
 
+def _script_sha():
+    try:
+        return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]
+    except Exception:
+        return ''
+
+
+def _terminate_stale_launcher_pid(pid):
+    if not isinstance(pid, int) or pid <= 0 or pid == os.getpid():
+        return
+    try:
+        out = subprocess.run(
+            ['powershell', '-NoProfile', '-Command',
+             f"$p = Get-CimInstance Win32_Process -Filter 'ProcessId = {pid}'; "
+             "if ($p -and $p.CommandLine -like '*launcher_server.py*') { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }"],
+            capture_output=True, text=True, timeout=4.0, creationflags=0x08000000,
+        )
+        _ = out
+    except Exception:
+        pass
+
+
 def _try_reuse_existing(open_window):
     if not STATE_FILE.exists():
         return False
+    cur_sha = _script_sha()
     try:
         info = json.loads(STATE_FILE.read_text(encoding='utf-8'))
         url = info.get('url')
@@ -986,10 +1148,14 @@ def _try_reuse_existing(open_window):
         with urllib.request.urlopen(req, timeout=1.0) as resp:
             if resp.status == 200:
                 data = json.loads(resp.read().decode('utf-8'))
-                if data.get('integrated_v2'):
+                if data.get('integrated_v2') and (not cur_sha or info.get('script_sha') == cur_sha):
                     if open_window:
                         _open_desktop_window(url)
                     return True
+                # Existing launcher is an older version on disk -> replace it cleanly!
+                _terminate_stale_launcher_pid(info.get('pid'))
+                time.sleep(0.35)
+                return False
     except Exception:
         pass
     return False
@@ -1298,7 +1464,7 @@ def main():
     actual_port = httpd.server_address[1]
     url = f'http://127.0.0.1:{actual_port}/'
     STATE_FILE.write_text(
-        json.dumps({'pid': os.getpid(), 'port': actual_port, 'url': url, 'integrated_v2': True}),
+        json.dumps({'pid': os.getpid(), 'port': actual_port, 'url': url, 'integrated_v2': True, 'script_sha': _script_sha()}),
         encoding='utf-8',
     )
     if args.open:

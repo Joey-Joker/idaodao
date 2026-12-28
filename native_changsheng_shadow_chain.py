@@ -87,7 +87,7 @@ def source(s,commit,b,operations):
   b['chain']=dict(token=c.token,owner='await_return',next_index=c.source.index+1,next=now+.8,source_generation=c.source.generation)
   b['returning']=dict(flow=ctx['flow'],generation=ctx['generation'],position=tuple(row['physical']),token='cs-handoff-return:'+_hash((c.token,ctx['event_id'])),handoff='player_to_owned_shadow')
   native=__import__('native_entry_motion').sample(s.owner,s.scope);physical=_pos((*native['physical_position'],native['position'][3]));wire=_pos(native['position'])
-  token='cs-chain-ground:'+_hash((c.token,physical));points=tuple(dict(key=token+':'+str(i),x=physical[0],y=physical[1],layer=physical[3])for i in range(4))
+  token='cs-chain-ground:'+_hash((c.token,physical));points=tuple(dict(key=_hash((token,i)),x=physical[0],y=physical[1],layer=physical[3])for i in range(4))
   ticket=s.owner.terrain.request(s.scope[2],s.e.actor,s.scope[1],list(points),wire[2])
   if not ticket:raise ValueError('Actual handoff actor ground query unavailable')
   s.jobs[token]=dict(token=token,ticket=ticket,terrain=s.owner.terrain,points=points,physical=physical,wire=wire,deadline=now+5,committed_source_pose=True)

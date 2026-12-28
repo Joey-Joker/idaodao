@@ -5,7 +5,7 @@ Resources/effects/quotes are detached until the owner's one successful write.
 Unknown periodic coefficients/puppet/return requests remain explicit deferred.
 """
 from dataclasses import dataclass,replace
-import copy,hashlib,math,time
+import copy,hashlib,math,os,time
 from native_career_mechanic_dispatch import Builder,module
 from native_career_mechanic_state import NAMESPACE,profile_fingerprint
 from native_career_public_combat import NS as PUBLIC_COMBAT
@@ -147,7 +147,7 @@ def _facts(owner,e,context):
         # The candidate already declares25 per explicit LOCAL2s cadence. The
         # existing gameplay/poll owners contain no competing Jiqiao restorer.
         # Opt-in description semantics is also this local policy's gate.
-        facts['jiqiao_restore_owner']='local'
+        facts['jiqiao_restore_owner']='existing' if os.environ.get('TD_FAST_MOVEMENT')=='1' else 'local'
         facts['fact_origins']['jiqiao_restore_owner']='LOCAL existing Tangmen candidate25/2s;one current due tick;not recovered original cadence'
     if e.profile['id']==6:facts['native_angry_stance']=e._buff(state,e.actor,110100,now)
     if e.profile['id']in(7,13):

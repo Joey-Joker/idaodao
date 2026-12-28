@@ -1,5 +1,5 @@
 """神刀当前原文的实际阶段修复；未恢复系数和几何明确标为LOCAL。"""
-import copy,math
+import copy,math,os,struct
 
 CAREER=8;CANGHAI=19030001;ZHAN=19101001;XP=19140001;YINGJI=19170201
 
@@ -48,7 +48,132 @@ def adapt(e,plan,context):
   row['_local_career_damage_source']=dict(root=ZHAN if root==ZHAN else YINGJI,skill=source,
    policy='LOCAL missing fourth Zhan uses original third coefficients;XP three original stages each2x original Yingji;native callbacks unresolved')
   stage['career_damage_multiplier']=1 if root==ZHAN else 2
+ if os.environ.get('TD_FAST_MOVEMENT')=='1':
+  from native_career_action_read import now as action_now
+  now_t=action_now(e)
+  st_ch=(out.get('state') or{}).get('career_semantics',{}).get('8',{}).get('statuses',{}).get('canghai')
+  canghai=bool(st_ch and now_t<st_ch.get('until',0))
+  if root==19107001 and out['stages']:
+   # 浪子三唱：对齐子段真实组 0 调息（500/700/600ms，沧海状态 0.7x），
+   # 避免客户端调息结束后服务端仍被 800/1150ms offline_action_hold 误拒。
+   scale=.7 if canghai else 1.
+   stage_g0={19107101:.5,19107201:.7,19107301:.6}
+   for st in out['stages']:
+    base_hold=stage_g0.get(st['skill'])
+    if base_hold is not None:
+     target_hold=max(st.get('delay',0)/1000.+.05,base_hold*scale)
+     st['hold']=target_hold;st['career_minimum_gap']=0
+  elif root==YINGJI and canghai and out['stages']:
+   for st in out['stages']:
+    st['hold']=max(st.get('delay',0)/1000.+.05,st['hold']*.7)
+    st['career_minimum_gap']=0
+  elif root==19108001 and len(out['stages'])>=3:
+   # 狂风刀：19108101 立即拔刀（无假 1s CHANT 僵直），19108201 引导条 + 连续挥砍不重复重启，19108301 末斩收招。
+   qisha=19113200 in e.profile.get('_knack_deco_groups',())
+   out['stages'][0].update(delay=0,hold=.15 if qisha else .25,open_routine=0x101,career_minimum_gap=0)
+   body_count=sum(1 for st in out['stages'] if st['skill']==19108201)
+   out['stages'][-1].update(delay=0,hold=.35,open_routine=0x101,career_minimum_gap=0)
+   out['_shendao_channel_bar']=dict(skill=19108201,duration_ms=max(600,body_count*200),
+                                    first_ordinal=2,end_ordinal=len(out['stages']))
+  elif root==19130001 and len(out['stages'])>=3:
+   # 天地风火：19130101 立即起转，19130201 携带原 0x15f event2 3000ms 释放进度条且连续旋转不重播，19130301 结束关条。
+   out['stages'][0].update(delay=0,hold=.1,open_routine=0x101,career_minimum_gap=0)
+   out['_shendao_channel_bar']=dict(skill=19130201,duration_ms=3000,
+                                    first_ordinal=2,end_ordinal=len(out['stages']))
+  elif root==XP and len(out['stages'])>=3:
+   # 杀意·神鬼夜哭：对齐三段原 group.parameter（1100ms / 1200ms），避免前两段前冲动作在 0.8s 被提前截断。
+   xp_holds={19140002:1.1,19140003:1.2}
+   for st in out['stages']:
+    h=xp_holds.get(st['skill'])
+    if h is not None:st['hold']=h
  return out
+
+
+def build_channel_bar_open(skill_id,actor_id,flow,duration_ms,direction):
+ """原 0x15f CHANT (0x0003) + event2(duration_ms) + event36(direction)，驱动客户端原生施法进度条。"""
+ from skill_protocol import response
+ ev36=struct.pack('>BBfB',36,0,float(direction),1)
+ ev2=struct.pack('>Bi',2,int(duration_ms))
+ body=struct.pack('>IQQBHHB',skill_id,actor_id,0,0,flow&0xFFFF,0x0003,2)+ev36+ev2+struct.pack('>II',0,0)
+ return response(0x15f,body)
+
+
+def channel_phase_packets(entry,phase,feedback,*,has_damage=False):
+ """门派引导技能（神刀天地风火/狂风刀、神威疾风枪）进度条与连续动画包装（仅实时模式）。"""
+ if os.environ.get('TD_FAST_MOVEMENT')!='1' or entry.profile.get('id') not in (CAREER,2):
+  return feedback
+ source=phase.get('career_sequence')
+ if source is None:return feedback
+ plan=source.sequence.plan
+ bar=plan.get('_shendao_channel_bar')
+ if not bar or phase.get('kind')!='default':return feedback
+ ordinal=phase.get('ordinal',0)
+ direction=plan['direction']
+ flow=phase['flow']
+ if ordinal==bar['first_ordinal']:
+  opener=build_channel_bar_open(bar['skill'],entry.actor,flow,bar['duration_ms'],direction)
+  return [opener,*feedback]
+ if bar['first_ordinal']<ordinal<bar['end_ordinal']:
+  if bar.get('keep_middle_feedback'):
+   return feedback
+  if not has_damage:
+   # 无命中跳字时跳过重复 0x15f，避免每 0.2s/0.375s 重启连续旋转/挥砍动画。
+   return [p for p in feedback if int.from_bytes(p[4:8],'big')!=0x15f]
+  # 有命中跳字时去掉 START 位（0x101 -> 0x100），保留伤害跳字而不重置施法动画。
+  out=[]
+  for p in feedback:
+   if int.from_bytes(p[4:8],'big')==0x15f and int.from_bytes(p[12:16],'big')==bar['skill']:
+    off=35+8*p[32]
+    if struct.unpack_from('>H',p,off)[0]==0x101:
+     buf=bytearray(p);struct.pack_into('>H',buf,off,0x100);p=bytes(buf)
+   out.append(p)
+  return out
+ if ordinal==bar['end_ordinal']:
+  from skill_protocol import build_cast_visual_probe
+  from skill_cast_routines import FINISH
+  closer=build_cast_visual_probe(bar['skill'],entry.actor,flow,routine=FINISH,caster_direction=direction)
+  return [closer,*feedback]
+ return feedback
+
+
+def interrupt_channel_bar(entry,reason,*,next_spell=None):
+ """引导技能被其他技能打断时关闭原生进度条；天地风火期间追加断中流除外。"""
+ if os.environ.get('TD_FAST_MOVEMENT')!='1' or entry.profile.get('id') not in (CAREER,2):
+  return None
+ pending=entry.pending
+ if not pending or not pending.get('valid'):return None
+ plan=pending['plan']
+ bar=plan.get('_shendao_channel_bar')
+ if not bar:return None
+ if reason in ('scene_reset','dead','scope_changed','scope_unavailable','world_scope_unavailable','world_target_scope_changed'):
+  return None
+ if plan['spell']==19130001 and next_spell==19120001:
+  # 追加断中流保留原天地风火剩余阶段，不提前关闭进度条。
+  return None
+ if pending['index']<bar['first_ordinal']:
+  return None
+ from skill_protocol import build_cast_visual_probe
+ from skill_cast_routines import INTERRUPT
+ packet=build_cast_visual_probe(bar['skill'],entry.actor,plan['flow'],routine=INTERRUPT,caster_direction=plan['direction'])
+ entry._channel_bar_interrupt=packet
+ return packet
+
+
+CHANNEL_BAR_SKILLS=(19130201,19108001,15304001)
+
+
+def is_channel_bar_interrupt(packet):
+ from skill_cast_routines import INTERRUPT
+ return (len(packet)>=46 and int.from_bytes(packet[4:8],'big')==0x15f
+         and int.from_bytes(packet[12:16],'big') in CHANNEL_BAR_SKILLS
+         and packet[32]==0 and int.from_bytes(packet[35:37],'big')==INTERRUPT)
+
+
+def deliver_channel_bar_interrupt(owner,entry,packet):
+ if getattr(entry,'_channel_bar_interrupt',None)==packet:
+  entry._channel_bar_interrupt=None
+  return [packet]
+ return []
 
 def yingji_contains(g,origin,position):
  from native_career_target_registry import in_horizontal_rectangle

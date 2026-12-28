@@ -160,6 +160,23 @@ def prepare(controller,actions,state,context,*,registry=None,cooldowns=None,allo
                             applied.append(dict(kind='local_control_stop',target=actor,
                                 until=max(deadlines.values()),source_root=root))
             applied.append(dict(kind=kind,source_root=root));continue
+        if kind=='shenwei_backwater_buff':
+            buff_id=action.get('buff')
+            if controller.profile['id']!=2 or buff_id not in (151110,151113,151114,151115):
+                raise ValueError('Exact proven Shenwei backwater Buff ID required')
+            seconds=_seconds(action,17)
+            rows=out.setdefault('buffs',{}).setdefault(str(controller.actor),{})
+            from native_buff_protocol import build_buff_remove
+            for old_id in (151110,151113,151114,151115):
+                old_row=rows.pop(str(old_id),None)
+                if old_row and old_row.get('native'):
+                    packets.append(build_buff_remove(controller.actor,old_id,old_row['serial']))
+            clone.add_buff(out,controller.actor,buff_id,max(1000,round(seconds*1000)),packets,at=now)
+            mark=out['buffs'][str(controller.actor)][str(buff_id)]
+            mark.update(career_effect_source=root,career_effect_scope=scope,career_effect_policy=POLICY)
+            applied.append(dict(kind=kind,buff=buff_id,seconds=seconds,source_root=root));continue
+        if kind=='resource_regeneration_lock' and controller.profile['id']==2:
+            applied.append(dict(kind=kind,index=action.get('index',9),seconds=_seconds(action,17),source_root=root));continue
         if kind=='stance':
             buff=action.get('native_buff');operation=action.get('operation')
             allowed={6:(110100,{11015001,11010000}),7:(121180,{12118001}),13:(150011,{11170060})}

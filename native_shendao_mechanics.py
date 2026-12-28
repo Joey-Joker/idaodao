@@ -8,6 +8,7 @@ The single authenticated combat owner must render each action or diagnose it.
 from __future__ import annotations
 import copy
 import math
+import os
 from native_career_mechanic_state import Draft,NAMESPACE,profile_fingerprint
 from native_career_incoming_sources import finish as finish_causal_sources
 import native_shendao_fusion as fusion
@@ -178,19 +179,22 @@ def _cast_event(d):
         else:d.set_status('eagle_shown',86400)
         d.action('pet_visibility',visible=not bool(old),original_eagle_only=True);return
     if root==CANGHAI:
-        pending=d.status('canghai_pending')
-        if pending and d.selected(19030001):
-            d.remove_status('canghai_pending')
-            d.action('allow_recast',skill=CANGHAI,preserve_initial_cooldown=True,max_extra_uses=1,
-                     do_not_start_root_cd=True,charge_again=False,cancel_previous_charge=True)
+        if os.environ.get('TD_FAST_MOVEMENT')=='1':
             _activate(d,d.now);_save(d,branch='early_activation')
         else:
-            d.set_status('canghai_pending',LOCAL_RULES['canghai_charge_ms']/1000,cast_key=_key(d),
-                         flow=d.context.get('flow'),generation=d.context.get('generation'))
-            _save(d,branch='charge')
-            d.modify('reading_time_ms',LOCAL_RULES['canghai_charge_ms'],operation='replace')
-            d.action('entry_branch',stage='canghai_activation',delay_ms=LOCAL_RULES['canghai_charge_ms'],
-                     original_source_root=CANGHAI,local_missing_charge_time=True)
+            pending=d.status('canghai_pending')
+            if pending and d.selected(19030001):
+                d.remove_status('canghai_pending')
+                d.action('allow_recast',skill=CANGHAI,preserve_initial_cooldown=True,max_extra_uses=1,
+                         do_not_start_root_cd=True,charge_again=False,cancel_previous_charge=True)
+                _activate(d,d.now);_save(d,branch='early_activation')
+            else:
+                d.set_status('canghai_pending',LOCAL_RULES['canghai_charge_ms']/1000,cast_key=_key(d),
+                             flow=d.context.get('flow'),generation=d.context.get('generation'))
+                _save(d,branch='charge')
+                d.modify('reading_time_ms',LOCAL_RULES['canghai_charge_ms'],operation='replace')
+                d.action('entry_branch',stage='canghai_activation',delay_ms=LOCAL_RULES['canghai_charge_ms'],
+                         original_source_root=CANGHAI,local_missing_charge_time=True)
         if d.selected(19030001):d.handled.add('delegated_original_wuqu_cd_minus3000')
         if d.selected(19030201):_source_difference(d,'canghai_pojun_preserves_stance_and_grants_windfire','old_tail_no_stance_90sec_cd')
         return
@@ -230,11 +234,13 @@ def _cast_event(d):
                  original_permission_required=True,replace_existing_single_body_schedule=True)
         d.action('control_immunity',target=d.actor,seconds=3,cause_skill=FENGHUO)
     elif root==KUANG:
-        charge=300 if d.selected(19113200)else LOCAL_RULES['kuang_default_charge_ms']
+        live=os.environ.get('TD_FAST_MOVEMENT')=='1'
+        charge=0 if live else (300 if d.selected(19113200)else LOCAL_RULES['kuang_default_charge_ms'])
         count=LOCAL_RULES['kuang_qisha_body_hits']if d.selected(19113200)else LOCAL_RULES['kuang_default_body_hits']
         seconds=charge/1000+.2*(count+1)
         d.set_status('kuang_channel',seconds,cast_key=_key(d))
-        d.modify('reading_time_ms',charge,operation='replace')
+        if not live:
+            d.modify('reading_time_ms',charge,operation='replace')
         d.action('channel_schedule',skill=root,seconds=seconds,interval_seconds=.2,
                  repeat_leaf=19108201,ticks=count,original_charge_leaf=19108101,original_end_leaf=19108301,
                  original_permission_required=True,local_missing_body_count=True,

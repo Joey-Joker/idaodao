@@ -1,9 +1,10 @@
 """照性会话资格；调用方按 RaidTeam.registry.lock → social.lock 顺序持锁。"""
 
+import os
 from native_career_public_combat import value as public_combat
 from native_dungeon_units import rows as dungeon_units
 from native_raid_team import RaidTeam, TeamRejected
-from native_role_face import gender_target_available
+from native_role_face import GENDER_CHANGE_GENDERS, gender_target_available
 from native_solo_team import SoloTeam
 
 
@@ -16,6 +17,11 @@ def unavailable_reason(coordinator, terrain):
     role = c.role
     if role is None:
         return '请先选择角色。'
+    live_mode = os.environ.get('TD_FAST_MOVEMENT') == '1'
+    if live_mode:
+        if not c.active:
+            return '当前角色尚未进入游戏，暂不能变更体型。'
+        return None
     if role['career'] not in SUPPORTED_CAREERS or not gender_target_available(role):
         return '当前门派尚不支持体型变更。'
     if not c.scene_ready or c.npcs is None or c.travel is None or not c.active:

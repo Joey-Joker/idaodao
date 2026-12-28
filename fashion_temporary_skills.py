@@ -103,7 +103,8 @@ def changes(controller,before,after,*,at=None):
     packets.extend(build_skill_change(sid,forget=False,source_type=1)
         for sid in ordered if sid in added or group(sid)in changed_groups)
     occupied={group(s)for s in current}
+    from native_career_max_ranks import upgrade_entries
     permanent=[SkillEntry(**row)for row in controller.profile['skill_entries']
         if row['group_id']in changed_groups-occupied]
-    if permanent:packets.append(build_learn_all(controller.actor,permanent))
+    if permanent:packets.append(build_learn_all(controller.actor,upgrade_entries(permanent)))
     return packets

@@ -17,6 +17,7 @@ PRESETS={
     'fitting':('神池问影晶石',[ (3000774,10,1) ]),
     'encore':('返场幸运之钥',[ (3000779,10,1) ]),
     'social':('聚义令牌（建帮）',[ (2002063,1,1) ]),
+    'activities_1228':('万金倍返与珍品洛阳铲',[ (2100125,10,0),(18050445,1,1),(18050207,5,0),(18050206,5,0),(151401,50,0) ]),
 }
 
 @lru_cache(maxsize=1)
@@ -48,7 +49,7 @@ def groups():
     from native_equipment_growth import resources as growth
     from affix_catalog import resources as affix
     from affix_refine_catalog import resources as refine
-    return {'bag':set(map(int,bags())), 'identity':set(map(int,tool_items()))|{2100123},
+    return {'bag':set(map(int,bags())), 'identity':set(map(int,tool_items()))|{2100123,2100125},
             'longzhu':set(longzhu().materials),
             'lingshi':{3333001,3333002,3333003,3333004},
             'equipment_growth':{r['nItemID'] for r in growth()['EquipMaterialTable']},

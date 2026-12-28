@@ -33,12 +33,13 @@ def prepare(coordinator, role, target_role, state, *, rescale, left_exp):
         maximum = profile['powers'][index]
         powers[index] = (min(powers.get(index, (0, 0))[0], maximum), maximum)
     powers.update(state.powers)
+    from native_career_max_ranks import upgrade_entries
     entries = ([SkillEntry(**row) for row in profile['skill_entries']] if 'skill_entries' in profile
                else [SkillEntry(spell, 1, spell) for spell in profile['skills']])
     packets = [build_level_sync(role['actor_id'], target_role['level'], role['level'], left_exp=left_exp,
                                next_level_exp=xp_thresholds()[(role['career'], target_role['level'])], max_exp=0),
                build_cache_sync(profile.get('primary_cache', profile['primary']), profile['fight']),
-               build_learn_all(role['actor_id'], entries), build_power_sync(role['actor_id'], powers),
+               build_learn_all(role['actor_id'], upgrade_entries(entries)), build_power_sync(role['actor_id'], powers),
                *sync(profile), build_deco_sync(role['actor_id'], ids_for_sync(profile)),
                build_level_condition_refresh()]
     if identity:

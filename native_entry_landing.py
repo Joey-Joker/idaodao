@@ -7,7 +7,7 @@ No destination is persisted or presented as an observed native position.
 """
 import math,os
 from skill_movement_protocol import MovePoint,build_move_event
-from common_motion_protocol import append_events,build_descend_event
+from common_motion_protocol import append_events,build_descend_event,build_smash_event
 POLICY='offline-owned-air-entry-native-ground-transition-v5'
 
 def arm(r,phase,job):
@@ -21,9 +21,11 @@ def arm(r,phase,job):
         owned_serials={int(bid):row['serial']for bid,row in state['buffs'].get(str(owner.actor),{}).items()},
         first_flight=geometry.get('kind')=='career_flight'and (geometry.get('stage')==1 or os.environ.get('TD_FAST_MOVEMENT')=='1'),
         export_flight=geometry.get('kind')=='career_export_path'and os.environ.get('TD_FAST_MOVEMENT')=='1',
+        is_career_flight=geometry.get('kind') in ('career_flight','career_export_path'),
+        smash_fallback=geometry.get('kind')=='career_export_path'and os.environ.get('TD_FAST_MOVEMENT')=='1',
         keep_altitude=bool(geometry.get('keep_altitude')),
         descend_args=geometry.get('descend_args'),
-        seen_dash=False,descend_sent_at=None,descend_origin_z=None,
+        seen_dash=False,descend_sent_at=None,descend_origin_z=None,last_pos=None,still_since=None,
         template=job['packet'],natural_touchdown=geometry.get('kind') in ('air_rush','career_flight','career_export_path'),touchdown_sent=False)
     emit(r,'career_air_landing_armed',root=phase['root'],flow=phase['flow'],policy=POLICY,serial=serial)
 
@@ -55,7 +57,10 @@ def poll(r):
     grounded=(job['first_flight']or job.get('export_flight'))and job['seen_air']and air.get('known')is True and air.get('value')is False
     if job['first_flight'] and air.get('value') is True and air.get('touchdown_ready') is not True:
         job['seen_dash']=True
-    if now>=job['deadline']:return finish('ground_query_deadline')
+    if now>=job['deadline']:
+        if os.environ.get('TD_FAST_MOVEMENT')=='1' and job.get('is_career_flight'):
+            return finish('ground_query_deadline',cleanup_air_state())
+        return finish('ground_query_deadline')
     if job.get('touchdown_sent'):
         if s.get('native_air',{}).get('value') is not False:return []
         return finish('native_ground_confirmed')
@@ -63,9 +68,20 @@ def poll(r):
         if job['seen_air'] and air.get('known') is True and air.get('value') is False:
             return finish('native_ground_confirmed',cleanup_air_state())
         if job.get('descend_sent_at') is None:
+            pos=s['physical_position']
+            if job.get('last_pos') is None or math.dist(pos,job['last_pos'])>15:
+                job['last_pos']=list(pos);job['still_since']=now
             if air.get('value') is True and air.get('touchdown_ready') is not True:
                 job['seen_dash']=True
-            dash_done=(air.get('touchdown_ready') is True and (job.get('seen_dash') or now>=job['armed_at']+0.30))
+            if job.get('export_flight'):
+                still_for=(now-job['still_since']) if job.get('still_since') is not None else 0.0
+                dash_done=(air.get('touchdown_ready') is True and (
+                    (job.get('seen_dash') and still_for>=0.20)
+                    or (now>=job['armed_at']+1.2 and still_for>=0.40)))
+            elif job.get('first_flight'):
+                dash_done=(air.get('touchdown_ready') is True and (job.get('seen_dash') or now>=job['armed_at']+0.45))
+            else:
+                dash_done=(air.get('touchdown_ready') is True and (job.get('seen_dash') or now>=job['armed_at']+0.30))
             if air.get('value') is True and job.get('descend_args'):
                 if not (dash_done or now>=job['due']):
                     return []
@@ -74,8 +90,9 @@ def poll(r):
                 except ValueError:
                     descend_pkt=None
                 if descend_pkt is not None:
-                    job.update(descend_sent_at=now,descend_origin_z=s['physical_position'][2],
-                               due=now,deadline=max(job['deadline'],now+10.0),ticket=None,answer=None,queries=0)
+                    ext=15.0 if job.get('is_career_flight') else 10.0
+                    job.update(descend_sent_at=now,descend_origin_z=pos[2],
+                               due=now,deadline=max(job['deadline'],now+ext),ticket=None,answer=None,queries=0)
                     emit(r,'career_air_descend_issued',root=job['root'],flow=job['flow'],serial=job['serial'],
                          elapsed=now-job['armed_at'],policy=POLICY)
                     return [descend_pkt]
@@ -85,14 +102,17 @@ def poll(r):
             if air.get('value') is False:
                 return finish('native_ground_confirmed',cleanup_air_state())
             # Give the client time to enter 0x40003 Slide/Glide and let it land naturally.
-            if now < job['descend_sent_at'] + 0.35:
+            grace=0.50 if job.get('is_career_flight') else 0.35
+            if now < job['descend_sent_at'] + grace:
                 return []
+            max_cap=45.0 if job.get('is_career_flight') else 30.0
             if air.get('touchdown_ready') is not True:
-                job['deadline']=max(job['deadline'],min(job['armed_at']+30.0,now+2.0))
+                job['deadline']=max(job['deadline'],min(job['armed_at']+max_cap,now+3.0))
                 return []
             if job.get('descend_origin_z') is not None and s['physical_position'][2] < job['descend_origin_z'] - 20:
                 job['descend_origin_z'] = s['physical_position'][2]
                 job['descend_sent_at'] = now
+                job['deadline']=max(job['deadline'],min(job['armed_at']+max_cap,now+3.0))
                 return []
             # Safety net: if client remained stationary in 0x40004 after Event 46, fall back to terrain landing/vertical 31.
             job['keep_altitude']=False
@@ -120,6 +140,8 @@ def poll(r):
         except(ValueError,OSError):return finish('ground_result_unavailable')
     if answer is None:return[]
     if math.dist(s['physical_position'][:2],job['begin']['physical_position'][:2])>25:
+        if os.environ.get('TD_FAST_MOVEMENT')=='1' and job.get('is_career_flight'):
+            job['queries']=max(0,job['queries']-1)
         job.update(ticket=None,answer=None);return[]
     rows=answer.get('points',[]);q=job['point']
     if answer.get('scene')!=scope[2]or len(rows)!=1:return finish('ground_result_scope')
@@ -149,7 +171,10 @@ def poll(r):
         # movement in live tests. This is only a31 vertical continuation of
         # an owned zero-damage air phase,not an ordinary cast or damage grant.
         try:
-            packets.append(append_events(job['template'],[build_move_event(points,job['direction'])]))
+            events=([build_smash_event(),build_move_event(points,job['direction'])]
+                    if job.get('smash_fallback')
+                    else [build_move_event(points,job['direction'])])
+            packets.append(append_events(job['template'],events))
         except ValueError:return finish('native_landing_codec_bounds')
         if natural:
             if job['first_flight']:

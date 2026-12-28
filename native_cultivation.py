@@ -150,8 +150,13 @@ class Cultivation:
         clear=[(COLLECTION_CONTAINER,slot) for slot in sorted(touched-occupied)]
         return [build_update(clear=clear)] if clear else []
 
-    def _sync(self,key,*,include_system=True):
-        result=[*self.mall.snapshot_packets(),build_update([item for item in self.mall.store.state.equipped if item.container==52]),self.mall.money()]
+    def _sync(self,key,*,include_system=True,pre_clear=()):
+        lingshi_worn=[item for item in self.mall.store.state.equipped if item.container==52]
+        lingshi_occupied={item.position for item in lingshi_worn}
+        lingshi_clear=[(52,p) for p in range(12) if p not in lingshi_occupied]
+        clear_first=list(dict.fromkeys([*pre_clear,*lingshi_clear]))
+        result=[build_update([],clear=clear_first)] if clear_first else []
+        result.extend([*self.mall.snapshot_packets(),build_update(lingshi_worn),self.mall.money()])
         if key=='xinfa' and self.mall.store.state.xinfa_fragments:
             from original_bag_layout import update_packets
             result.extend(update_packets(self.mall.store.state.xinfa_fragments))
@@ -442,7 +447,8 @@ class Cultivation:
             moved=[i for i in [*proposed.items,*proposed.equipped] if (i.container,i.position) in ((move['source'],move['source_slot']),(move['destination'],move['destination_slot']))]
             occupied={(i.container,i.position) for i in moved}
             clear=[slot for slot in ((move['source'],move['source_slot']),(move['destination'],move['destination_slot'])) if slot not in occupied]
-            reply=[build_update(moved,clear=clear),*reply]
+            if not (key=='lingshi' and any(int.from_bytes(p[4:8],'big')==0x3e82 for p in notifications)):
+                reply=[build_update(moved,clear=clear),*reply]
         for row in consumes:
             guid=integer(row['guid'],1,2**64-1,'cultivation source GUID')
             count=integer(row['count'],1,65535,'cultivation source count')
@@ -522,7 +528,27 @@ class Cultivation:
         gem_delta=key=='jingmai' and command.get('action') in ('gem_place','gem_take','gem_upgrade')
         clears=self._wenxin_collection_clears(command) if key=='fusion' else []
         mix_started=key=='lingshi' and command['action']=='mix_start'
-        return [*self._sync(key,include_system=key!='xinfa' and not gem_delta and not mix_started),*clears,*notifications,*extra,*reply]
+        if key=='lingshi' and command.get('action')=='equipment_move':
+            # Delta-only 3E82 clear -> 3E82 update -> 3E83 avoids overwriting
+            # the same GUID twice in container 52/2 right before 3E83.
+            lingshi_state=packets(self.adapters[key].initial(self.mall.actor,self.mall.store.state.cultivation[key]))
+            return [*notifications,*lingshi_state,*extra,*reply]
+        if key=='equipment' and command.get('action')==5:
+            # Bag sort only touches ordinary bag slots (container 2). Skip full
+            # _sync('equipment') (which rewrote container 52/8 and 685 bag slots
+            # and then re-sent duplicate delta 3E82, crashing client 0xc0000005).
+            affected=plan.get('affected_slots') or []
+            if affected:
+                from original_bag_layout import update_packets
+                by_pos={item.position:item for item in store.state.items if item.container==2}
+                sort_packets=[
+                    *update_packets([],[(2,slot) for slot in affected]),
+                    *update_packets([by_pos[slot] for slot in affected if slot in by_pos],[]),
+                ]
+                return [*sort_packets,*reply]
+            return [*reply]
+        pre_clear=((move['source'],move['source_slot']),(move['destination'],move['destination_slot'])) if move else ()
+        return [*self._sync(key,include_system=key!='xinfa' and not gem_delta and not mix_started,pre_clear=pre_clear),*clears,*notifications,*extra,*reply]
 
     def handle_request(self,mid,inner):
         if mid==0x3e80:

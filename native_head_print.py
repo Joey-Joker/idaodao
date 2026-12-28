@@ -1,6 +1,7 @@
 """Permanent and timed head print ownership and original scene display packets."""
 
 import json
+import os
 from hashlib import sha256
 from dataclasses import replace
 from pathlib import Path
@@ -12,7 +13,9 @@ from head_print_item_catalog import resources as item_resources
 
 SET_REQUEST, SET_RESULT, SYNC = 0x7081, 0x7082, 0x708B
 ITEM, STYLE = 1801462, 9170
-PERMANENT_STYLES = {STYLE, *range(9266, 9271)}
+RANK_STYLES = frozenset((3001, 3002, 3003, 3004, 3005))
+RANK_BOARDS = (63, 158, 159)
+PERMANENT_STYLES = {STYLE, *range(9266, 9271), *RANK_STYLES}
 TIMED_ITEM, TIMED_STYLE = 2490570, 9001
 TIMED_SECONDS = 60 * 86400
 EVENT_TIMED_PRINTS = {
@@ -25,10 +28,14 @@ EVENT_TIMED_PRINTS = {
 TIMED_STYLE_SECONDS = {TIMED_STYLE: TIMED_SECONDS,
                        **{style: seconds for style, seconds, _ in EVENT_TIMED_PRINTS.values()}}
 STYLE_SLOTS = {int(entry['style']['nID']):entry['slot'] for entry in item_resources()['items'].values()}
+STYLE_SLOTS.setdefault(9381, 1)  # 天刀投资人 (2026-12-28 聚宝盆永久头顶边框, DISPLAY_POS_SECOND)
+for _rs in RANK_STYLES:
+    STYLE_SLOTS.setdefault(_rs, 2)  # 3001..3005 排行右侧头顶图案 (DISPLAY_POS_THIRD)
 STYLE_DURATIONS = {}
 for _entry in item_resources()['items'].values():
     STYLE_DURATIONS.setdefault(int(_entry['style']['nID']),set()).add(_entry['seconds'])
 PERMANENT_STYLES.update(style for style,durations in STYLE_DURATIONS.items() if 0 in durations)
+PERMANENT_STYLES.add(9381)
 TIMED_STYLES = {style for style,durations in STYLE_DURATIONS.items() if 0 not in durations}
 MAX_EXPIRY = 2**31 - 1
 SLOTS = 3
@@ -91,6 +98,23 @@ def apply_gift_rule(catalog):
 
     from head_print_item_catalog import apply_rules
     apply_rules(catalog,rows,policies,items)
+    act_path = Path(__file__).resolve().parent / 'static/activities_1228.json'
+    if act_path.is_file():
+        act_doc = json.loads(act_path.read_bytes())
+        for key, hp in act_doc.get('head_prints', {}).items():
+            style = int(hp['head_print'])
+            STYLE_SLOTS.setdefault(style, int(hp.get('slot', 1)))
+            if int(hp.get('seconds', 0)) == 0:
+                PERMANENT_STYLES.add(style)
+            catalog['items'][str(key)] = dict(
+                id=int(hp['id']), name=hp['name'], min_level=1, max_level=255,
+                binding=1, cooldown_ms=0,
+                script=f"LuaActorAddHeadPrint({style},{int(hp.get('seconds', 0))}) LuaSendNotice('{hp['notice']}')",
+                mode='native_head_print', head_print=style,
+                head_print_seconds=int(hp.get('seconds', 0)),
+                head_print_notice=hp['notice'], grants=[],
+            )
+            catalog['unsupported'].pop(str(key), None)
 
 
 def validate(progress):
@@ -146,6 +170,11 @@ def show_body(shown):
     return struct.pack('>iiii', SLOTS, *shown)
 
 
+def actor_update(actor, shown):
+    """0xDA3 属性 50 (0x32 -> 0xb54291)：同步角色 3D 头顶名牌的左/边框/右头顶图案。"""
+    return response(0xDA3, struct.pack('>QBBB', actor, 1, 0, 50) + show_body(shown))
+
+
 def initial(state, now):
     if not state.head_print:
         return []
@@ -165,21 +194,33 @@ def set_display(store, inner):
     if len(body) != 8:
         raise ValueError('Invalid head print display request body')
     slot, style = struct.unpack('>ii', body)
+    live = os.environ.get('TD_FAST_MOVEMENT') == '1'
     with transaction_lock(store):
         state = store.state
         progress = state.head_print
         owned,timed,shown = effective(progress, store.wall_clock())
         error = -120008
+        rank_allowed = live and style in RANK_STYLES and slot == STYLE_SLOTS[style]
         if (style == 0 and 0 <= slot < SLOTS) or (
-                style in STYLE_SLOTS and slot == STYLE_SLOTS[style] and (style in owned or str(style) in timed)):
+                style in STYLE_SLOTS and slot == STYLE_SLOTS[style] and (style in owned or str(style) in timed or rank_allowed)):
             try:
                 store.assert_current_save()
                 updated = list(shown)
                 updated[slot] = style
-                if progress and updated != progress['shown']:
-                    store._commit(replace(state, head_print=dict(progress, shown=updated)))
+                new_owned = list(owned)
+                if rank_allowed and style not in new_owned:
+                    new_owned = sorted([*new_owned, style])
+                if progress or new_owned:
+                    new_progress = dict(progress or {'owned': [], 'shown': [0] * SLOTS}, owned=new_owned, shown=updated)
+                    if timed and 'timed' not in new_progress:
+                        new_progress['timed'] = dict(timed)
+                    if new_progress != progress:
+                        store._commit(replace(state, head_print=new_progress))
                 shown = updated
                 error = 0
             except (PurchaseError, OSError):
                 return [response(SET_RESULT, struct.pack('>i', error) + show_body(shown))]
-        return [response(SET_RESULT, struct.pack('>i', error) + show_body(shown))]
+        packets = [response(SET_RESULT, struct.pack('>i', error) + show_body(shown))]
+        if error == 0 and live:
+            packets.append(actor_update(store.actor, shown))
+        return packets

@@ -3,6 +3,7 @@
 from copy import deepcopy
 from dataclasses import asdict
 from hashlib import sha256
+import os
 from pathlib import Path
 import struct
 
@@ -223,7 +224,8 @@ class RoleFace:
                     # 复用既有回执行保存原体型，不给角色档增加字段。
                     marker = Offer(f'gender.{old_gender}', item, 1, 'points', 0, store.policies[item].allowed_flags[0])
                     proposed.receipts[receipt_key] = {'lines': [dict(asdict(marker), quantity=1)]}
-                    proposed.ready_at[item] = now + ITEM_CD[item]['individual_ms']/1000
+                    cd_sec = 5.0 if os.environ.get('TD_FAST_MOVEMENT') == '1' else ITEM_CD[item]['individual_ms']/1000
+                    proposed.ready_at[item] = now + cd_sec
                     build_item_cooldown(item)  # 提交前确认公共CD编码可用。
                     updated = dict(current, model=model.hex(), face_request=token)
                     encoded = encode_roles([updated if row['actor_id'] == actor else row for row in roles])
@@ -260,25 +262,47 @@ class RoleFace:
                     return self._publish(role, current, mall, slot)
                 if token in self.completed:
                     return []
-                if item != PILL or model[:4] != old_model[:4]:
+                live_mode = os.environ.get('TD_FAST_MOVEMENT') == '1'
+                old_gender = struct.unpack_from('>i', old_model)[0]
+                new_gender = struct.unpack_from('>i', model)[0]
+                cross_body_plan = False
+                use_free_face = False
+                if live_mode:
+                    import native_body_type_switch
+                    if new_gender != old_gender:
+                        if slot != -1 and native_body_type_switch.is_unlocked(self.path, current, new_gender):
+                            cross_body_plan = True
+                        else:
+                            raise PurchaseError('请先解锁对应体型，并选择脸型方案槽位保存。')
+                    if native_body_type_switch.free_face_count(self.path, current, new_gender) > 0 and item in (0, PILL):
+                        use_free_face = True
+                if not use_free_face and item != PILL:
+                    raise PurchaseError('请选择洗颜丸，并保留角色的原体型。')
+                if not cross_body_plan and model[:4] != old_model[:4]:
                     raise PurchaseError('请选择洗颜丸，并保留角色的原体型。')
                 if slot != -1:
                     plans = native_face_plan.load(self.path, actor)
                     if slot not in plans['unlocked']:
-                        raise PurchaseError('所选脸型槽位尚未开放。')
+                        if live_mode and 1 <= slot <= native_face_plan.MAX_SLOTS:
+                            plans = dict(plans, unlocked=sorted(set(plans['unlocked']) | {slot}))
+                        else:
+                            raise PurchaseError('所选脸型槽位尚未开放。')
                 proposed = deepcopy(store.state)
-                try:
-                    store._consume_exchange_items(proposed, PILL, 1)
-                except PurchaseError as error:
-                    raise PurchaseError('背包中没有洗颜丸。') from error
+                if not use_free_face:
+                    try:
+                        store._consume_exchange_items(proposed, PILL, 1)
+                    except PurchaseError as error:
+                        raise PurchaseError('背包中没有洗颜丸。') from error
                 try:
                     collect(store, proposed, unlocks)
                 except PurchaseError as error:
                     if str(error) == 'Insufficient exchange items':
                         raise PurchaseError('解锁材料不足。') from error
                     raise
-                validate_skin_change(proposed, old_model, model)
-                updated = dict(current, model=model.hex(), face_request=token)
+                if not cross_body_plan:
+                    validate_skin_change(proposed, old_model, model)
+                saved_model = old_model if cross_body_plan else model
+                updated = dict(current, model=saved_model.hex(), face_request=token)
                 encoded = encode_roles([updated if row['actor_id'] == actor else row for row in roles])
                 plan_previous = None
                 if slot != -1:
@@ -294,7 +318,14 @@ class RoleFace:
                     if slot != -1:
                         native_face_plan.restore(self.path, actor, plan_previous)
                     raise
-                return self._publish(role, updated, mall, slot)
+                if use_free_face:
+                    import native_body_type_switch
+                    native_body_type_switch.consume_free_face(self.path, updated, new_gender)
+                out_packets = self._publish(role, updated, mall, slot)
+                if use_free_face or cross_body_plan:
+                    import native_body_type_switch
+                    out_packets.append(native_body_type_switch.sync_packet(role, self.path))
+                return out_packets
             except RoleEditPending as error:
                 return [build_system_chat(str(error), server_time=int(store.wall_clock()))]
             except (OSError, ValueError) as error:

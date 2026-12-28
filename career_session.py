@@ -5,12 +5,16 @@ from contextlib import contextmanager,nullcontext
 from functools import lru_cache
 from time import perf_counter,thread_time,time
 import copy
+import os
 import uuid
 from career_profiles import available_careers,load_profiles
 from career_transfer_protocol import DUAL_CAREER_REQUESTS, START_REQ as CONFIRM_CAREER_TRANSFER
 from native_roles import Roles
 from native_role_face import CHANGE_GENDER, RESET as RESET_FACE
 import native_face_plan
+import native_body_type_switch
+import native_jubaopen
+import native_jingui
 from native_appearance_unlock import QUERY as APPEARANCE_UNLOCK_QUERY, UNLOCK as APPEARANCE_UNLOCK
 from native_role_protocol import DELETE_ROLE,RESTORE_ROLE,RENAME_PRELOCK,RENAME_CONFIRM,role_used_name
 from role_scene import build_role_scene
@@ -165,7 +169,7 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
             self.puppet_bridge=None;self.puppet_owner=None;self._career_puppet_owner=None
             self.instance_id=0;self.instances=None;self.yanwu=None;self.tianbofu=None;self.yulingong=None;self.hunyuan=None;self.dungeon=None;self.world_mobs=None;self.identity=None
             self.yulingong_team_poll_at=0;self.yulingong_team_profile_instance=0
-            self.mana_restore=None;self.skill_facts=None
+            self.mana_restore=None;self.custom_resource_restore=None;self.skill_facts=None
             self.portal=None;self.fybattle=None
             self.team=None;self.team_cleanup=[]
             self.scene_cleanup=[]
@@ -184,6 +188,8 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
             self.starlight_summons=StarlightSummons(self,terrain,emit)
             self.white_egret_summons=WhiteEgretSummons(self,terrain,emit)
             self.fashion_spatial=SpatialCast(self,terrain,emit)
+            from native_b2_showcase import B2Showcase
+            self.b2_showcase=B2Showcase(self)
             self.movement=None;self.shadow=None;self.scene_ready=False;self.gm=None;self.npcs=None;self.npc_shops=None;self.gifts=None;self.key_boxes=None;self.bag_expansion=None;self.discard=None;self.market=None;self.shenbing=None;self.cultivation=None;self.travel=None;self.skill_books=None;self.fitting_lottery=None;self.fashion_encore=None
         def return_to_role_list(self,inner):
             from native_role_protocol import decode_logout_request
@@ -415,6 +421,7 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
             if category_capture.exists():bind_extra_categories(ExtraCategories(category_capture))
             self.power4_paused=True
             if self.mana_restore:self.mana_restore.reset()
+            if self.custom_resource_restore:self.custom_resource_restore.reset()
             if len(self.active)>1:self.active[1].reset_power4()
             if self.identity:self.team_cleanup.extend(self.identity.close())
             if self.instances:self.team_cleanup.extend(self.instances.close_family_battle_event())
@@ -735,7 +742,7 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
             if (self.world_mobs or self.identity) and self.dungeon is None:
                 self.active[0].entry_skills.bind_authority(self.public_entry_authority)
             from native_skill_facts import SkillFacts
-            from native_mana_restore import ManaRestore
+            from native_mana_restore import ManaRestore,CustomResourceRestore
             import time
             self.skill_facts=SkillFacts(self,terrain,emit,clock=time.monotonic)
             def mana_blocked(scope,now):
@@ -745,6 +752,17 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 return mana_restore_blocked(e,e.fresh_state(scope),dict(scope=scope,powers=powers,battle=False),now)
             self.mana_restore=ManaRestore(self.active[2].store,self.active[1].bag.effect_handler,
                 lambda:self.profile,self.power4_scope,mana_blocked,emit,clock=time.monotonic)
+            def _custom_resource_in_combat():
+                e=self.active[0].entry_skills if self.active else None
+                if e is not None and getattr(e,'_battle_sync_state',None) is True:
+                    return True
+                d=self._dungeon_runtime() if self.dungeon else None
+                if d is not None and d.active() and d.boss and d.boss.get('aggro'):
+                    return True
+                return False
+            self.custom_resource_restore=CustomResourceRestore(self.active[2].store,self.active[1].bag.effect_handler,
+                lambda:self.profile,self.power4_scope,lambda:self.active[0].entry_skills if self.active else None,
+                _custom_resource_in_combat,emit,clock=time.monotonic)
             if self.dungeon:
                 self.dungeon.recover_disconnected_death()
                 self.yulingong_dungeon.recover_disconnected_death()
@@ -801,7 +819,11 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 entry._dungeon_control_owner=runtime
                 entry.bind_authority(lambda action,proposal:authority(runtime,action,proposal))
             gaibang=self.active[0].gaibang_xp
-            if gaibang is not None:gaibang.bind_authority(runtime._gaibang_entry)
+            if gaibang is not None:
+                if runtime.active() or not (self.world_mobs and self.world_mobs.active()):
+                    gaibang.bind_authority(runtime._gaibang_entry)
+                else:
+                    gaibang.bind_authority(self.world_mobs._gaibang_entry)
             return runtime
         def team_member(self):
             role=self.role;state=self.active[2].store.state;location=dict(self.travel.location)
@@ -1185,6 +1207,9 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 from native_medal_challenges import initial as medal_challenge_sync
                 packets.append(medal_challenge_sync(self.active[2].store))
                 packets.append(native_face_plan.sync_packet(role, self.roles.face.path))
+                if os.environ.get('TD_FAST_MOVEMENT') == '1':
+                    packets.append(native_body_type_switch.sync_packet(role, self.roles.face.path))
+                    packets.append(native_jingui.sync_packet(self.roles.face.path, int(self.active[2].store.wall_clock())))
             if mid==0x320 and 'primary_cache' in profile:
                 from build_full_attr_cache_probe import build_cache_sync
                 cache=build_cache_sync(profile['primary_cache'],profile['fight'])
@@ -1207,6 +1232,11 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
             cleanup=self.scene_cleanup;self.scene_cleanup=[]
             return [*cleanup,*packets]
         def handle_request(self,mid,inner):
+            if mid == 0x172 and len(inner) >= 39:
+                from native_career_max_ranks import normalize_cast_frame, remap_failure_packets
+                norm_inner, raw_spell, root_spell = normalize_cast_frame(inner, self.active[0].spells if self.active else None)
+                if raw_spell != root_spell:
+                    return remap_failure_packets(self.handle_request(mid, norm_inner), root_spell, raw_spell)
             if mid == 0x172 and len(inner) >= 38:
                 from native_dungeon_yaoyue import current as yaoyue_current
                 yaoyue = yaoyue_current(self.dungeon)
@@ -1511,11 +1541,28 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                     self._clear_for_role_list()
                 return replies
             if mid in (RENAME_PRELOCK,RENAME_CONFIRM):
-                return self.roles.rename.handle(mid,inner,self.role,self.uid,self.active[2] if self.role else None)
+                def _load_rename_store(actor_id):
+                    from time import time as _now
+                    from native_purchase_store import PurchaseStore
+                    from role_appearance_store import item_policies,store_path
+                    p=store_path(self.roles.store.parent,actor_id)
+                    if not p.is_file():return None
+                    return PurchaseStore(p,actor_id,item_policies(),wall_clock=_now)
+                return self.roles.rename.handle(
+                    mid,inner,self.role,self.uid,self.active[2] if self.role else None,
+                    fallback_uid=self.roles.uid,store_loader=_load_rename_store,
+                    on_renamed=self.roles._refresh_edits,
+                )
             if mid==RESET_FACE:
                 return self.roles.face.handle(inner,self.role,self.active[2]) if self.role else []
             if mid in native_face_plan.REQUESTS and self.role is not None:
                 return native_face_plan.handle(mid,inner,self.role,self.active[2],self.roles.face.path)
+            if mid in native_body_type_switch.REQUESTS and self.role is not None:
+                return native_body_type_switch.handle(mid,inner,self,terrain)
+            if mid in native_jubaopen.REQUESTS and self.role is not None:
+                return native_jubaopen.handle(mid,inner,self)
+            if mid in native_jingui.REQUESTS and self.role is not None:
+                return native_jingui.handle(mid,inner,self)
             if mid in (APPEARANCE_UNLOCK, APPEARANCE_UNLOCK_QUERY):
                 from native_appearance_unlock import handle as handle_appearance_unlock
                 return handle_appearance_unlock(mid,inner,self.role,self.active[2]) if self.role else []
@@ -1561,6 +1608,10 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                     ranks={board:self.ranking.rank(board,native_gongli_ranking.subject_id(self,board),build)
                            for board in native_gongli_ranking.SUPPORTED_BOARDS
                            if (build:=self.ranking.settled(board,now)) is not None}
+                    if os.environ.get('TD_FAST_MOVEMENT')=='1':
+                        from native_head_print import RANK_BOARDS
+                        for _b in RANK_BOARDS:
+                            ranks.setdefault(_b,1)
                     return native_ranking_effigy.handle(mid,inner,self,snapshot_ranks=ranks)
             if mid in native_ranking_query_source.REQUESTS:
                 return native_ranking_query_source.handle(mid,inner,self,Items,base_profile_for,snapshots=self.ranking if self.role is not None else None)
@@ -1657,19 +1708,20 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 return accept_rally(self,inner)
             if mid in (0x78b7,0x78b9) and self.role is not None:
                 from career_transfer_protocol import INFO_QUERY,check_result,decode_request,transfer_info
-                from career_transfer_rules import qualification_issue,timing_issue
+                from career_transfer_rules import projected_transfer_time,qualification_issue,timing_issue
                 from native_system_chat import build_system_chat
                 actor=self.role['actor_id']
                 if int.from_bytes(inner[16:24],'big')!=actor:return []
                 decode_request(mid,inner)
                 store=self.active[2].store
+                now=int(store.wall_clock())
                 if mid==INFO_QUERY:
                     previous=store.state.career_transfer
                     if not previous:return [transfer_info(-1,0,-1)]
-                    if previous['returning']:return [transfer_info(-1,previous['at'],-1)]
+                    ts=projected_transfer_time(previous['at'],now)
+                    if previous['returning']:return [transfer_info(-1,ts,-1)]
                     origin=previous['before']
-                    return [transfer_info(origin['career'],previous['at'],int(origin['model'][:8],16))]
-                now=int(store.wall_clock())
+                    return [transfer_info(origin['career'],ts,int(origin['model'][:8],16))]
                 dual=store.state.dual_career
                 issue=((-120008,'请先在薛无泪处切回主门派再转职。')
                        if dual and self.role['career']!=dual['main']
@@ -2177,6 +2229,10 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 from renown_items import handle as renown_item
                 result=renown_item(self,mid,inner)
                 if result is not None:return result
+            if mid==0x3e80 and self.role is not None:
+                from native_treasure_scan import handle_use_request as handle_treasure_scan
+                result=handle_treasure_scan(self,mid,inner)
+                if result is not None:return result
             if self.gifts:
                 result=self.gifts.handle_request(mid,inner)
                 if result is not None:return result
@@ -2272,6 +2328,13 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                         packets.append(dual_idle_sync(store,self.role['actor_id']))
                         packets.extend(initial_idle_slots(store,self.role['actor_id']))
                         packets.extend(head_print_sync(store.state,store.wall_clock()))
+                        if os.environ.get('TD_FAST_MOVEMENT')=='1':
+                            from native_head_print import RANK_BOARDS,actor_update as head_print_actor_update,effective as effective_head_prints
+                            if store.state.head_print:
+                                _,_,_hp_shown=effective_head_prints(store.state.head_print,store.wall_clock())
+                                if any(_hp_shown):
+                                    packets.append(head_print_actor_update(self.role['actor_id'],_hp_shown))
+                            packets.append(native_ranking_effigy.build_info_response(((_b,1) for _b in RANK_BOARDS)))
                         packets.extend(avatar_frame_sync(store.state,store.wall_clock()))
                         from native_photo_weather import sync as photo_weather_sync
                         packets.append(photo_weather_sync(store.state))
@@ -2471,7 +2534,10 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
             return packets
         def _action_mana_restore(self):
             from native_career_action_read import active
-            return self.mana_restore.poll(action=active(self.dungeon))
+            act=active(self.dungeon)
+            out=list(self.mana_restore.poll(action=act))
+            if self.custom_resource_restore:out.extend(self.custom_resource_restore.poll(now=act.at))
+            return out
         def _action_power4(self):
             import math
             from native_career_action_read import active
@@ -2965,6 +3031,8 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 packets.extend(self.housing.interaction.poll(self.travel))
                 self.housing.bath.observe(self)
             packets.extend(self.shenbing_dabei.poll())
+            if getattr(self,'b2_showcase',None) is not None:
+                packets.extend(self.b2_showcase.poll())
             if self.puppet_runtime:
                 if azhu_scheduler is None:packets.extend(self.puppet_runtime.poll())
                 else:
@@ -2985,7 +3053,9 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
                 elif self.skill_facts.cloud_body_request is not None:
                     yield Step('cloud_body')
             if self.mana_restore:
-                if azhu_scheduler is None:packets.extend(self.mana_restore.poll())
+                if azhu_scheduler is None:
+                    packets.extend(self.mana_restore.poll())
+                    if self.custom_resource_restore:packets.extend(self.custom_resource_restore.poll())
                 else:
                     yield from self._with_scene_cleanup(packets);packets=[]
                     yield Step('mana')
@@ -3208,7 +3278,8 @@ def create_career_handlers(candidate,emit,*,terrain=None,autoselect_actor=None,t
             self._gender_requests.clear()
             self._close_youyu('disconnect')
             try:
-                self.roles.rename.clear()
+                if release_connection:
+                    self.roles.rename.clear()
                 self.roles.face.delivery=None
                 self.roles.face.gender_delivery=None
                 self._close_shared_npc('disconnect')

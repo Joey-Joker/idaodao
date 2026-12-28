@@ -1,7 +1,7 @@
 """Original four-stage 我意凌云 branches, scoped to the learned career book."""
 from functools import lru_cache
 from pathlib import Path
-import copy,hashlib,json,struct
+import copy,hashlib,json,os,struct
 
 INDEX='static/movement/career_flight_source_index_20261104.json'
 INDEX_SHA='8126ff37024ada89f1bcfc95a48c3f5324c45532b2153d80c02694454b507871'
@@ -110,16 +110,44 @@ def project(request,inner,actor,profile):
     return effective
 
 
-def geometry(operation):
+def glide_descend_args(career,root,stage):
+    """Extract original glide Slide parameters (start_time, gravity, speed_factor, velocity, velocity_max)."""
+    default=(dict(gravity=600,speed_factor=1.2,velocity=0,velocity_max=100000,start_time=0)
+             if stage==4 else dict(gravity=1000,speed_factor=1.0,velocity=0,velocity_max=10000,start_time=0))
+    if career is None or root is None:
+        return default
+    try:
+        rows=resources(career)
+        glide_id=rows[root]['subSkills']['values'][1]
+        glide_row=rows[glide_id]
+        for frame in glide_row.get('functions',{}).get('LogicFunc',{}).get('frames',()):
+            for op in frame.get('operations',()):
+                if op.get('operation_name')=='Slide':
+                    args=[a['value']for a in op.get('arguments',())]
+                    if len(args)>=5:
+                        return dict(
+                            start_time=int(float(args[0])),
+                            gravity=int(float(args[1])),
+                            speed_factor=float(args[2]),
+                            velocity=int(float(args[3])),
+                            velocity_max=int(float(args[4])),
+                        )
+    except (KeyError,IndexError,TypeError,ValueError):
+        pass
+    return default
+
+
+def geometry(operation,*,career=None,root=None):
     stage=operation['career_flight_stage']
+    live_descend=dict(keep_altitude=True,descend_args=glide_descend_args(career,root,stage)) if os.environ.get('TD_FAST_MOVEMENT')=='1' else {}
     if operation['operation']=='ExportPath':
         path_id,flag=map(int,operation['arguments'])
         return dict(kind='career_export_path',stage=stage,path_id=path_id,flag=flag,
                     air_seconds=(7.,7.,8.6,5.)[stage-1],land_after=(7.,7.,8.6,5.)[stage-1],
-                    policy='original-career-flight-native-export-path55-v1')
+                    policy='original-career-flight-native-export-path55-v1',**live_descend)
     else:
         distance,height=map(float,operation['arguments'][:2])
         policy='offline-career-flight-original-soar-offset-v1'
     hold=(7.,7.,8.6,5.)[stage-1]
     return dict(kind='career_flight',stage=stage,distance=distance,height=height,air_seconds=hold,
-                land_after=hold,policy=policy)
+                land_after=hold,policy=policy,**live_descend)

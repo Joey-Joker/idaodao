@@ -6,7 +6,7 @@ ready. Original phase plus optional sealed first-Cast actions are consumed;
 no rewritten phase or fabricated hidden grant is accepted.
 """
 from dataclasses import dataclass,replace
-import copy,hashlib
+import copy,hashlib,os
 import native_career_motion_owner as motion
 from native_career_mechanic_state import profile_fingerprint
 from native_entry_motion import sample
@@ -27,7 +27,7 @@ class Prepared:
  def __deepcopy__(self,memo):return self
 
 class Bridge:
- def __init__(self,owner,e):self.owner=owner;self.e=e;self.service=motion.CareerMotionOwner(owner,e);self.rows={};self.failures=[]
+ def __init__(self,owner,e):self.owner=owner;self.e=e;self.service=motion.CareerMotionOwner(owner,e);self.rows={};self.failures=[];self.fallback_keys=set()
  def key(self,packet,phase):return(phase['root'],phase['flow'],phase['generation'],phase['ordinal'],hashlib.sha256(packet).hexdigest())
  def check(self,raw,phase,context):
   if self.owner.c.active[0].entry_skills is not self.e or self.owner.c.profile is not self.e.profile or self.e.authorize(raw)is not phase:raise motion.MotionRejected('Original live motion packet/phase/controller required')
@@ -47,6 +47,8 @@ class Bridge:
   return row
  def begin(self,packet,phase,context,actions):
   authority=self.check(packet,phase,context);key=self.key(packet,phase)
+  if key in self.fallback_keys:
+   self.fallback_keys.discard(key);return None
   if key in self.rows:
    row=self.refresh_row(self.rows[key]);p=row.get('prepared')
    if p is not None:self.service.validate(p.proposal);return p
@@ -94,6 +96,10 @@ class Bridge:
   except (ValueError,OSError)as error:
    self.failures.append(dict(root=key[0],flow=key[1],generation=key[2],ordinal=key[3],error=str(error),motion_issued=False,arrival_verified=False))
    self.failures=self.failures[-32:];self.service.discard(row['pending'].job);self.rows.pop(key,None)
+   if os.environ.get('TD_FAST_MOVEMENT')=='1' and isinstance(error, motion.MotionRejected):
+    if self.e.authorize(row['pending'].raw) is row['pending'].phase:
+     self.fallback_keys.add(key)
+     return [row['pending'].raw]
    return []
  def poll(self):
   return [raw for key,row in tuple(self.rows.items())for raw in self.poll_one(key,row)]
@@ -115,6 +121,10 @@ class Bridge:
 def _get(owner,e):
  b=getattr(e,ATTR,None)
  if b is None:b=Bridge(owner,e);setattr(e,ATTR,b)
+ elif (os.environ.get('TD_FAST_MOVEMENT')=='1' and type(b)is Bridge and b.e is e
+   and b.owner is not owner and getattr(b.owner,'c',None)is not None and getattr(b.owner,'c',None)is getattr(owner,'c',None)):
+  for row in list(b.rows.values()):b.service.discard(row['pending'].job)
+  b.rows.clear();b=Bridge(owner,e);setattr(e,ATTR,b)
  elif type(b)is not Bridge or b.owner is not owner or b.e is not e:raise motion.MotionRejected('Motion bridge actual runtime changed')
  return b
 

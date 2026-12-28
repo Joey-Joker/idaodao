@@ -52,7 +52,8 @@ class SkillBooks:
         self.prepare_profile=prepare_profile;self.post_commit=post_commit;self.profile_provider=profile_provider
 
     def _learning(self,profile):
-        return build_learn_all(self.mall.actor,[SkillEntry(**r)for r in profile['skill_entries']])
+        from native_career_max_ranks import upgrade_entries
+        return build_learn_all(self.mall.actor,upgrade_entries([SkillEntry(**r)for r in profile['skill_entries']]))
 
     def handle_request(self,mid,inner):
         if mid==dual_idle.SET:return dual_idle.set_slots(self.mall.store,self.mall.actor,inner)

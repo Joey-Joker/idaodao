@@ -1,5 +1,5 @@
 """神威菜单射程与背水实际控制结算；共用原始事务，不另写存档。"""
-import copy,math,struct
+import copy,math,os,struct
 from native_career_mechanic_state import profile_fingerprint,selected_knack
 
 TIGER=15305001;DRAGON=15303001;BACKWATER=15311001;POJUN=15311201
@@ -91,9 +91,13 @@ def select_targets(owner,e,packet,context,data):
  if phase['root']!=DRAGON or row['id']!=15303101:return None
  own=e.state['career_semantics']['2'];mark=own['statuses'].get(f'cast:{DRAGON}:{phase["flow"]}')
  if not mark or e.clock()>=mark['until']:raise ValueError('Actual committed Dragon followup state required')
- source=mark['from_skill'];front=source==15304001
+ source=mark['from_skill']
+ live_fast=os.environ.get('TD_FAST_MOVEMENT')=='1'
+ live_cross=live_fast and bool(mark.get('cross_combo') or mark.get('cross_wuqu'))
+ live_fulong=live_fast and source==15306001
+ front=source==15304001 and not live_cross
  qisha=source==15314001 and 15314200 in e.profile.get('_knack_deco_groups',())
- if source and not(front or qisha):return None
+ if source and not(front or qisha or live_cross or live_fulong):return None
  from native_career_target_registry import within
  from native_career_description_selection import _result
  selection=row['selection']
@@ -101,8 +105,9 @@ def select_targets(owner,e,packet,context,data):
   raise ValueError('Exact inherited original Dragon round selector required')
  radius=590 if source==0 else 500
  if selection['range']!=radius:raise ValueError('Exact current Dragon described radius required')
+ effective_radius=750 if live_fulong else (650 if live_cross else radius)
  kept=[];excluded=[];direction=cast['request']['caster_direction']
- for target in within(registry,origin,radius):
+ for target in within(registry,origin,effective_radius):
   if not registry.private and cast['generation_map'].get(target.actor)!=target.generation:
    excluded.append((target.actor,'not_in_accepted_generation_lock'));continue
   dx=target.physical[0]-origin[0];dy=target.physical[1]-origin[1]
@@ -110,7 +115,7 @@ def select_targets(owner,e,packet,context,data):
    excluded.append((target.actor,'outside_current_front_halfplane'));continue
   kept.append(target)
  return _result(owner,e,packet,context,data,kept,origin,
-  dict(shape='LOCAL_Shenwei_front_half_round'if front else'LOCAL_Shenwei_round',radius=radius,
+  dict(shape='LOCAL_Shenwei_front_half_round'if front else'LOCAL_Shenwei_round',radius=effective_radius,
    original_selection=copy.deepcopy(selection),followup_source=source,lie_feng_qisha=qisha),excluded,
   policy='LOCAL described Dragon area;retained original500cm circle,same-layer3D envelope;direct menu+90cm;Jifeng forward halfplane;unknown original offset/collision not claimed')
 
@@ -160,6 +165,57 @@ def adapt(e,plan,context):
    stage['row']['_career_current_support_root']=plan['spell']
    stage['row']['_career_support_policy']='current description control/resource/self status only;old unmentioned HP coefficient retained as evidence'
   return out
+ if plan['spell']==15301001 and os.environ.get('TD_FAST_MOVEMENT')=='1':
+  out=copy.deepcopy(plan)
+  from native_skill_cooldowns import effective_gcd_groups
+  for stage in out['stages']:
+   if stage['skill'] in (15301101,15301201,15301301,15301401):
+    g0=next((g['duration_ms'] for g in effective_gcd_groups(stage['row'],[]) if g['id']==0),0)
+    if g0>0:stage['hold']=g0/1000
+  return out
+ if plan['spell']==15304001 and os.environ.get('TD_FAST_MOVEMENT')=='1' and len(plan['stages'])>=2:
+  out=copy.deepcopy(plan)
+  qisha=15304200 in e.profile.get('_knack_deco_groups',())
+  out['_shendao_channel_bar']=dict(
+   skill=15304001,
+   duration_ms=5000 if qisha else 3000,
+   first_ordinal=1,
+   end_ordinal=len(out['stages']),
+   keep_middle_feedback=True,
+  )
+  return out
+ if plan['spell']==DRAGON and os.environ.get('TD_FAST_MOVEMENT')=='1':
+  out=copy.deepcopy(plan)
+  own=out['state'].get('career_semantics',{}).get('2',{})
+  mark=own.get('statuses',{}).get(f'cast:{DRAGON}:{out["flow"]}') or {}
+  from_skill=mark.get('from_skill',0)
+  if mark.get('cross_combo') or mark.get('cross_wuqu'):
+   # SkillBehaviorBD: 153050 has 0 attacker cases (hurt VFX only); 153053 (15303801) is the real Cross Spear attacker animation!
+   followup_beh=153053
+  elif from_skill==15306001:
+   # SkillLogicalBD 15303001.LogicFunc F2 -> 15303401 (beh=153045, CastType=2, CastLength=560ms).
+   # SkillBehaviorBD: 153047 is empty (0 anims); 153045 puts its attacker animation in usage=2 (open_routine=0x21) and hit VFX in usage=1 (0x101).
+   followup_beh=153045
+  else:
+   followup_beh={15304001:153042,15305001:153043,15314001:153049}.get(from_skill)
+  if followup_beh:
+   for stage in out['stages']:
+    stage['override']=followup_beh
+    if followup_beh==153045:
+     stage.update(delay=560.0,hold=max(stage['hold'],0.7),open_routine=0x21)
+  return out
+ if plan['spell']==ARROW and os.environ.get('TD_FAST_MOVEMENT')=='1':
+  own=plan['state'].get('career_semantics',{}).get('2',{})
+  mark=own.get('statuses',{}).get(f'cast:{ARROW}:{plan["flow"]}') or {}
+  if not mark.get('arrow_repeat'):
+   out=copy.deepcopy(plan);stage=out['stages'][0];row=e.row(ARROW)
+   if row['words'][21]==1 and len(out['stages'])==1 and stage['skill']==ARROW:
+    delay=struct.unpack('<f',struct.pack('<I',row['words'][23]))[0]
+    if 0<delay<=20000:
+     stage.update(delay=delay,hold=max(.8,stage['hold']+delay/1000),open_routine=3,
+      shenwei_charge_policy='current charged Arrow uses its original CastLength')
+     return out
+  return plan
  if plan['spell']!=15307001:return plan
  out=copy.deepcopy(plan);stage=out['stages'][0];row=e.row(15307001)
  if row['words'][21]!=1 or len(out['stages'])!=1 or stage['skill']!=15307001:
@@ -206,4 +262,9 @@ def after_control(e,action,state,context,actors):
  active.update(until=min(context['now']+40,active['until']+count*3),
   controlled_targets=list(actors),control_hit_count=count,
   extension_policy='LOCAL +3s per actually controlled target,cap40s;original count relation has no numeric rate')
- return (dict(kind='cooldown',skill=15310001,reset=True,source_root=BACKWATER),)if count>=3 else()
+ extra=[]
+ if os.environ.get('TD_FAST_MOVEMENT')=='1' and count>0:
+  extra.append(dict(kind='shenwei_backwater_buff',buff=151115,seconds=max(1.0,active['until']-context['now']),target='self',source_root=BACKWATER))
+ if count>=3:
+  extra.append(dict(kind='cooldown',skill=15310001,reset=True,source_root=BACKWATER))
+ return tuple(extra)

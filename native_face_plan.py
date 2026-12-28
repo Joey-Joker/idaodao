@@ -289,7 +289,8 @@ def handle(mid, inner, role, mall, role_store):
         try:
             state = load(role_store, actor)
             if mid == SLOT_UNLOCK:
-                if key not in DEFAULT_SLOTS:
+                live_mode = os.environ.get('TD_FAST_MOVEMENT') == '1'
+                if key not in DEFAULT_SLOTS and not (live_mode and 1 <= key <= MAX_SLOTS):
                     return _failure(mid, REJECTED, key)
                 if key not in state['unlocked']:
                     write(role_store, actor,
@@ -321,6 +322,30 @@ def handle(mid, inner, role, mall, role_store):
                 return [response(PLAN_RENAME_RESULT,
                                  struct.pack('>ii', 0, key) + name_wire(name)),
                         response(SYNC, encode_sync(load(role_store, actor)))]
+            if os.environ.get('TD_FAST_MOVEMENT') == '1':
+                plan = next((p for p in state['plans'] if p['slot'] == key), None)
+                if plan is None:
+                    return _failure(mid, REJECTED, key)
+                new_model = bytes.fromhex(plan['model'])
+                old_model = bytes.fromhex(role['model'])
+                if new_model[:4] != old_model[:4]:
+                    return _failure(mid, REJECTED, key)
+                from copy import deepcopy
+                from hashlib import sha256
+                from native_purchase_store import commit_role_edit
+                from native_role_face import result as face_result
+                from native_role_store import encode_roles, load_roles
+                roles = load_roles(role_store) or ()
+                current = next((r for r in roles if r['actor_id'] == actor), None)
+                if current is None:
+                    return _failure(mid, REJECTED, key)
+                token = sha256(f'{mall.nonce}:plan:{key}:{int(store.wall_clock())}'.encode('utf-8')).hexdigest()
+                updated = dict(current, model=new_model.hex(), face_request=token)
+                commit_role_edit(store, deepcopy(store.state), encode_roles([updated if r['actor_id'] == actor else r for r in roles]))
+                role.update(model=updated['model'], face_request=updated['face_request'])
+                mall._restore()
+                return [response(PLAN_SWITCH_RESULT, struct.pack('>ii', 0, key)),
+                        face_result(0, new_model, key)]
             # Switching applies another saved model to the current role; local
             # policy does not implement this cross-record commit, reject cleanly.
             return [response(PLAN_SWITCH_RESULT, struct.pack('>ii', REJECTED, key))]

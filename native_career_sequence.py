@@ -662,6 +662,10 @@ def prepare(e,plan,mechanic,context,*,cooldowns=None,owner=None):
         value=int(_num(mechanic.modifiers['reading_time_ms'],'reading time',-20000,20000));s=out['stages'][0]
         delay=max(0,s['delay']+value)if value<0 else value
         s.update(delay=delay,hold=max(0,s['hold']-s['delay']/1000+delay/1000),open_routine=3 if delay else 0x101)
+    if root==15307001 and os.environ.get('TD_FAST_MOVEMENT')=='1' and out['stages'] and out['stages'][0]['delay']==0:
+        # Instant Tianlong (from 贯甲箭·武曲 / 云龙五现 / 猛虎破·七杀 / 背水<50% / 二段追击):
+        # switch to original instant behavior 153081 (from 15307101) so client skips 800ms charge.
+        out['stages'][0]['override']=153081
     fast_tianfeng_continue=(
         root==16101001
         and os.environ.get('TD_FAST_MOVEMENT')=='1'
@@ -669,8 +673,14 @@ def prepare(e,plan,mechanic,context,*,cooldowns=None,owner=None):
         and not out.get('original_manual_chain',{}).get('terminal')
         and out.get('original_manual_chain',{}).get('index',4)<4
     )
+    fast_yunlong_continue=(
+        root==15301001
+        and os.environ.get('TD_FAST_MOVEMENT')=='1'
+        and bool(after.get('statuses',{}).get('cloud_combo'))
+    )
+    keep_roots=((16101001,) if fast_tianfeng_continue else (15301001,) if fast_yunlong_continue else ())
     views,packets=_view_diff(e,scope,after,cooldowns,now,state_status=out['state'].get('status'),
-                             keep_roots=(16101001,) if fast_tianfeng_continue else (),casting_root=root)
+                             keep_roots=keep_roots,casting_root=root)
     sources={st['skill']:_row_stamp(e,root,st['skill'],st)for st in out['stages']}
     result=Sequence(_SEAL,object(),e,scope,e.scope,copy_transient_state(e.state),copy.deepcopy(e.pending),
        copy.deepcopy(e.issued),e.generation,e.serial,profile_fingerprint(e.profile),out,
@@ -918,7 +928,7 @@ def _view_diff(e,scope,own,cooldowns,now,*,state_status=None,keep_roots=(),casti
         if root in keep_roots:
             views[root]=dict(scope=scope,until=now+3,profile=profile_fingerprint(e.profile),root=root)
             continue
-        if (root==16101001 and casting_root is not None and casting_root!=16101001
+        if (root in (16101001,15301001) and casting_root is not None and casting_root!=root
             and os.environ.get('TD_FAST_MOVEMENT')=='1'):
             lease=None
         elif root==16113001:

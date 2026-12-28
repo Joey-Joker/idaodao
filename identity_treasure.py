@@ -7,7 +7,7 @@ Resolvers must return a complete verified outcome before any cost can commit.
 All state/bag/vitality/world changes remain the caller's one atomic transaction.
 """
 from copy import deepcopy
-import hashlib,json,math
+import hashlib,json,math,os
 from identity_treasure_catalog import TreasureRuleError,catalog
 from identity_fishing_regions import RegionCatalog
 
@@ -81,6 +81,8 @@ def quote_cost(command,inventory,*,vitality_current,catalog_data=None):
     if len(rows)!=1:raise TreasureRuleError('missing_or_ambiguous_shovel_slot')
     row=rows[0]
     allowed=[int(n)for n in c.config['wabao_item_ids'].split(';')if n]
+    if os.environ.get('TD_FAST_MOVEMENT')=='1' and 2100125 not in allowed:
+        allowed.append(2100125)
     if row.get('template_id')not in allowed:raise TreasureRuleError('not_original_digging_tool')
     _int(row.get('count'),'inventory_count',1);_int(row.get('uid'),'inventory_uid',1,2**64-1)
     candidates=[row]+sorted([r for r in inventory if r.get('container')==2 and r.get('template_id')==row['template_id']and r.get('slot')!=slot],key=lambda r:r['slot'])

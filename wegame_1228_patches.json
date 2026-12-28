@@ -1,0 +1,323 @@
+{
+  "exe_sha256": "e53b766b7ba13db13caa1b6a8d12a67fffcdd57aaed798074bbbca34d5d15740",
+  "file_version": "2.2.5283.0",
+  "capacity_before": 131072,
+  "capacity_after": 1048576,
+  "ui_tick": {
+    "guard_va": 15891047,
+    "guard_hex": "0fb60d744c49060a48507514",
+    "patch_va": 15891054,
+    "expected_hex": "0a4850",
+    "replacement_hex": "909090"
+  },
+  "patches": [
+    {
+      "va": 83742054,
+      "expected_hex": "b948000400",
+      "replacement_hex": "b948002000",
+      "before": "mov ecx, 0x40048",
+      "after": "mov ecx, 0x200048"
+    },
+    {
+      "va": 84071010,
+      "expected_hex": "48898104000400",
+      "replacement_hex": "48898104002000",
+      "before": "mov qword ptr [rcx + 0x40004], rax",
+      "after": "mov qword ptr [rcx + 0x200004], rax"
+    },
+    {
+      "va": 84071017,
+      "expected_hex": "4c898110000400",
+      "replacement_hex": "4c898110002000",
+      "before": "mov qword ptr [rcx + 0x40010], r8",
+      "after": "mov qword ptr [rcx + 0x200010], r8"
+    },
+    {
+      "va": 84071024,
+      "expected_hex": "4c898918000400",
+      "replacement_hex": "4c898918002000",
+      "before": "mov qword ptr [rcx + 0x40018], r9",
+      "after": "mov qword ptr [rcx + 0x200018], r9"
+    },
+    {
+      "va": 84071033,
+      "expected_hex": "48898120000400",
+      "replacement_hex": "48898120002000",
+      "before": "mov qword ptr [rcx + 0x40020], rax",
+      "after": "mov qword ptr [rcx + 0x200020], rax"
+    },
+    {
+      "va": 84071040,
+      "expected_hex": "4881c130000400",
+      "replacement_hex": "4881c130002000",
+      "before": "add rcx, 0x40030",
+      "after": "add rcx, 0x200030"
+    },
+    {
+      "va": 84071054,
+      "expected_hex": "0f118630000400",
+      "replacement_hex": "0f118630002000",
+      "before": "movups xmmword ptr [rsi + 0x40030], xmm0",
+      "after": "movups xmmword ptr [rsi + 0x200030], xmm0"
+    },
+    {
+      "va": 84071061,
+      "expected_hex": "48898640000400",
+      "replacement_hex": "48898640002000",
+      "before": "mov qword ptr [rsi + 0x40040], rax",
+      "after": "mov qword ptr [rsi + 0x200040], rax"
+    },
+    {
+      "va": 84071085,
+      "expected_hex": "48898620000400",
+      "replacement_hex": "48898620002000",
+      "before": "mov qword ptr [rsi + 0x40020], rax",
+      "after": "mov qword ptr [rsi + 0x200020], rax"
+    },
+    {
+      "va": 84071092,
+      "expected_hex": "488b9610000400",
+      "replacement_hex": "488b9610002000",
+      "before": "mov rdx, qword ptr [rsi + 0x40010]",
+      "after": "mov rdx, qword ptr [rsi + 0x200010]"
+    },
+    {
+      "va": 84071099,
+      "expected_hex": "4c8b8618000400",
+      "replacement_hex": "4c8b8618002000",
+      "before": "mov r8, qword ptr [rsi + 0x40018]",
+      "after": "mov r8, qword ptr [rsi + 0x200018]"
+    },
+    {
+      "va": 84071130,
+      "expected_hex": "48898620000400",
+      "replacement_hex": "48898620002000",
+      "before": "mov qword ptr [rsi + 0x40020], rax",
+      "after": "mov qword ptr [rsi + 0x200020], rax"
+    },
+    {
+      "va": 84071149,
+      "expected_hex": "48898628000400",
+      "replacement_hex": "48898628002000",
+      "before": "mov qword ptr [rsi + 0x40028], rax",
+      "after": "mov qword ptr [rsi + 0x200028], rax"
+    },
+    {
+      "va": 84071238,
+      "expected_hex": "488b8920000400",
+      "replacement_hex": "488b8920002000",
+      "before": "mov rcx, qword ptr [rcx + 0x40020]",
+      "after": "mov rcx, qword ptr [rcx + 0x200020]"
+    },
+    {
+      "va": 84071261,
+      "expected_hex": "488b8e28000400",
+      "replacement_hex": "488b8e28002000",
+      "before": "mov rcx, qword ptr [rsi + 0x40028]",
+      "after": "mov rcx, qword ptr [rsi + 0x200028]"
+    },
+    {
+      "va": 84071284,
+      "expected_hex": "48c7862800040000000000",
+      "replacement_hex": "48c7862800200000000000",
+      "before": "mov qword ptr [rsi + 0x40028], 0",
+      "after": "mov qword ptr [rsi + 0x200028], 0"
+    },
+    {
+      "va": 84071303,
+      "expected_hex": "488b8e30000400",
+      "replacement_hex": "488b8e30002000",
+      "before": "mov rcx, qword ptr [rsi + 0x40030]",
+      "after": "mov rcx, qword ptr [rsi + 0x200030]"
+    },
+    {
+      "va": 84071385,
+      "expected_hex": "488db104000200",
+      "replacement_hex": "488db104001000",
+      "before": "lea rsi, [rcx + 0x20004]",
+      "after": "lea rsi, [rcx + 0x100004]"
+    },
+    {
+      "va": 84071396,
+      "expected_hex": "488b8cc120000400",
+      "replacement_hex": "488b8cc120002000",
+      "before": "mov rcx, qword ptr [rcx + rax*8 + 0x40020]",
+      "after": "mov rcx, qword ptr [rcx + rax*8 + 0x200020]"
+    },
+    {
+      "va": 84071407,
+      "expected_hex": "c744242000000200",
+      "replacement_hex": "c744242000001000",
+      "before": "mov dword ptr [rsp + 0x20], 0x20000",
+      "after": "mov dword ptr [rsp + 0x20], 0x100000"
+    },
+    {
+      "va": 84071535,
+      "expected_hex": "4c8dbe04000200",
+      "replacement_hex": "4c8dbe04001000",
+      "before": "lea r15, [rsi + 0x20004]",
+      "after": "lea r15, [rsi + 0x100004]"
+    },
+    {
+      "va": 84071542,
+      "expected_hex": "448b8604000400",
+      "replacement_hex": "448b8604002000",
+      "before": "mov r8d, dword ptr [rsi + 0x40004]",
+      "after": "mov r8d, dword ptr [rsi + 0x200004]"
+    },
+    {
+      "va": 84071558,
+      "expected_hex": "448bae08000400",
+      "replacement_hex": "448bae08002000",
+      "before": "mov r13d, dword ptr [rsi + 0x40008]",
+      "after": "mov r13d, dword ptr [rsi + 0x200008]"
+    },
+    {
+      "va": 84071612,
+      "expected_hex": "448b8604000400",
+      "replacement_hex": "448b8604002000",
+      "before": "mov r8d, dword ptr [rsi + 0x40004]",
+      "after": "mov r8d, dword ptr [rsi + 0x200004]"
+    },
+    {
+      "va": 84071622,
+      "expected_hex": "44898604000400",
+      "replacement_hex": "44898604002000",
+      "before": "mov dword ptr [rsi + 0x40004], r8d",
+      "after": "mov dword ptr [rsi + 0x200004], r8d"
+    },
+    {
+      "va": 84071632,
+      "expected_hex": "443b8608000400",
+      "replacement_hex": "443b8608002000",
+      "before": "cmp r8d, dword ptr [rsi + 0x40008]",
+      "after": "cmp r8d, dword ptr [rsi + 0x200008]"
+    },
+    {
+      "va": 84071641,
+      "expected_hex": "488b8e20000400",
+      "replacement_hex": "488b8e20002000",
+      "before": "mov rcx, qword ptr [rsi + 0x40020]",
+      "after": "mov rcx, qword ptr [rsi + 0x200020]"
+    },
+    {
+      "va": 84071651,
+      "expected_hex": "c744242000000200",
+      "replacement_hex": "c744242000001000",
+      "before": "mov dword ptr [rsp + 0x20], 0x20000",
+      "after": "mov dword ptr [rsp + 0x20], 0x100000"
+    },
+    {
+      "va": 84071672,
+      "expected_hex": "4c8bb630000400",
+      "replacement_hex": "4c8bb630002000",
+      "before": "mov r14, qword ptr [rsi + 0x40030]",
+      "after": "mov r14, qword ptr [rsi + 0x200030]"
+    },
+    {
+      "va": 84071679,
+      "expected_hex": "4c3bb638000400",
+      "replacement_hex": "4c3bb638002000",
+      "before": "cmp r14, qword ptr [rsi + 0x40038]",
+      "after": "cmp r14, qword ptr [rsi + 0x200038]"
+    },
+    {
+      "va": 84071708,
+      "expected_hex": "4c3bb638000400",
+      "replacement_hex": "4c3bb638002000",
+      "before": "cmp r14, qword ptr [rsi + 0x40038]",
+      "after": "cmp r14, qword ptr [rsi + 0x200038]"
+    },
+    {
+      "va": 84071727,
+      "expected_hex": "48898604000400",
+      "replacement_hex": "48898604002000",
+      "before": "mov qword ptr [rsi + 0x40004], rax",
+      "after": "mov qword ptr [rsi + 0x200004], rax"
+    },
+    {
+      "va": 84071769,
+      "expected_hex": "4439e8440f4ce8",
+      "replacement_hex": "4439eb440f4ceb",
+      "before": "cmp eax, r13d; cmovl r13d, eax",
+      "after": "cmp ebx, r13d; cmovl r13d, ebx"
+    },
+    {
+      "va": 84071790,
+      "expected_hex": "448b8604000400",
+      "replacement_hex": "448b8604002000",
+      "before": "mov r8d, dword ptr [rsi + 0x40004]",
+      "after": "mov r8d, dword ptr [rsi + 0x200004]"
+    },
+    {
+      "va": 84071800,
+      "expected_hex": "44898604000400",
+      "replacement_hex": "44898604002000",
+      "before": "mov dword ptr [rsi + 0x40004], r8d",
+      "after": "mov dword ptr [rsi + 0x200004], r8d"
+    },
+    {
+      "va": 84071819,
+      "expected_hex": "898608000400",
+      "replacement_hex": "898608002000",
+      "before": "mov dword ptr [rsi + 0x40008], eax",
+      "after": "mov dword ptr [rsi + 0x200008], eax"
+    },
+    {
+      "va": 84071970,
+      "expected_hex": "488bbe30000400",
+      "replacement_hex": "488bbe30002000",
+      "before": "mov rdi, qword ptr [rsi + 0x40030]",
+      "after": "mov rdi, qword ptr [rsi + 0x200030]"
+    },
+    {
+      "va": 84071977,
+      "expected_hex": "483bbe38000400",
+      "replacement_hex": "483bbe38002000",
+      "before": "cmp rdi, qword ptr [rsi + 0x40038]",
+      "after": "cmp rdi, qword ptr [rsi + 0x200038]"
+    },
+    {
+      "va": 84072076,
+      "expected_hex": "4881c130000400",
+      "replacement_hex": "4881c130002000",
+      "before": "add rcx, 0x40030",
+      "after": "add rcx, 0x200030"
+    },
+    {
+      "va": 84072117,
+      "expected_hex": "488b8130000400",
+      "replacement_hex": "488b8130002000",
+      "before": "mov rax, qword ptr [rcx + 0x40030]",
+      "after": "mov rax, qword ptr [rcx + 0x200030]"
+    },
+    {
+      "va": 84072124,
+      "expected_hex": "4c8b8938000400",
+      "replacement_hex": "4c8b8938002000",
+      "before": "mov r9, qword ptr [rcx + 0x40038]",
+      "after": "mov r9, qword ptr [rcx + 0x200038]"
+    },
+    {
+      "va": 84072189,
+      "expected_hex": "4c8b8e38000400",
+      "replacement_hex": "4c8b8e38002000",
+      "before": "mov r9, qword ptr [rsi + 0x40038]",
+      "after": "mov r9, qword ptr [rsi + 0x200038]"
+    },
+    {
+      "va": 84072200,
+      "expected_hex": "4c898938000400",
+      "replacement_hex": "4c898938002000",
+      "before": "mov qword ptr [rcx + 0x40038], r9",
+      "after": "mov qword ptr [rcx + 0x200038], r9"
+    },
+    {
+      "va": 84512845,
+      "expected_hex": "b940000400",
+      "replacement_hex": "b948002000",
+      "before": "mov ecx, 0x40040",
+      "after": "mov ecx, 0x200048"
+    }
+  ]
+}
