@@ -1,5 +1,5 @@
 """Original Xinfa gates and approved offline rolls; caller commits atomically."""
-import copy
+import copy,os
 from xinfa_protocol import (info,place_response,take_response,bag_update,
                             simple_response,yanxi_response,yanxi_break_response,training_response,combine_scroll_response)
 import xinfa_catalog as catalog
@@ -11,6 +11,9 @@ def initial(actor,progress):
     selected=view.get('training_position')
     if selected is not None and str(selected) in view.get('bag',{}):
         packets.append(training_response(selected))
+    if os.environ.get('TD_FAST_MOVEMENT')=='1':
+        from xinfa_slot_growth import info_response as slot_info_response
+        packets.append(slot_info_response(view))
     return packets
 
 def _pages(role,state):
@@ -51,6 +54,9 @@ def quote(role,progress,request,wall_now):
         return dict(progress=progress,materials=[dict(template_id=fragment,count=required)],
                     grants=[dict(template_id=item,count=count,flags=1)],
                     response=combine_scroll_response(item,count))
+    if request.get('mid') in (0x4580,0x4582):
+        from xinfa_slot_growth import quote as slot_growth_quote
+        return slot_growth_quote(role,progress,request,wall_now)
     if request.get('mid')==0x45a5:
         from xinfa_potential import quote as potential_quote
         return potential_quote(role,progress,request,wall_now)

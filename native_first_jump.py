@@ -154,6 +154,8 @@ def transition(entry,skill,state,context,packets):
         markers={}
     elif stage==3:
         clear_chain(entry,state,packets)
+        if os.environ.get('TD_FAST_MOVEMENT')=='1':
+            state['air_until']=entry.clock()+WINDOW_MS/1000
         return
     buff=MARKERS[stage-1]
     original=material(buff)

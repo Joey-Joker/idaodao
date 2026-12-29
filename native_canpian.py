@@ -58,7 +58,7 @@ def attribute_sources(progress,fragments,jingmai_progress):
     """原主/副属性随心法倍率，特技基础属性不随倍率；特技额外项另列待接。"""
     from xinfa_attributes import slot_weights
     current=state(progress);page=current['pages'][progress.get('page',0)]
-    weights=slot_weights(jingmai_progress);by_pos={row['position']:row for row in fragments}
+    weights=slot_weights(jingmai_progress,progress);by_pos={row['position']:row for row in fragments}
     c=_catalog();sub={int(r['nAttrID']):r for r in c['tables']['XinfaCanpianSubAttrTable']['rows']}
     teji={int(r['nAttrID']):r for r in c['tables']['XinfaCanpianTejiAttrTable']['rows']}
     result=[];pending=[];skipped=[]

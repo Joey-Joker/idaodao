@@ -4,7 +4,7 @@ Queries owned native terrain; never treats a wire endpoint as arrival. The
 readiness11007 is an offline compensation, not quest completion. Scene-only
 ledger changes are serialized on the same socket owner as accepted skills.
 """
-import math
+import math,os
 GROUND_TOLERANCE=60
 
 
@@ -219,6 +219,13 @@ class SkillFacts:
             and grounded and airborne is not True):
             state=e.fresh_state(scope)
             clear_chain(e,state,landed)
+            state['version']+=1
+            e.state=state
+        elif (os.environ.get('TD_FAST_MOVEMENT')=='1' and e.scope==scope and grounded
+              and airborne is False and e.state and now<e.state.get('air_until',0)
+              and not e.state.get('status',{}).get('owned_air_geometry')):
+            state=e.fresh_state(scope)
+            state['air_until']=0.
             state['version']+=1
             e.state=state
         if 1101700 not in c.profile.get('skills',()):return landed

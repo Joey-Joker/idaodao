@@ -24,7 +24,7 @@ def additional_rows():
     result={r['id']:r for r in rows}
     if len(result)!=len(rows):raise ValueError('重复原始额外属性ID')
     return result
-def slot_weights(jingmai_progress):
+def slot_weights(jingmai_progress,xinfa_progress=None):
     # Native3021E60: GlobalTable[0..4] + each current meridian node's
     # float Assis1..4 terms at parsed Normal row+F0/F4/F8/FC.
     source=globals_row()
@@ -36,9 +36,14 @@ def slot_weights(jingmai_progress):
         value=levels.get((int(place['m_nAcupointGroup']),node['level']))
         if value is None:raise ValueError('未知经脉倍率等级')
         for slot in range(1,5):rates[slot]+=Decimal(value.get(f'm_fAssis{slot}AttrRate','0'))
+    if xinfa_progress and xinfa_progress.get('slot_growth'):
+        from xinfa_slot_growth import MAX_EFFICIENCY,slot_growths
+        for slot,g in enumerate(slot_growths(xinfa_progress)):
+            if g>0:
+                rates[slot]=min(Decimal(MAX_EFFICIENCY[slot])/Decimal(100),rates[slot]+Decimal(g)/Decimal(100))
     return [str(rate) for rate in rates]
 def sources(progress,jingmai_progress):
-    effects=catalog.effect_ids(progress);weights=slot_weights(jingmai_progress)
+    effects=catalog.effect_ids(progress);weights=slot_weights(jingmai_progress,progress)
     result=[]
     for aid in effects['collection']:result.append({'source':'collection','attr_id':aid,'weight':'1'})
     page=str(progress.get('page',0))

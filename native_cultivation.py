@@ -151,12 +151,16 @@ class Cultivation:
         return [build_update(clear=clear)] if clear else []
 
     def _sync(self,key,*,include_system=True,pre_clear=()):
-        lingshi_worn=[item for item in self.mall.store.state.equipped if item.container==52]
-        lingshi_occupied={item.position for item in lingshi_worn}
-        lingshi_clear=[(52,p) for p in range(12) if p not in lingshi_occupied]
-        clear_first=list(dict.fromkeys([*pre_clear,*lingshi_clear]))
+        # Native DX12 0x3e82 container-52 handler (0x3e67aae) dereferences
+        # [m_slots[pos] + 0x24] without a NULL check when clearing a slot;
+        # NEVER emit clear entries for already-empty container 52 slots, and
+        # only push container 52 updates when the lingshi system itself runs.
+        lingshi_worn=[item for item in self.mall.store.state.equipped if item.container==52] if key=='lingshi' else []
+        clear_first=list(dict.fromkeys(pre_clear))
         result=[build_update([],clear=clear_first)] if clear_first else []
-        result.extend([*self.mall.snapshot_packets(),build_update(lingshi_worn),self.mall.money()])
+        result.extend(self.mall.snapshot_packets())
+        if lingshi_worn:result.append(build_update(lingshi_worn))
+        result.append(self.mall.money())
         if key=='xinfa' and self.mall.store.state.xinfa_fragments:
             from original_bag_layout import update_packets
             result.extend(update_packets(self.mall.store.state.xinfa_fragments))
@@ -276,7 +280,7 @@ class Cultivation:
                 # 分离可能清空装备栏；迟到重试只重发当前快照和结果，不能清除后来换上的装备。
                 reply=[bytes.fromhex(raw)for raw in previous['response']if int.from_bytes(bytes.fromhex(raw)[4:8],'big')in (0x45e8,0x45ec,0x45ee,0x45f1)]
                 return [*self._sync(key),*reply]
-            if key=='xinfa' and command.get('mid')in (0x456c,0x4576,0x4578,0x457a):
+            if key=='xinfa' and command.get('mid')in (0x456c,0x4576,0x4578,0x457a,0x4580):
                 # 旧生成/选择/领取回执含旧状态；最后发送当前快照。
                 return [*[bytes.fromhex(raw) for raw in previous['response']],*self._sync(key)]
             return [*self._sync(key),*[bytes.fromhex(raw) for raw in previous['response']]]
@@ -547,7 +551,8 @@ class Cultivation:
                 ]
                 return [*sort_packets,*reply]
             return [*reply]
-        pre_clear=((move['source'],move['source_slot']),(move['destination'],move['destination_slot'])) if move else ()
+        orig_occupied={(i.container,i.position) for i in (*original.items,*original.equipped)}
+        pre_clear=tuple(slot for slot in (((move['source'],move['source_slot']),(move['destination'],move['destination_slot'])) if move else ()) if slot in orig_occupied)
         return [*self._sync(key,include_system=key!='xinfa' and not gem_delta and not mix_started,pre_clear=pre_clear),*clears,*notifications,*extra,*reply]
 
     def handle_request(self,mid,inner):

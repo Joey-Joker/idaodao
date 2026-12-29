@@ -11,16 +11,39 @@ from copy import deepcopy
 import math
 import os
 import secrets
+import time
 
 import identity_treasure_protocol as wire
 from identity_treasure_catalog import TreasureRuleError, catalog as treasure_catalog
+from native_buff_protocol import build_buff_add, build_buff_remove
 from native_items import NormalItem, build_result, build_used, decode_use
 from native_purchase_store import PurchaseError, purchase_save_guard, transaction_lock
 from native_system_chat import build_system_chat
+from skill_behavior_protocol import with_behavior
+from skill_protocol import build_cast_visual_probe
 
 TIANSHUI_DIE = 2100001  # 天水蝶
 KUNLUN_YU = 2100002     # 昆仑玉
 SCAN_ITEMS = frozenset((TIANSHUI_DIE, KUNLUN_YU))
+# Binary-verified 12-28 tables & client engine (EffectBehavior::OnEnd @ 0x4902d0):
+# - SkillLogical 2501000 (游侠「探测」—"可达到昆仑玉同样的效果", m_eSkillType=0, empty bar title)
+#   points to SkillBehavior 10601004 (usage=1 DEFAULT, XunBaoActStart_Attack + body_024_a on Root,
+#   post_flags=c0 01000000 01000000 -> bFollowBone=1, bDestroyOnEnd=1: ZERO ground residue when
+#   ended/interrupted!). By contrast, 98501 sets bDestroyOnEnd=0 + bDetach=1 which leaks body_024_a
+#   permanently on the ground.
+# - SkillBehavior 10601006 (paired XunBaoActFinish_Attack, anim dur=1.517s, body_025_a/body_026_a
+#   both bDestroyOnEnd=1) cleanly stands the character back up after 10601004's 1.47s ground pulse
+#   and triggers EffectBehavior::OnEnd (0x4902d0) to destroy body_024_a immediately.
+# - Buff 3125 -> BuffBehavior 1112 「挖宝使用昆仑玉的表现」: PC/ACT/kunlunyu 音效.
+KUNLUN_SKILL_ID = 2501000
+KUNLUN_START_BEHAVIOR_ID = 10601004
+KUNLUN_FINISH_BEHAVIOR_ID = 10601006
+KUNLUN_BUFF_ID = 3125
+KUNLUN_BUFF_MS = 1500
+_BUFF_SERIAL_BASE = 0x71000000
+_FLOW_BASE = 0x7200
+_BUFF_SEQ = 0
+_ACTIVE_BUFFS: dict[int, tuple[float, int, int]] = {}
 
 SCAN_DURATION = 900      # 15 min (TreasureCfgTable.iPosScanDuration)
 MAP_DURATION = 3600      # 60 min (TreasureCfgTable.iMapScanDuration)
@@ -88,18 +111,64 @@ def _districts_for_map(map_id: int) -> list[dict]:
     return [{'district_id': did, 'count': max(1, min(9, cnt * 2))} for did, cnt in sorted(counts.items())[:wire.MAX_DISTRICTS]]
 
 
-def on_dig_committed(actor: int, map_id: int, instance_id: int) -> list[bytes]:
-    """Clear any active Kunlun Jade treasure marker after a dig succeeds."""
-    if not _live_mode():
-        return []
-    entry = _ACTIVE_TARGETS.pop((actor, map_id), None)
+def _emit_kunlun_buff(actor: int, now_mono: float | None = None) -> list[bytes]:
+    """Emit Skill 2501000 with behavior 10601004 (XunBaoActStart_Attack + body_024_a, bDestroyOnEnd=1) + Buff 3125 audio."""
+    global _BUFF_SEQ
+    now_m = time.monotonic() if now_mono is None else float(now_mono)
+    out: list[bytes] = []
+    prev = _ACTIVE_BUFFS.pop(actor, None)
+    if prev is not None:
+        out.append(build_buff_remove(actor, KUNLUN_BUFF_ID, prev[1]))
+    _BUFF_SEQ = (_BUFF_SEQ % 0x0FFF) + 1
+    serial = _BUFF_SERIAL_BASE + _BUFF_SEQ
+    flow = (_FLOW_BASE + _BUFF_SEQ) & 0xFFFF
+    _ACTIVE_BUFFS[actor] = (now_m + KUNLUN_BUFF_MS / 1000.0, serial, flow)
+    open_pkt = with_behavior(
+        build_cast_visual_probe(KUNLUN_SKILL_ID, actor, flow, routine=0x0101),
+        KUNLUN_START_BEHAVIOR_ID,
+    )
+    out.append(open_pkt)
+    out.append(build_buff_add(actor, KUNLUN_BUFF_ID, actor, serial, KUNLUN_BUFF_MS))
+    return out
+
+
+def poll_buffs(actor: int, *, force: bool = False, now_mono: float | None = None) -> list[bytes]:
+    """Play paired XunBaoActFinish_Attack (10601006) to stand up & destroy body_024_a, then remove Buff 3125."""
+    global _BUFF_SEQ
+    entry = _ACTIVE_BUFFS.get(actor)
     if entry is None:
         return []
+    expires, serial, _flow = entry
+    now_m = time.monotonic() if now_mono is None else float(now_mono)
+    if not force and now_m < expires:
+        return []
+    _ACTIVE_BUFFS.pop(actor, None)
+    out: list[bytes] = []
+    if not force:
+        _BUFF_SEQ = (_BUFF_SEQ % 0x0FFF) + 1
+        finish_flow = (_FLOW_BASE + _BUFF_SEQ) & 0xFFFF
+        out.append(with_behavior(
+            build_cast_visual_probe(KUNLUN_SKILL_ID, actor, finish_flow, routine=0x0101),
+            KUNLUN_FINISH_BEHAVIOR_ID,
+        ))
+    out.append(build_buff_remove(actor, KUNLUN_BUFF_ID, serial))
+    return out
+
+
+def on_dig_committed(actor: int, map_id: int, instance_id: int) -> list[bytes]:
+    """Clear any active Kunlun Jade treasure marker and suppress pending stand-up finish after a dig starts."""
+    if not _live_mode():
+        return []
+    out = poll_buffs(actor, force=True)
+    entry = _ACTIVE_TARGETS.pop((actor, map_id), None)
+    if entry is None:
+        return out
     tx, ty = int(entry['x']), int(entry['y'])
-    return [
+    out.extend([
         wire.vanish(map_id, instance_id, tx, ty),
         wire.dig_result(map_id, instance_id, tx, ty, 0),
-    ]
+    ])
+    return out
 
 
 def handle_use_request(coordinator, mid: int, inner: bytes, randbelow=secrets.randbelow):
@@ -163,7 +232,8 @@ def handle_use_request(coordinator, mid: int, inner: bytes, randbelow=secrets.ra
         ))
         return packets
 
-    # 昆仑玉 (2100002): triangulate & mark treasure point on map
+    # 昆仑玉 (2100002): play native Buff 3125 ground-pulse wave animation, then triangulate
+    packets.extend(_emit_kunlun_buff(actor))
     key = (actor, map_id)
     entry = _ACTIVE_TARGETS.get(key)
     if entry is None or entry['expires'] <= now or math.hypot(entry['x'] - px, entry['y'] - py) > 50000:

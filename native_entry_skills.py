@@ -499,7 +499,17 @@ class EntrySkills:
                 value=cmp[v[2]](current,threshold)
             elif name=='CompareHeight':
                 measured=context.get('native_height')
-                if measured is None:measured=500 if now<state['air_until']else 0
+                if measured is None:
+                    if os.environ.get('TD_FAST_MOVEMENT')=='1':
+                        air=context.get('original_native_is_air')
+                        if air is False:
+                            measured=0
+                        elif now<state['air_until'] or (air is True and v[1] in ('<','<=')):
+                            measured=500
+                        else:
+                            measured=0
+                    else:
+                        measured=500 if now<state['air_until']else 0
                 if type(measured)not in(int,float)or not math.isfinite(measured)or measured<0:raise ValueError('Invalid owned native height proof')
                 value=cmp[v[1]](measured,float(v[2]))
             elif name=='CompareDistance':value=cmp[v[2]](context.get('distance',0),float(v[3]))

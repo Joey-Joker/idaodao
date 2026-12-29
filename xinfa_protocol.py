@@ -34,6 +34,7 @@ def decode_request(mid,inner,actor):
              0x45ad:('>Hi',('position','skill_id')),
              0x45a1:('>H',('position',)),0x45a3:('>H',('position',)),
              0x4578:('>i',('group_id',)),0x457e:('>ii',('item_id','count')),
+             0x4580:('>iii',('slot','mode','expected_growth')),0x4582:('>i',('reserve',)),
              0x457a:('>HBH',('position','slot','source_position')),
              0x45a5:('>HB',('position','attribute')),0x45af:('>HBB',('position','slot','source')),
              0x45b1:('>BB',('slot','source')),0x45b5:('>H',('position',))}

@@ -17,9 +17,9 @@ from native_purchase_store import Offer, PurchaseStore
 from gift_catalog import load_catalog
 
 
-def _req(mid: int, actor: int, body: bytes) -> bytes:
+def _req(mid: int, actor: int, body: bytes, seq: int = 0) -> bytes:
     """Build a C->S request frame matching career_session/skill_protocol.request_body."""
-    hdr = struct.pack('>IIQQI', 28 + len(body), mid, 0, actor, mid)
+    hdr = struct.pack('>IIQQI', 28 + len(body), mid, seq, actor, mid)
     return hdr + body
 
 
@@ -437,25 +437,115 @@ class TestJubaopenAndJingui(unittest.TestCase):
             return struct.pack('>IIQQI', 28 + len(body), 0x3e80, 0, self.actor, 0x3e80) + body
 
         with mock.patch.dict(os.environ, {'TD_FAST_MOVEMENT': '1'}):
-            # 天水蝶 -> 0x47E2
+            native_treasure_scan._ACTIVE_BUFFS.clear()
+            # 天水蝶 -> 0x47E2 (no bogus 0x15F or Kunlun Buff 3125)
             pkts = native_treasure_scan.handle_use_request(self.coord, 0x3e80, _use_pkt(0))
             mids = [struct.unpack_from('>I', p, 4)[0] for p in pkts if len(p) >= 12]
             self.assertIn(0x47e2, mids)
-            # 昆仑玉 1st scan -> 0x47E3 (circle)
+            self.assertNotIn(0x15f, mids)
+            self.assertNotIn(0x161, mids)
+            # 昆仑玉 1st scan -> 0x15F Skill 2501000 + behavior 10601004 (XunBaoActStart_Attack + body_024_a, bDestroyOnEnd=1)
+            #                   + 0x161 Buff 3125 (PC/ACT/kunlunyu audio, 1500ms) + 0x47E3 (circle)
             pkts1 = native_treasure_scan.handle_use_request(self.coord, 0x3e80, _use_pkt(1), randbelow=lambda n: 0)
             mids1 = [struct.unpack_from('>I', p, 4)[0] for p in pkts1 if len(p) >= 12]
             self.assertIn(0x47e3, mids1)
             self.assertNotIn(0x47e7, mids1)
-            # 昆仑玉 2nd scan -> 0x47E3 + 0x47E7 (exact golden marker!)
+            self.assertIn(0x15f, mids1)
+            self.assertIn(0x161, mids1)
+            s15f_1 = self._find_pkt(pkts1, 0x15f)
+            sid1, aid1, _, _, flow1, rt1, ev_cnt1 = struct.unpack_from('>IQQBHHB', s15f_1, 0)
+            self.assertEqual((sid1, aid1, rt1, ev_cnt1), (2501000, self.actor, 0x0101, 2))
+            # event 59 = behavior 10601004, event 58 = strike 0
+            self.assertEqual(s15f_1[26:33], b'\x3b' + struct.pack('>i', 10601004) + b'\x3a\x00')
+            b161 = self._find_pkt(pkts1, 0x161)
+            # 0x161: target(Q), count(i), buff(I), source(Q), instance(I), run_forever(B), lifetime_ms(I)
+            tgt, cnt, buff_id, src_id, inst1, rf, life_ms = struct.unpack_from('>QiIQIBI', b161, 0)
+            self.assertEqual((tgt, cnt, buff_id, src_id, rf, life_ms), (self.actor, 1, 3125, self.actor, 0, 1500))
+            # 昆仑玉 2nd scan -> removes prior 3125 (0x162) + re-emits 2501000 (10601004) & 3125 + 0x47E3 + 0x47E7
             pkts2 = native_treasure_scan.handle_use_request(self.coord, 0x3e80, _use_pkt(1), randbelow=lambda n: 0)
             mids2 = [struct.unpack_from('>I', p, 4)[0] for p in pkts2 if len(p) >= 12]
+            self.assertIn(0x162, mids2)
+            self.assertIn(0x161, mids2)
             self.assertIn(0x47e3, mids2)
             self.assertIn(0x47e7, mids2)
+            s15f_list = [p[12:] for p in pkts2 if len(p) >= 12 and struct.unpack_from('>I', p, 4)[0] == 0x15f]
+            self.assertEqual(len(s15f_list), 1)
+            sid2, _, _, _, flow2, rt2, ev_cnt2 = struct.unpack_from('>IQQBHHB', s15f_list[0], 0)
+            self.assertEqual((sid2, rt2, ev_cnt2), (2501000, 0x0101, 2))
+            self.assertNotEqual(flow2, flow1)
+            self.assertEqual(s15f_list[0][26:33], b'\x3b' + struct.pack('>i', 10601004) + b'\x3a\x00')
+            b162 = self._find_pkt(pkts2, 0x162)
+            self.assertEqual(struct.unpack_from('>QiII', b162, 0), (self.actor, 1, inst1, 3125))
+            # Cleanup after expiry emits paired XunBaoActFinish_Attack (10601006, routine=0x0101) + 0x162 once
+            exp_t = native_treasure_scan._ACTIVE_BUFFS[self.actor][0]
+            self.assertEqual(native_treasure_scan.poll_buffs(self.actor, now_mono=exp_t - 0.1), [])
+            rem = native_treasure_scan.poll_buffs(self.actor, now_mono=exp_t + 0.1)
+            self.assertEqual([struct.unpack_from('>I', p, 4)[0] for p in rem], [0x15f, 0x162])
+            fin_sid, fin_aid, _, _, fin_flow, fin_rt, fin_ev = struct.unpack_from('>IQQBHHB', rem[0][12:], 0)
+            self.assertEqual((fin_sid, fin_aid, fin_rt, fin_ev), (2501000, self.actor, 0x0101, 2))
+            self.assertNotEqual(fin_flow, flow2)
+            self.assertEqual(rem[0][12:][26:33], b'\x3b' + struct.pack('>i', 10601006) + b'\x3a\x00')
+            self.assertEqual(native_treasure_scan.poll_buffs(self.actor, now_mono=exp_t + 1.0), [])
             # Dig committed -> 0x47E6 vanish + 0x47E5 dig_result
             clear_pkts = native_treasure_scan.on_dig_committed(self.actor, 10010, 0)
             self.assertEqual([struct.unpack_from('>I', p, 4)[0] for p in clear_pkts], [0x47e6, 0x47e5])
         with mock.patch.dict(os.environ, {'TD_FAST_MOVEMENT': '0'}):
             self.assertIsNone(native_treasure_scan.handle_use_request(self.coord, 0x3e80, _use_pkt(1)))
+
+    def test_test_idc_info_hud_gate_and_shovel_dig_animation(self):
+        import native_identity_treasure
+        # 1. 0x5238 -> 0x5239 unlocks [ChampionshipNet+0x320]=1 so 聚宝盆/双旦下篇 HUD icon renders
+        req_idc = _req(0x5238, self.actor, struct.pack('>i', 0))
+        with mock.patch.dict(os.environ, {'TD_FAST_MOVEMENT': '1'}):
+            pkts = native_jubaopen.handle(native_jubaopen.TEST_IDC_INFO_REQ, req_idc, self.coord)
+        body = self._find_pkt(pkts, 0x5239)
+        self.assertEqual(len(body), 32)
+        self.assertEqual(struct.unpack('>8i', body), (0, 0, 0, 0, 0, 0, 0, 0))
+        with mock.patch.dict(os.environ, {'TD_FAST_MOVEMENT': '0'}):
+            self.assertEqual(native_jubaopen.handle(native_jubaopen.TEST_IDC_INFO_REQ, req_idc, self.coord), [])
+
+        # 2. Luoyang shovel (2100123->900403) & Zhenpin shovel (2100125->900410):
+        #    emit CHANT 0x0003 + event2 now, and spawn chest ONLY after dig bar finishes (0x0400 FINISH)!
+        now_box = [100.0]
+        spawned_calls = []
+        class _FakeChests:
+            def spawn(self, scene, map_id, layer, pos, *, loot_rows):
+                spawned_calls.append((scene, map_id, layer, pos, loot_rows))
+                return [b'CHEST_SPAWN']
+        t = object.__new__(native_identity_treasure.Treasure)
+        t.mono = lambda: now_box[0]
+        t._dig_visual = None
+        t._dig_flow = 0
+        t.chests = _FakeChests()
+
+        open_normal = t._start_dig_visual(2100123, self.actor)
+        b_norm = self._find_pkt(open_normal, 0x15f)
+        self.assertEqual(struct.unpack_from('>IQ', b_norm, 0), (900403, self.actor))
+        flow1, routine1, ev_cnt1 = struct.unpack_from('>HHB', b_norm, 21)
+        self.assertEqual((flow1, routine1, ev_cnt1), (1, 0x0003, 1))
+        self.assertEqual(struct.unpack_from('>Bi', b_norm, 26), (2, native_identity_treasure._DIG_ANIM_MS))
+
+        # Starting a new zhenpin dig closes previous flow1 (0x0400) and opens 900410 flow2; chest NOT spawned yet!
+        pending = ('scene-hz', 10010, 0, [1000, 2000, 300], [{'slots': []}])
+        open_zp = t._start_dig_visual(2100125, self.actor, pending_chest=pending)
+        self.assertEqual(len(open_zp), 2)
+        self.assertEqual(struct.unpack_from('>I', open_zp[0], 12)[0], 900403)
+        self.assertEqual(struct.unpack_from('>HH', open_zp[0], 33), (1, 0x0400))
+        self.assertEqual(struct.unpack_from('>I', open_zp[1], 12)[0], 900410)
+        self.assertEqual(struct.unpack_from('>HH', open_zp[1], 33), (2, 0x0003))
+        self.assertEqual(spawned_calls, [])
+
+        # Before deadline -> no close, no chest; at deadline -> emits 0x0400 FINISH + chest spawn!
+        self.assertEqual(t._finish_dig_visual(), [])
+        self.assertEqual(spawned_calls, [])
+        now_box[0] += 3.0
+        fin = t._finish_dig_visual()
+        self.assertEqual(len(fin), 2)
+        self.assertEqual(struct.unpack_from('>I', fin[0], 12)[0], 900410)
+        self.assertEqual(struct.unpack_from('>HH', fin[0], 33), (2, 0x0400))
+        self.assertEqual(fin[1], b'CHEST_SPAWN')
+        self.assertEqual(len(spawned_calls), 1)
+        self.assertEqual(t._finish_dig_visual(), [])
 
     def test_zhenpin_shovel_direct_chest_rewards_no_npc(self):
         import entity_protocol
@@ -631,6 +721,79 @@ class TestJubaopenAndJingui(unittest.TestCase):
         with mock.patch.dict(os.environ, {'TD_FAST_MOVEMENT': '0'}):
             pkts_off = native_head_print.set_display(self.store, req_clear)
         self.assertEqual([struct.unpack_from('>I', p, 4)[0] for p in pkts_off], [0x7082])
+
+    def test_xinfa2_slot_comprehension_0x4580_0x4583(self):
+        from copy import deepcopy
+        import cultivation_adapters
+        import xinfa_attributes
+        import xinfa_slot_growth
+        from native_cultivation import Cultivation
+
+        # Deliver 500x 151401 (衍心注解) to bag
+        proposed = deepcopy(self.store.state)
+        off = Offer('test.151401', 151401, 500, 'bound_points', 0, 1)
+        self.store._offer(off)
+        self.store._deliver(proposed, off, 1)
+        self.store._commit(proposed)
+
+        cult = Cultivation(
+            self.mall,
+            self.role,
+            'test-nonce-slot',
+            lambda *a, **k: None,
+            adapters=cultivation_adapters.adapters(self.role),
+            clock=lambda: 1798508700.0,
+        )
+
+        # 1. 0x4582 INFO_REQ -> 0x4583 INFO_RSP (exact 64-byte payload: 5x >iIi + >i)
+        pkts_info = cult.handle_request(0x4582, _req(0x4582, self.actor, struct.pack('>i', 0)))
+        b_info = self._find_pkt(pkts_info, 0x4583)
+        self.assertEqual(len(b_info), 64)
+        slots = [struct.unpack_from('>iIi', b_info, i * 12) for i in range(5)]
+        page_id, = struct.unpack_from('>i', b_info, 60)
+        self.assertEqual(page_id, 0)
+        # Slot 1 (二号心法位, 70%): growth=0, prob=500 (5.0%)
+        self.assertEqual(slots[1][:2], (0, 500))
+        # Slot 4 (五号心法位, 10%): growth=0, prob=2500 (25.0%)
+        self.assertEqual(slots[4][:2], (0, 2500))
+
+        # 2. 0x4580 UPGRADE_REQ mode=1 (直接参悟) on slot 1 (二号心法位): consumes 225x 151401, growth 0->1
+        pkts_up = cult.handle_request(0x4580, _req(0x4580, self.actor, struct.pack('>iii', 1, 1, 0)))
+        b_up = self._find_pkt(pkts_up, 0x4581)
+        self.assertEqual(len(b_up), 81)
+        ret, sl, mode, ok = struct.unpack_from('>iiiB', b_up, 0)
+        crit, = struct.unpack_from('>i', b_up, 77)
+        self.assertEqual((ret, sl, mode, ok, crit), (0, 1, 1, 1, 1))
+        up_slots = [struct.unpack_from('>iIi', b_up, 13 + i * 12) for i in range(5)]
+        self.assertEqual(up_slots[1][:2], (1, 500))
+        self.assertEqual(sum(it.count for it in self.store.state.items if it.template_id == 151401), 275)
+        self.assertEqual(self.store.state.cultivation['xinfa']['slot_growth'], [0, 1, 0, 0, 0])
+
+        # Verify slot_weights reflects the +1% efficiency boost (0.7 -> 0.71)
+        weights = xinfa_attributes.slot_weights(
+            self.store.state.cultivation['jingmai'],
+            self.store.state.cultivation['xinfa'],
+        )
+        self.assertEqual(weights[1], '0.71')
+
+        # 3. Progressive mode=0 failure increases pity probability (500 -> 1000) and consumes 18x 151401
+        with mock.patch.object(xinfa_slot_growth.secrets, 'randbelow', return_value=9999):
+            pkts_fail = cult.handle_request(0x4580, _req(0x4580, self.actor, struct.pack('>iii', 1, 0, 1), seq=101))
+        b_fail = self._find_pkt(pkts_fail, 0x4581)
+        ret, sl, mode, ok = struct.unpack_from('>iiiB', b_fail, 0)
+        self.assertEqual((ret, sl, mode, ok), (0, 1, 0, 0))
+        fail_slots = [struct.unpack_from('>iIi', b_fail, 13 + i * 12) for i in range(5)]
+        self.assertEqual(fail_slots[1][:2], (1, 1000))
+        self.assertEqual(sum(it.count for it in self.store.state.items if it.template_id == 151401), 257)
+
+        # 4. Progressive mode=0 success advances growth 1->2, resets pity to 500, consumes 18x 151401
+        with mock.patch.object(xinfa_slot_growth.secrets, 'randbelow', return_value=0):
+            pkts_ok = cult.handle_request(0x4580, _req(0x4580, self.actor, struct.pack('>iii', 1, 0, 1), seq=102))
+        b_ok = self._find_pkt(pkts_ok, 0x4581)
+        self.assertEqual(struct.unpack_from('>iiiB', b_ok, 0), (0, 1, 0, 1))
+        ok_slots = [struct.unpack_from('>iIi', b_ok, 13 + i * 12) for i in range(5)]
+        self.assertEqual(ok_slots[1][:2], (2, 500))
+        self.assertEqual(sum(it.count for it in self.store.state.items if it.template_id == 151401), 239)
 
 
 if __name__ == '__main__':

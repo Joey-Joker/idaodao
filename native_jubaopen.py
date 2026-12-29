@@ -50,6 +50,7 @@ ALL_INVESTORS_REQ, ALL_INVESTORS_RSP = 0x8dc5, 0x8dc6
 WHEEL_REQ, WHEEL_RSP = 0x8dc9, 0x8dca
 CLAIM_INVESTOR_REQ, CLAIM_INVESTOR_RSP = 0x8dcb, 0x8dcc
 CLAIM_SERVER_PROGRESS_REQ, CLAIM_SERVER_PROGRESS_RSP = 0x8dcd, 0x8dce
+TEST_IDC_INFO_REQ, TEST_IDC_INFO_RSP = 0x5238, 0x5239
 
 REQUESTS = (
     QUERY_REQ,
@@ -61,6 +62,7 @@ REQUESTS = (
     WHEEL_REQ,
     CLAIM_INVESTOR_REQ,
     CLAIM_SERVER_PROGRESS_REQ,
+    TEST_IDC_INFO_REQ,
 )
 
 ERR_GENERIC = -120008
@@ -314,8 +316,17 @@ def _emit(mall, coordinator, event, **fields):
         fn(event, **fields)
 
 
+def build_test_idc_info_response(is_test_idc: int = 0, season_id: int = 0) -> bytes:
+    """0x5239 CS_MSGID_ACTOR_TEST_IDC_INFO_RSP (binary-verified @ 0x584787, 8 BE i32s).
+
+    Sets [ChampionshipNet + 0x320] = 1 so ActivityConfigTable HUD entries
+    (including 聚宝盆 / 双旦下篇 SetXmasNewYearPart2EntryState @ 0x12ec32b) appear.
+    """
+    return response(TEST_IDC_INFO_RSP, struct.pack('>8i', int(is_test_idc), int(season_id), 0, 0, 0, 0, 0, 0))
+
+
 def handle(mid, inner, coordinator, randbelow=secrets.randbelow):
-    """Handle all CS_JUBAOPEN_* requests (0x8db9..0x8dce)."""
+    """Handle all CS_JUBAOPEN_* requests (0x8db9..0x8dce) and 0x5238 IDC gate."""
     role = coordinator.role
     if mid not in REQUESTS or role is None or not coordinator.active:
         return []
@@ -326,6 +337,11 @@ def handle(mid, inner, coordinator, randbelow=secrets.randbelow):
         body = request_body(mid, inner)
     except ValueError:
         return []
+
+    if mid == TEST_IDC_INFO_REQ:
+        if os.environ.get('TD_FAST_MOVEMENT') != '1' or len(body) != 4:
+            return []
+        return [build_test_idc_info_response()]
 
     mall = coordinator.active[2]
     store = mall.store

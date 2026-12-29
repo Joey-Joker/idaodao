@@ -5,7 +5,7 @@ The next shovel's two tickets are durably frozen before fees/outcomes; count,
 flow, failed delivery, or fee retries cannot reroll an unconsumed ticket.
 NPC branches create real owned enemies, never immediate replacement items.
 """
-import copy,hashlib,json,math,os,time,uuid
+import copy,hashlib,json,math,os,struct,time,uuid
 from functools import lru_cache
 from pathlib import Path
 import identity_treasure as rules
@@ -20,7 +20,7 @@ from native_purchase_store import PurchaseError
 from cultivation_state import validate_json
 from vitality_state import advance
 from npc_protocol import build_npc_leave
-from skill_protocol import decode_cast_request
+from skill_protocol import build_cast_visual_probe,decode_cast_request,response as skill_response
 from world_mob_combat import request_target,WorldCombatRejected
 from static.world_mobs.world_mob_packets import accepted_identity
 from skill_support import build_cast_failure
@@ -28,6 +28,15 @@ from skill_support import build_cast_failure
 POLICY='offline-modern-shovel-original-weights-local-base-rank-v1'
 TICKET_DOMAIN=100_000_000 # Both original total domains100M/500 divide this.
 _ZHENPIN_SHOVEL_TID=2100125
+_DIG_SKILL_BY_SHOVEL={2100123:900403,2100125:900410}
+_DIG_ANIM_MS=2500
+
+
+def _build_dig_cast_open(skill_id,actor_id,flow,duration_ms=_DIG_ANIM_MS):
+    """0x15f CHANT (0x0003) + event2(duration_ms) for 900403/900410 (usage=2, TieQiao shovel)."""
+    ev2=struct.pack('>Bi',2,int(duration_ms))
+    body=struct.pack('>IQQBHHB',int(skill_id),int(actor_id),0,0,int(flow)&0xFFFF,0x0003,1)+ev2+struct.pack('>II',0,0)
+    return skill_response(0x15f,body)
 # 2026-12-28 珍品洛阳铲(2100125) 珍品宝箱产物：
 # 固定：500金×7 格（共3500金） + 镇派·衍心卷残页(151203)×10 一组×15 格（共150个）
 # 随机：其余 8 种绑定珍品道具按概率出 1~3 格
@@ -149,6 +158,7 @@ class Treasure:
         self.h=host;self.c=host.c;self.mono=monotonic
         self.terrain=terrain or getattr(getattr(self.c,'world_mobs',None),'terrain',None)
         self.combat=Contracts.create_encounter_runtime(self);self.pending=None;self.session=uuid.uuid4().hex;self.cast_requests={}
+        self._dig_visual=None;self._dig_flow=0
         from native_zhenpin_chests import ZhenpinGroundChests
         self.chests=ZhenpinGroundChests(self)
         self._sources=copy.deepcopy(_source_epoch());self._source_stats={p:v['stat']for p,v in self._sources.items()}
@@ -302,8 +312,13 @@ class Treasure:
                 expected_amount=r['expected_count'],expected_flags=inventory[(r['container'],r['slot'])]['flags']))
         packets=self.h._commit('treasure_single',j['command'],j['inner'],self.h._plan(new,vitality_cost=cost['vitality_cost'],consumes=consumes,
             grants=current['grants'],response=[wire.single_result(),*progress['packets']]))
+        pending_chest=None
         if current.get('chest_loot'):
-            packets+=self.chests.spawn(ctx['scene'],ctx['map_id'],ctx['layer'],ctx['position'],loot_rows=current['chest_loot'])
+            pending_chest=(ctx['scene'],ctx['map_id'],ctx['layer'],list(ctx['position']),current['chest_loot'])
+        if os.environ.get('TD_FAST_MOVEMENT')=='1':
+            packets+=self._start_dig_visual(shovel_tid,ctx['actor'],pending_chest=pending_chest)
+        elif pending_chest is not None:
+            packets+=self.chests.spawn(pending_chest[0],pending_chest[1],pending_chest[2],pending_chest[3],loot_rows=pending_chest[4])
         if plan:
             packets+=Contracts.activate_treasure_encounters(self.combat,plan)
             packets+=self.combat.atomic(self.combat.poll_replies)
@@ -353,8 +368,30 @@ class Treasure:
         active=self.state['active']
         if active and not self._same_context(dict(active,actor=active['owner'])):return [*packets,*self.close()]
         return self.combat.atomic(self.combat.accepted,packets)
+    def _start_dig_visual(self,shovel_tid,actor,*,pending_chest=None):
+        out=self._finish_dig_visual(force=True,spawn_chest=True)
+        skill_id=_DIG_SKILL_BY_SHOVEL.get(shovel_tid,900403)
+        self._dig_flow=(getattr(self,'_dig_flow',0)%65000)+1
+        flow=self._dig_flow
+        self._dig_visual=(self.mono()+_DIG_ANIM_MS/1000.0,skill_id,actor,flow,pending_chest)
+        out.append(_build_dig_cast_open(skill_id,actor,flow,_DIG_ANIM_MS))
+        return out
+    def _finish_dig_visual(self,*,force=False,spawn_chest=True):
+        vis=getattr(self,'_dig_visual',None)
+        if not vis:return []
+        deadline,skill_id,actor,flow,pending_chest=vis
+        if not force and self.mono()<deadline:return []
+        self._dig_visual=None
+        out=[build_cast_visual_probe(skill_id,actor,flow,routine=0x0400)]
+        if spawn_chest and pending_chest is not None and hasattr(self,'chests'):
+            scene,map_id,layer,pos,loot_rows=pending_chest
+            out+=self.chests.spawn(scene,map_id,layer,pos,loot_rows=loot_rows)
+        return out
     def poll_replies(self):
-        packets=self.chests.poll() if hasattr(self,'chests') else []
+        packets=self._finish_dig_visual()
+        from native_treasure_scan import poll_buffs
+        packets+=poll_buffs(self.h.mall.actor)
+        if hasattr(self,'chests'):packets+=self.chests.poll()
         if self.pending:
             j=self.pending
             if not self._same_context(j)or self.mono()>j['deadline']:self.pending=None;return [wire.single_result(-1)]
@@ -386,7 +423,10 @@ class Treasure:
             try:self._save(state)
             except PurchaseError as error:
                 if str(error)!='角色存档已在其他会话更新，请重新登录。':raise
-        out=[build_npc_leave(rid)for rid in self.combat.visible];self.combat.reset()
+        out=self._finish_dig_visual(force=True,spawn_chest=False)
+        from native_treasure_scan import poll_buffs
+        out+=poll_buffs(self.h.mall.actor,force=True)
+        out+=[build_npc_leave(rid)for rid in self.combat.visible];self.combat.reset()
         if hasattr(self,'chests'):out+=self.chests.close()
         return out
     def initial(self):

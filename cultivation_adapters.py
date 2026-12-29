@@ -66,6 +66,12 @@ def xinfa_failure(request,error):
     if mid==0x458c:return jp.build_upgrade(request,error=code)
     if mid==0x4566:return jp.build_batch_upgrade(code)
     if mid==0x457e:return xp.combine_scroll_response(request['item_id'],0,code)
+    if mid==0x4580:
+        from xinfa_slot_growth import upgrade_response
+        return upgrade_response(request['slot'],request['mode'],False,{},error=code)
+    if mid==0x4582:
+        from xinfa_slot_growth import info_response
+        return info_response({})
     if mid==0x4572:return xp.yanxi_response(request['position'],request['node'],code)
     if mid==0x4574:return xp.yanxi_break_response(request['position'],0,code)
     return []
@@ -100,7 +106,7 @@ def jingwei_quote(role,progress,request,now):
 
 def adapters(role=None):
     result={
-        'xinfa':SimpleNamespace(REQUESTS=frozenset((0x45ab,0x45ad,0x45af,0x45b1,0x45b5,0x459b,0x459d,0x459f,0x45a1,0x45a3,0x45a5,0x456c,0x4572,0x4574,0x4576,0x4578,0x457a,0x457e))|cp.REQUESTS,
+        'xinfa':SimpleNamespace(REQUESTS=frozenset((0x45ab,0x45ad,0x45af,0x45b1,0x45b5,0x459b,0x459d,0x459f,0x45a1,0x45a3,0x45a5,0x456c,0x4572,0x4574,0x4576,0x4578,0x457a,0x457e,0x4580,0x4582))|cp.REQUESTS,
             initial=xinfa_initial,decode_request=xinfa_decode,quote=xinfa_quote,failure=xinfa_failure),
         'jingmai':SimpleNamespace(REQUESTS=jp.REQUESTS,initial=jc.initial,decode_request=jingmai_decode,quote=jingmai_quote,failure=jingmai_failure),
         'lingshi':ls,
