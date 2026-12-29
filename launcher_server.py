@@ -30,6 +30,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from offline_game_path import inspect_game_root, resolve_client_exe, resolve_game_root, save_game_root
+import release_updater
 
 os.environ.setdefault('TD_FAST_MOVEMENT', '1')
 
@@ -605,7 +606,7 @@ def _summarize_launch_error(raw_text, mtime):
         (
             ('unsupported client build',),
             '当前客户端版本暂未适配',
-            '请在下方「游戏客户端路径」重新选择已适配的目录（2026-10-26 归档版 / WeGame 2026-12-23 版 / WeGame 2026-12-28 版）。',
+            '请在下方「游戏客户端路径」重新选择已适配的目录（2026-10-26 归档版 / WeGame 2026-12-23 版 / WeGame 2026-12-28 版 / WeGame 2026-12-29 版）。',
         ),
         (
             ('game exited before connecting', 'client did not connect'),
@@ -708,6 +709,7 @@ def _collect_status(embedded_gm, portal_proxy):
         'role': roles[0] if roles else None,
         'roles': roles,
         'game_path': inspect_game_root(),
+        'updater': release_updater.get_status(),
         'git': _git_info(),
         'has_bg': BG_IMAGE.exists(),
         'ts': time.time(),
@@ -1073,6 +1075,17 @@ def _perform_action(action, payload, embedded_gm):
         _LAUNCH_STATE['dismissed_err_mtime'] = LAST_ERROR_LOG.stat().st_mtime if LAST_ERROR_LOG.is_file() else time.time()
         return {'message': '已关闭错误提示'}
 
+    if action == 'check_update':
+        st = release_updater.check_latest_release()
+        return {'message': st.get('stage_text') or '检测完成', 'updater': st}
+
+    if action == 'pull_update':
+        procs = _running_processes()
+        if any(str(p.get('Name', '')).lower().startswith('wuxia') or 'offline_prototype' in str(p.get('CommandLine', '')).lower() for p in procs):
+            raise ValueError('游戏或离线服务正在运行，请先点击「安全停止」后再拉取更新')
+        st = release_updater.start_pull_update(force=bool(payload.get('force')))
+        return {'message': st.get('stage_text') or '已开始拉取更新', 'updater': st}
+
     if action == 'open_folder':
         which = payload.get('which', 'root')
         active_root = resolve_game_root()
@@ -1115,7 +1128,14 @@ def _open_desktop_window(url):
 
 def _script_sha():
     try:
-        return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]
+        h = hashlib.sha256()
+        for rel in ('launcher_server.py', 'launcher_ui.html', 'offline_game_path.py', 'offline_prototype.py', 'wegame_1223_hooks.py', 'release_updater.py'):
+            p = HERE / rel
+            if p.is_file():
+                h.update(rel.encode('utf-8'))
+                h.update(b'\0')
+                h.update(p.read_bytes())
+        return h.hexdigest()[:16]
     except Exception:
         return ''
 
@@ -1426,7 +1446,28 @@ def build_handler(token, embedded_gm, portal_proxy, shutdown_cb):
                 return
             if path == '/api/action':
                 try:
-                    res = _perform_action(body.get('action', ''), body, embedded_gm)
+                    act = body.get('action', '')
+                    if act == 'restart_console':
+                        def _respawn():
+                            time.sleep(0.35)
+                            try:
+                                STATE_FILE.unlink(missing_ok=True)
+                            except Exception:
+                                pass
+                            creation = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED_PROCESS | NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+                            subprocess.Popen(
+                                [sys.executable, '-B', str(Path(__file__).resolve())],
+                                cwd=str(HERE),
+                                stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                creationflags=creation,
+                            )
+                            shutdown_cb()
+                        self._send(200, 'application/json; charset=utf-8', json.dumps({'ok': True, 'message': '正在重启控制台，稍后自动刷新…'}, ensure_ascii=False))
+                        threading.Thread(target=_respawn, daemon=True).start()
+                        return
+                    res = _perform_action(act, body, embedded_gm)
                     self._send(200, 'application/json; charset=utf-8', json.dumps(dict(ok=True, **res), ensure_ascii=False))
                 except Exception as err:
                     self._send(400, 'application/json; charset=utf-8', json.dumps({'ok': False, 'error': str(err)}, ensure_ascii=False))
@@ -1469,6 +1510,7 @@ def main():
     )
     if args.open:
         _open_desktop_window(url)
+    release_updater.start_background_check()
     try:
         httpd.serve_forever(poll_interval=0.4)
     finally:

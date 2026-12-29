@@ -3,6 +3,7 @@
 Supports:
 - WeGame 2026-12-23 DX12 build (`ae1ffae2...`)
 - WeGame 2026-12-28 DX12 build (`e53b766b...`, v2.2.5283.0)
+- WeGame 2026-12-29 DX12 build (`2ef09034...`, v2.2.5285.0)
 
 Zero disk modifications. Verifies every expected decrypted machine-code byte sequence
 before patching in-memory, and reads back every patched instruction to confirm integrity.
@@ -16,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / 'wegame_1223_patches.json'
 WEGAME_20261223_EXE = 'ae1ffae2f4baab14b6da011cfde4327e0d909f9c930290f68ef26e3344ea8214'
 WEGAME_20261228_EXE = 'e53b766b7ba13db13caa1b6a8d12a67fffcdd57aaed798074bbbca34d5d15740'
+WEGAME_20261229_EXE = '2ef090346a0a61c90a404449c56caa39aef59fabd4a4f27e3df7dfa3ca32355f'
 
 BUILD_PROFILES = {
     WEGAME_20261223_EXE: {
@@ -47,6 +49,21 @@ BUILD_PROFILES = {
         'clock_holder_va': 0x076d42e8,
         'clock_site_va': 0x005e6fdb,
         'clock_site_sig': '488b0506d30e07488bb000010000ff15412a5b05',
+    },
+    WEGAME_20261229_EXE: {
+        'build_tag': 'wegame_20261229',
+        'label': 'WeGame 12-29',
+        'manifest': HERE / 'wegame_1229_patches.json',
+        'terrain_js': HERE / 'static' / 'npc' / 'terrain_bridge_1229.js',
+        'connect_va': 0x04fdceb0,
+        'connect_sig': '5556574883ec70488d6c247048c745f8',
+        'ctor_va': 0x0502d3f0,
+        'ctor_sig': '55564883ec38488d6c243048c74500fe',
+        'tick_va': 0x016d2770,
+        'tick_sig': '5541574156415541545657534881ecf8',
+        'clock_holder_va': 0x076dc9b8,
+        'clock_site_va': 0x005e6fdb,
+        'clock_site_sig': '488b05d6590f07488bb000010000ff15612a5b05',
     },
 }
 

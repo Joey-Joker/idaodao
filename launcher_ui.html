@@ -227,6 +227,32 @@ button{cursor:pointer}
   display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
   font-size:11px;color:var(--muted);
 }
+.upd-bar{
+  margin-top:10px;padding:10px 12px;border-radius:9px;
+  background:rgba(7,11,17,.62);border:1px solid rgba(218,179,102,.18);
+  display:flex;flex-direction:column;gap:7px;
+}
+.upd-meta{
+  font-size:11px;color:var(--muted);line-height:1.45;word-break:break-word;
+}
+.upd-notes{
+  display:none;font-size:11px;color:var(--dim);line-height:1.45;
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);
+  border-radius:6px;padding:6px 8px;white-space:pre-line;max-height:92px;overflow:auto;
+}
+.upd-notes.show{display:block}
+.upd-prog-wrap{
+  display:none;height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;
+}
+.upd-prog-wrap.show{display:block}
+.upd-prog-fill{
+  height:100%;width:0%;border-radius:999px;
+  background:linear-gradient(90deg,var(--gold),var(--jade));
+  transition:width .25s ease;
+}
+.upd-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.upd-link{font-size:11px;color:var(--gold-pale);text-decoration:none;margin-left:auto;opacity:.85}
+.upd-link:hover{text-decoration:underline;opacity:1}
 .path-badge{
   display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;
   font-size:11px;font-weight:600;border:1px solid rgba(255,255,255,.12);
@@ -502,6 +528,21 @@ table.data-tbl tbody tr:hover{background:rgba(226,189,114,.05)}
                   <button class="btn-sm gold" id="btn-browse-path" title="打开系统文件框选择 WuXia_Client_dx12.exe">浏览选择</button>
                   <button class="btn-sm" id="btn-save-path" title="保存并校验当前输入的客户端路径">保存路径</button>
                   <button class="btn-sm" id="btn-reset-path" title="恢复为总控台所在默认目录">恢复默认</button>
+                </div>
+              </div>
+              <div class="upd-bar" id="upd-bar">
+                <div class="path-head">
+                  <span>GitHub Release 在线更新 <span id="upd-cur-tag" style="color:var(--dim)">（检测中…）</span></span>
+                  <span class="path-badge" id="upd-badge">待检测</span>
+                </div>
+                <div class="upd-meta" id="upd-stage">点击「检查更新」检测 GitHub 最新 Release</div>
+                <div class="upd-notes" id="upd-notes"></div>
+                <div class="upd-prog-wrap" id="upd-prog-wrap"><div class="upd-prog-fill" id="upd-prog-fill"></div></div>
+                <div class="upd-actions">
+                  <button class="btn-sm" id="btn-check-upd" title="查询 GitHub 最新 Release">检查更新</button>
+                  <button class="btn-sm gold" id="btn-pull-upd" style="display:none" title="下载最新 Release 压缩包并保留存档自动更新">拉取更新</button>
+                  <button class="btn-sm gold" id="btn-restart-console" style="display:none" title="立即重启控制台以加载新版本">重启控制台生效</button>
+                  <a class="upd-link" id="lnk-release" href="https://github.com/fortuneCookieGO/idaodao/releases" target="_blank" rel="noopener">查看 Release ↗</a>
                 </div>
               </div>
             </div>
@@ -877,6 +918,7 @@ async function refreshStatus() {
     if (s.launch_stage) $('txt-stage').textContent = s.launch_stage;
     renderLaunchError(s.launch_error);
     if (s.game_path) renderGamePath(s.game_path, !!(s.game_running || s.server_running));
+    if (s.updater) renderUpdater(s.updater, !!(s.game_running || s.server_running));
     $('git-ver').textContent = s.git ? ('版本 ' + s.git) : '本地离线版';
     $('pill-saves').textContent = s.roles ? (s.roles.length + ' 角色') : '—';
     renderRole(s.roles || []);
@@ -903,6 +945,71 @@ function renderLaunchError(err) {
     det.style.display = 'none';
   }
   box.classList.add('show');
+}
+
+function renderUpdater(u, running) {
+  const curTag = u.current_tag || '未知';
+  $('upd-cur-tag').textContent = `（当前 ${curTag}）`;
+  const badge = $('upd-badge');
+  const stage = $('upd-stage');
+  const notes = $('upd-notes');
+  const progWrap = $('upd-prog-wrap');
+  const progFill = $('upd-prog-fill');
+  const btnCheck = $('btn-check-upd');
+  const btnPull = $('btn-pull-upd');
+  const btnRestart = $('btn-restart-console');
+  const lnk = $('lnk-release');
+
+  const busy = ['checking', 'downloading', 'extracting', 'applying', 'verifying'].includes(u.state);
+  if (u.latest && u.latest.html_url) lnk.href = u.latest.html_url;
+
+  if (u.needs_restart || u.state === 'done') {
+    badge.textContent = '更新完成 · 待重启';
+    badge.className = 'path-badge ok';
+  } else if (u.state === 'checking') {
+    badge.textContent = '检测中…';
+    badge.className = 'path-badge';
+  } else if (busy) {
+    badge.textContent = `拉取中 ${u.progress_pct || 0}%`;
+    badge.className = 'path-badge warn';
+  } else if (u.state === 'error') {
+    badge.textContent = '检测/拉取异常';
+    badge.className = 'path-badge err';
+  } else if (u.has_update && u.latest) {
+    badge.textContent = `发现新版本 ${u.latest.tag}`;
+    badge.className = 'path-badge warn';
+  } else if (u.latest) {
+    badge.textContent = '已是最新版本';
+    badge.className = 'path-badge ok';
+  } else {
+    badge.textContent = '待检测';
+    badge.className = 'path-badge';
+  }
+
+  stage.textContent = u.stage_text || (u.latest ? `远端最新：${u.latest.tag}` : '点击「检查更新」检测 GitHub 最新 Release');
+  if (u.has_update && u.latest && u.latest.body_preview) {
+    notes.textContent = u.latest.body_preview;
+    notes.classList.add('show');
+  } else {
+    notes.classList.remove('show');
+  }
+
+  if (busy && u.state !== 'checking') {
+    progWrap.classList.add('show');
+    progFill.style.width = `${Math.max(2, Math.min(100, u.progress_pct || 0))}%`;
+  } else if (u.state === 'done') {
+    progWrap.classList.add('show');
+    progFill.style.width = '100%';
+  } else {
+    progWrap.classList.remove('show');
+  }
+
+  btnCheck.disabled = busy;
+  btnPull.style.display = (u.has_update && !u.needs_restart) ? '' : 'none';
+  btnPull.disabled = busy || running;
+  btnPull.textContent = busy ? `更新中 ${u.progress_pct || 0}%` : (u.latest ? `拉取更新 (${u.latest.tag})` : '拉取更新');
+  btnRestart.style.display = u.needs_restart ? '' : 'none';
+  btnRestart.disabled = running;
 }
 
 function renderGamePath(gp, running) {
@@ -1082,6 +1189,49 @@ $('btn-reset-path').onclick = async () => {
   }
 };
 $('inp-game-path').onkeydown = e => { if (e.key === 'Enter') $('btn-save-path').click(); };
+$('btn-check-upd').onclick = async () => {
+  const btn = $('btn-check-upd');
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = '检测中…';
+  try {
+    const res = await callApi('/api/action', 'POST', { action: 'check_update' });
+    if (res.updater) renderUpdater(res.updater, !!(lastStatus && (lastStatus.game_running || lastStatus.server_running)));
+    toast(res.message || '检测完成', res.updater && res.updater.state === 'error');
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.textContent = oldText;
+    btn.disabled = false;
+  }
+};
+$('btn-pull-upd').onclick = async () => {
+  const btn = $('btn-pull-upd');
+  btn.disabled = true;
+  try {
+    const res = await callApi('/api/action', 'POST', { action: 'pull_update' });
+    if (res.updater) renderUpdater(res.updater, false);
+    toast(res.message || '已开始拉取更新');
+    setTimeout(refreshStatus, 400);
+  } catch (e) {
+    toast(e.message, true);
+    btn.disabled = false;
+  }
+};
+$('btn-restart-console').onclick = async () => {
+  const btn = $('btn-restart-console');
+  btn.disabled = true;
+  btn.textContent = '正在重启…';
+  try {
+    await callApi('/api/action', 'POST', { action: 'restart_console' });
+    toast('控制台正在重启，2 秒后自动刷新页面…');
+    setTimeout(() => location.reload(), 2200);
+  } catch (e) {
+    toast(e.message, true);
+    btn.disabled = false;
+    btn.textContent = '重启控制台生效';
+  }
+};
 $('btn-restore-all').onclick = () => runAction({ action: 'quick_restore_all' }, $('btn-restore-all'));
 $('btn-max-idexp').onclick = () => runAction({ action: 'quick_max_identity_exp' }, $('btn-max-idexp'));
 $('btn-max-xinfa').onclick = () => runAction({ action: 'quick_max_xinfa' }, $('btn-max-xinfa'));
