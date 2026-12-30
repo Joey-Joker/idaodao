@@ -9,6 +9,7 @@ import native_lingshi as ls
 import jingwei_protocol as wp
 import native_jingwei as wq
 import native_canpian as cp
+import xinfa_lock_decompose as ld
 
 SHARED_TYPES=frozenset((0x4566,0x458c,0x4592,0x45a9))
 
@@ -17,6 +18,8 @@ def xinfa_decode(inner,actor):
     if mid==0x456c:
         from xinfa_tengxin_protocol import decode_request
         return decode_request(inner,actor)
+    if mid in ld.REQUESTS:
+        return ld.decode_request(mid,inner,actor)
     result=cp.decode_request(mid,inner,actor)if mid in cp.REQUESTS else jp.decode_request(mid,inner,actor) if mid in SHARED_TYPES else xp.decode_request(mid,inner,actor)
     if result is None:raise ValueError('Unsupported Xinfa request')
     return dict(result,mid=mid)
@@ -25,10 +28,13 @@ def xinfa_initial(actor,progress):return [*xq.initial(actor,progress),*cp.initia
 
 def xinfa_quote(role,progress,request,now):
     if request['mid']in cp.REQUESTS:return cp.quote(role,progress,request,now)
+    if request['mid'] in ld.REQUESTS:return ld.quote(role,progress,request,now)
     return xq.quote(role,progress,request,now)
 
 def xinfa_failure(request,error):
     code=-120008;mid=request['mid']
+    if mid in ld.REQUESTS:
+        return ld.failure_response(request,code)
     if mid==0x4576:
         from xinfa_tengxin_protocol import ningxin_response
         return ningxin_response(request['position'],error=code)
@@ -106,7 +112,7 @@ def jingwei_quote(role,progress,request,now):
 
 def adapters(role=None):
     result={
-        'xinfa':SimpleNamespace(REQUESTS=frozenset((0x45ab,0x45ad,0x45af,0x45b1,0x45b5,0x459b,0x459d,0x459f,0x45a1,0x45a3,0x45a5,0x456c,0x4572,0x4574,0x4576,0x4578,0x457a,0x457e,0x4580,0x4582))|cp.REQUESTS,
+        'xinfa':SimpleNamespace(REQUESTS=frozenset((0x45ab,0x45ad,0x45af,0x45b1,0x45b5,0x459b,0x459d,0x459f,0x45a1,0x45a3,0x45a5,0x456c,0x4572,0x4574,0x4576,0x4578,0x457a,0x457e,0x4580,0x4582))|cp.REQUESTS|ld.REQUESTS,
             initial=xinfa_initial,decode_request=xinfa_decode,quote=xinfa_quote,failure=xinfa_failure),
         'jingmai':SimpleNamespace(REQUESTS=jp.REQUESTS,initial=jc.initial,decode_request=jingmai_decode,quote=jingmai_quote,failure=jingmai_failure),
         'lingshi':ls,

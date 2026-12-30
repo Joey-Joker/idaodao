@@ -156,4 +156,31 @@ class GemTests(unittest.TestCase):
   with self.assertRaises(ValueError):
    quote(dict(level=120),placed['progress'],dict(action='gem_place',bag=0,bag_position=0,channel=10,position=13),0)
 
+ def test_normal_gem_group_can_replace_unique_gem_and_unique_groups_stay_unique(self):
+  from jingmai_catalog import gem_slot_locks
+  from jingmai_gems import unique_gem_groups
+  self.assertEqual(len(unique_gem_groups()),13)
+  self.assertIn(34101,unique_gem_groups())
+  self.assertNotIn(63601,unique_gem_groups())
+  locks=gem_slot_locks()
+  state=dict(pages=['经脉一'],page=0,point=0,
+             nodes=[dict(channel=3,position=p,level=1)for p in(6,7,8)],
+             selections=[[dict(channel=3,position=6,group=63601),dict(channel=3,position=7,group=34101)]],
+             unlocked_locks=[locks[k]for k in((3,6),(3,7),(3,8))if k in locks],
+             gems=[dict(position=0,group=63601,level=17,exp=5912000,attachments=[[3,6]]+[[0,0]]*9),
+                   dict(position=1,group=34101,level=17,exp=17536000,attachments=[[3,7]]+[[0,0]]*9),
+                   dict(position=2,group=63601,level=1,exp=12000,attachments=[[0,0]]*10)])
+  role=dict(level=150)
+  # 63601 is not a unique stone; replacing the unique 34101 at (3,7) must succeed.
+  out=quote(role,state,dict(action='gem_place',bag=0,bag_position=2,channel=3,position=7),0)
+  result=out['progress']
+  self.assertEqual([s['group']for s in result['selections'][0]if s['position']==7],[63601])
+  self.assertEqual(result['gems'][1]['attachments'][0],[0,0])
+  self.assertEqual(result['gems'][2]['attachments'][0],[3,7])
+  # Original unique stone 34101 remains unique across the whole meridian.
+  state2=copy.deepcopy(state)
+  state2['gems'][2].update(group=34101,level=1,exp=12000)
+  with self.assertRaises(ValueError):
+   quote(role,state2,dict(action='gem_place',bag=0,bag_position=2,channel=3,position=8),0)
+
 if __name__=='__main__':unittest.main()

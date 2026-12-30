@@ -89,6 +89,23 @@ def delta_notifications(before,after):
             bridge['attachments']=attached;notices.append(build_gem_update(bridge,0))
     return [*notices,build_gem_update(after,0)]
 
+@lru_cache(maxsize=1)
+def unique_gem_groups():
+    """Original 13 unique gem groups marked '唯一砭石！经脉中只允许使用一颗。'.
+
+    Only these groups are unique across the meridian. Ordinary gem groups may
+    be mounted in multiple acupoints on the same page.
+    """
+    rows=json.loads((HERE.parent/'cultivation/cultivation_item_use_boundaries_20261206.json').read_text(encoding='utf-8'))['original']
+    groups=set()
+    for row in rows.values():
+        entry=row.get('row',{})
+        if '唯一砭石' in str(entry.get('explain','')):
+            effect=str(entry.get('client_effect',''))
+            if effect.isdigit():groups.add(int(effect))
+    if len(groups)!=13:raise ValueError('原版唯一砭石组数改变')
+    return frozenset(groups)
+
 @lru_cache(maxsize=None)
 def thresholds(group):
     """Native1F48069 ->1F58250: sum m_nExp rows1..level, map0=0."""
@@ -198,7 +215,10 @@ def quote(role,progress,request,wall_now):
         if int(row['m_nAbilityType'])==YULINGONG_GEM and int(row.get('m_nAbilitySubType',0))!=int(place.get('m_eTopologyGemSubType',0)):raise ValueError('砭石类型不符合穴位要求')
         if role['level']<int(row.get('m_nLevelCond',0)):raise ValueError('镶嵌所需角色等级不足')
         old_key=tuple(gem.get('attachments',[[0,0] for _ in range(10)])[page])
-        if any(s['group']==gem['group'] and (s['channel'],s['position']) not in (key,old_key) for s in selected):raise ValueError('当前页已镶嵌同组砭石')
+        if gem['group'] in unique_gem_groups():
+            if any(s['group']==gem['group'] and (s['channel'],s['position']) not in (key,old_key)
+                   for page_selected in selections for s in page_selected):
+                raise ValueError('唯一砭石在经脉中只允许镶嵌一颗')
         active={(r['channel'],r['position']) for r in state.get('nodes',[]) if r['level']>0}
         active.update((s['channel'],s['position']) for s in selected)
         connected=[(int(place.get(f'm_nConnectID{i}',0)),int(place.get(f'm_nConnectPos{i}',0))) for i in range(1,13)]

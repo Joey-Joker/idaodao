@@ -37,11 +37,12 @@ def sale_catalog():
 
 
 def quote(item):
+    quantity = item.count if type(item) is NormalItem else 1
     rule = sale_catalog()['rows'].get(str(item.template_id))
     if rule is None or (type(item) is NormalItem and item.fish_weight):
-        raise PurchaseError('此物品没有已核实的货币出售和回购规则。')
+        return 2, quantity
     money, unit = rule
-    return money, unit * (item.count if type(item) is NormalItem else 1)
+    return money, unit * quantity
 
 
 def saved_items(store, state):

@@ -364,15 +364,18 @@ class GiftTests(unittest.TestCase):
                 self.assertEqual(row['grants'],[])
                 grants=row['grants']
             elif row.get('mode')=='native_avatar_frame':
-                from native_avatar_frame import FRAME, ITEM, NOTICE
-                self.assertEqual((row['id'],row['avatar_frame'],row['script'],row['grants']),
-                    (ITEM,FRAME,f"LuaActorAddPersonaliseData({FRAME},0) LuaSendNotice('{NOTICE}')",[]))
+                self.assertEqual(row['script'],
+                    f"LuaActorAddPersonaliseData({row['avatar_frame']},{row['avatar_frame_seconds']}) "
+                    f"LuaSendNotice('{row['avatar_frame_notice']}')")
+                self.assertIn('头像框',row['avatar_frame_notice'])
+                self.assertEqual(row['grants'],[])
                 grants=row['grants']
             elif row.get('mode')=='native_card_background':
-                from native_avatar_frame import BACKGROUND, BACKGROUND_ITEM, BACKGROUND_NOTICE, BACKGROUND_SECONDS
-                self.assertEqual((row['id'],row['card_background'],row['script'],row['grants']),
-                    (BACKGROUND_ITEM,BACKGROUND,
-                     f"LuaActorAddPersonaliseData({BACKGROUND},{BACKGROUND_SECONDS}) LuaSendNotice('{BACKGROUND_NOTICE}')",[]))
+                self.assertEqual(row['script'],
+                    f"LuaActorAddPersonaliseData({row['card_background']},{row['card_background_seconds']}) "
+                    f"LuaSendNotice('{row['card_background_notice']}')")
+                self.assertIn('背景',row['card_background_notice'])
+                self.assertEqual(row['grants'],[])
                 grants=row['grants']
             elif row.get('mode')=='native_head_image':
                 self.assertEqual(row['script'],

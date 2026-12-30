@@ -107,11 +107,13 @@ def unlock(state, rule, now):
     from achievement_state import ensure
     from native_purchase_store import PurchaseError
     if 'background' in rule:
+        from native_avatar_frame import unlock_background
         progress = state.card_background
         if rule['background'] in progress.get('owned', []):
             raise PurchaseError('已解锁背景：蝶化庄生，无法重复使用。')
-        state.card_background = dict(expires_at=progress.get('expires_at', 0),
-                                     shown=progress.get('shown', 1), owned=[rule['background']])
+        shown = progress.get('shown', 1)
+        unlock_background(state, now, rule['background'], 0, '已解锁背景：蝶化庄生，无法重复使用。')
+        state.card_background = dict(state.card_background, shown=shown)
     elif 'title' in rule:
         import wardrobe_title
         if 'inactive_titles' in rule:

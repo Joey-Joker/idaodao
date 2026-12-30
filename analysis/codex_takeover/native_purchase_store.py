@@ -493,7 +493,7 @@ class State:
     fashion_tie_dyes:dict=field(default_factory=dict)
     fashion_tie_patterns:list=field(default_factory=list)
     fashion_lot:dict=field(default_factory=dict)
-    avatar_frame:int|None=None
+    avatar_frame:dict=field(default_factory=dict)
     card_background:dict=field(default_factory=dict)
     head_images:dict=field(default_factory=dict)
     activity_ticket_mail:list=field(default_factory=list)
@@ -1070,11 +1070,10 @@ class PurchaseStore:
             if s.head_print!={}:
                 from native_head_print import validate as validate_head_print
                 validate_head_print(s.head_print)
-            if s.avatar_frame is not None:
-                from native_avatar_frame import FRAME
-                if type(s.avatar_frame)is not int or s.avatar_frame not in (0,FRAME):
-                    raise PurchaseError('Invalid saved avatar frame')
-            if s.card_background!={}:
+            if s.avatar_frame:
+                from native_avatar_frame import validate_avatar_frame
+                validate_avatar_frame(s.avatar_frame)
+            if s.card_background:
                 from native_avatar_frame import validate_background
                 validate_background(s.card_background)
             if s.head_images!={}:
@@ -1287,6 +1286,7 @@ class PurchaseStore:
             from native_footprints import from_legacy
             try:footprints=from_legacy(d['footprint'])
             except ValueError as error:raise PurchaseError(str(error))from error
+        from native_avatar_frame import normalize_avatar_frame, normalize_background
         state = State(self._items(d['items'],legacy_bag=d['version']<14,allow_fish_weight=d['version']>=15,allow_use_count=d['version']>=16,allow_pet_pro=d['version']>=18,allow_xinfa_fragment=d['version']>=23,allow_affix_card=d['version']>=37,allow_lifetime=d['version']>=39,allow_house_deed=d['version']>=211,allow_furniture_fs=d['version']>=259,allow_affixes=d['version']>=EQUIPMENT_AFFIX_SAVE_VERSION,legacy_finite_uses=d['version']<FINITE_USE_SAVE_VERSION),previous.powers,previous.ready_at,d['wallets'],d['receipts'],d['next_guid'],equipped,owned,sets,active,d.get('gm_history',{}),shenbing,d.get('shenbing_history',{}),
                      cultivation_state.migrate_progress(d['cultivation'],d['version'])if d['version']>=8 else cultivation_state.default_progress(),d.get('cultivation_history',{}),
                      travel,
@@ -1365,7 +1365,8 @@ class PurchaseStore:
                      firework_ashes=self._integer_map(d.get('firework_ashes',{}),'firework effects'),
                      fashion_tie_dyes=self._integer_map(d.get('fashion_tie_dyes',{}),'pattern dyes'),
                      fashion_tie_patterns=d.get('fashion_tie_patterns',[]),fashion_lot=d.get('fashion_lot',{}),
-                     avatar_frame=d.get('avatar_frame'),card_background=d.get('card_background',{}),
+                     avatar_frame=normalize_avatar_frame(d.get('avatar_frame')),
+                     card_background=normalize_background(d.get('card_background',{})),
                      head_images=d.get('head_images',{}),
                      activity_ticket_mail=d.get('activity_ticket_mail',[]),
                      meridian_compensation_mail=d.get('meridian_compensation_mail',[]))
@@ -1378,6 +1379,17 @@ class PurchaseStore:
                 project_capacity(state)
             except ValueError as error:
                 raise PurchaseError(str(error)) from error
+        else:
+            # 旧存档的 bag_slots 按「仅显式启用宠物」计算；无启用位时宠物技能回退
+            # 会提供扩展背包加成，加载时一次性投影到新容量，避免角色列表校验失败。
+            from native_bag_expansion import capacity, project_capacity
+            try:
+                if (type(state.bag_slots) is int
+                        and state.bag_slots == capacity(state, enabled_only=True)
+                        and state.bag_slots != capacity(state)):
+                    project_capacity(state)
+            except ValueError:
+                pass
         return state
 
     def _integer_map(self,value,label,*,max_digits=10):
@@ -1447,7 +1459,7 @@ class PurchaseStore:
             doc['dual_career']=s.dual_career
         if s.head_print:
             doc['head_print']=s.head_print
-        if s.avatar_frame is not None:
+        if s.avatar_frame:
             doc['avatar_frame']=s.avatar_frame
         if s.card_background:
             doc['card_background']=s.card_background
