@@ -298,7 +298,7 @@ def unlock(state, style=None, seconds=0, now=None, duplicate=None, *, category='
         if deadline > BACKGROUND_MAX_EXPIRY:
             raise PurchaseError('装饰到期时间超出原协议范围。')
         timed[str(style)] = deadline
-    updated = dict(owned=owned, shown=default_shown if category == 'background' else shown)
+    updated = dict(owned=owned, shown=shown)
     if timed:
         updated['timed'] = timed
     if category == 'frame':
@@ -434,7 +434,7 @@ def set_background(store, inner):
         state = store.state
         known = background_ids()
         owned, timed, current = effective_progress(state.card_background, store.wall_clock(), known, DEFAULT_BACKGROUND)
-        if choice not in owned and choice not in timed:
+        if choice != DEFAULT_BACKGROUND and choice not in owned and choice not in timed:
             return [response(BACKGROUND_SET_RESULT, struct.pack('>ii', REJECTED, current))]
         try:
             store.assert_current_save()

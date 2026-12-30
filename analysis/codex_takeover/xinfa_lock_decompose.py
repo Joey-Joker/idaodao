@@ -70,9 +70,9 @@ def decode_request(mid, inner, actor):
         if extra < 0:
             raise ValueError('Xinfa2 reset value invalid')
     elif len(body) == 4:
-        position, uid = struct.unpack('>i', body), 0
+        position, uid = struct.unpack('>i', body)[0], 0
     elif len(body) == 2:
-        position, uid = struct.unpack('>H', body), 0
+        position, uid = struct.unpack('>H', body)[0], 0
     else:
         raise ValueError('Xinfa2 reset request size')
     return dict(mid=mid, action='reset', position=position, instance_uid=uid, lock=0)
