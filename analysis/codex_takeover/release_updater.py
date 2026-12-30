@@ -25,6 +25,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -48,7 +49,7 @@ _PROTECTED_EXACT = frozenset((
 _PROTECTED_SUFFIXES = ('.log', '.prev', '.pid', '.tmp', '.bak')
 _ROOT_HELPER_FILES = frozenset(('天刀本地控制台.cmd', '本地离线说明.txt', 'GM工具说明.txt', 'README.md'))
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 _STATE = {
     'repo': DEFAULT_REPO,
     'state': 'idle',            # idle | checking | downloading | extracting | applying | verifying | done | error
@@ -179,8 +180,105 @@ def _select_release_download(release: dict) -> tuple[str, str, int, bool]:
     raise RuntimeError('该 Release 没有可下载的压缩包资源')
 
 
+def _http_get_text(url: str, timeout: float = 12.0, *, accept: str = 'text/html') -> tuple[str, str]:
+    req = urllib.request.Request(
+        url,
+        headers={
+            'User-Agent': _USER_AGENT,
+            'Accept': accept,
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        final_url = str(resp.geturl() or url)
+        raw = resp.read().decode('utf-8', errors='replace')
+        return final_url, raw
+
+
+def _parse_human_size(text: str) -> int:
+    m = re.search(r'(\d+(?:\.\d+)?)\s*(B|KB|MB|GB)\b', text, re.IGNORECASE)
+    if not m:
+        return 0
+    val = float(m.group(1))
+    unit = m.group(2).upper()
+    mult = {'B': 1, 'KB': 1024, 'MB': 1024 ** 2, 'GB': 1024 ** 3}[unit]
+    return int(val * mult)
+
+
+def _fetch_latest_release_via_web(target_repo: str, timeout: float = 12.0) -> dict:
+    """Rate-limit-free fallback using GitHub web release redirect + expanded_assets."""
+    latest_url = f'https://github.com/{target_repo}/releases/latest'
+    final_url, page_html = _http_get_text(latest_url, timeout=timeout)
+    m_tag = re.search(r'/releases/tag/([^/?#]+)', final_url)
+    if not m_tag:
+        raise RuntimeError('远程仓库暂无已发布的 Release')
+    tag = urllib.parse.unquote(m_tag.group(1)).strip()
+    if not tag:
+        raise RuntimeError('无法从 GitHub 页面解析最新 Release 版本号')
+
+    # Extract readable release title & short notes preview from HTML
+    name = tag
+    m_h1 = re.search(r'<h1[^>]*>(.*?)</h1>', page_html, re.IGNORECASE | re.DOTALL)
+    if m_h1:
+        cleaned = re.sub(r'<[^>]+>', '', m_h1.group(1)).strip()
+        if cleaned:
+            name = cleaned
+    body_preview = ''
+    m_body = re.search(r'class="[^"]*markdown-body[^"]*"[^>]*>(.*?)</div>', page_html, re.IGNORECASE | re.DOTALL)
+    if m_body:
+        plain = re.sub(r'<br\s*/?>', '\n', m_body.group(1), flags=re.IGNORECASE)
+        plain = re.sub(r'</(?:p|li|h\d|div|tr)>', '\n', plain, flags=re.IGNORECASE)
+        plain = re.sub(r'<[^>]+>', '', plain)
+        plain = plain.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>').replace('&quot;', '"')
+        lines = [ln.strip() for ln in plain.splitlines() if ln.strip()][:8]
+        body_preview = '\n'.join(lines)[:600]
+
+    # Discover downloadable .zip assets via GitHub's non-rate-limited expanded_assets endpoint
+    assets: list[dict] = []
+    seen_urls: set[str] = set()
+    try:
+        ea_url = f'https://github.com/{target_repo}/releases/expanded_assets/{urllib.parse.quote(tag, safe="")}'
+        _, ea_html = _http_get_text(ea_url, timeout=timeout)
+        pat = re.compile(
+            r'href="(/[^"]+/releases/download/[^"]+\.zip)"[^>]*>(.*?)</li>',
+            re.IGNORECASE | re.DOTALL,
+        )
+        for m in pat.finditer(ea_html):
+            rel_href = m.group(1)
+            dl_url = f'https://github.com{rel_href}'
+            if dl_url in seen_urls:
+                continue
+            seen_urls.add(dl_url)
+            fname = urllib.parse.unquote(rel_href.rsplit('/', 1)[-1])
+            size = _parse_human_size(m.group(2))
+            assets.append({
+                'name': fname,
+                'size': size,
+                'browser_download_url': dl_url,
+            })
+        if not assets:
+            for rel_href in re.findall(r'href="(/[^"]+/releases/download/[^"]+\.zip)"', ea_html, re.IGNORECASE):
+                dl_url = f'https://github.com{rel_href}'
+                if dl_url in seen_urls:
+                    continue
+                seen_urls.add(dl_url)
+                fname = urllib.parse.unquote(rel_href.rsplit('/', 1)[-1])
+                assets.append({'name': fname, 'size': 0, 'browser_download_url': dl_url})
+    except Exception:
+        pass
+
+    return {
+        'tag_name': tag,
+        'name': name,
+        'published_at': '',
+        'html_url': f'https://github.com/{target_repo}/releases/tag/{tag}',
+        'body': body_preview or f'已通过 GitHub 网页通道检测到最新版本 {tag}（当前 API 限流已自动绕过）',
+        'assets': assets,
+        'zipball_url': f'https://github.com/{target_repo}/archive/refs/tags/{urllib.parse.quote(tag, safe="")}.zip',
+    }
+
+
 def check_latest_release(repo: str | None = None, *, timeout: float = 12.0) -> dict:
-    """Query GitHub Releases API for the latest release and update cached state."""
+    """Query GitHub Releases API (with rate-limit-free web fallback) for the latest release."""
     target_repo = (repo or DEFAULT_REPO).strip()
     with _LOCK:
         if _STATE['state'] in ('downloading', 'extracting', 'applying', 'verifying'):
@@ -200,10 +298,14 @@ def check_latest_release(repo: str | None = None, *, timeout: float = 12.0) -> d
                 if not published:
                     raise RuntimeError('远程仓库暂无已发布的 Release') from e
                 rel = published[0]
-            elif e.code == 403:
-                raise RuntimeError('GitHub API 访问频率受限（HTTP 403），请稍后再试') from e
+            elif e.code in (403, 429, 500, 502, 503):
+                # API rate-limited or transient gateway error -> fall back to rate-limit-free web release endpoint
+                rel = _fetch_latest_release_via_web(target_repo, timeout=timeout)
             else:
                 raise RuntimeError(f'GitHub API 返回错误：HTTP {e.code}') from e
+        except (urllib.error.URLError, TimeoutError, OSError):
+            # Transient TLS/proxy hiccup on api.github.com -> fall back to github.com web release endpoint
+            rel = _fetch_latest_release_via_web(target_repo, timeout=timeout)
 
         tag = str(rel.get('tag_name') or '').strip()
         if not tag:
@@ -618,6 +720,8 @@ def apply_update_zip(
                     dst.unlink(missing_ok=True)
                 except Exception:
                     pass
+            with _LOCK:
+                _STATE['state'] = 'error'
             raise
 
     ver_record = {

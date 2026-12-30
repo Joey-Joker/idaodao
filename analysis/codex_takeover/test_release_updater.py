@@ -171,6 +171,36 @@ class TestReleaseUpdater(unittest.TestCase):
             self.assertEqual(dst_locked.read_bytes(), b'NEW_PYD_V2')
             self.assertGreaterEqual(len(calls), 3)
 
+    def test_web_fallback_when_api_rate_limited_403(self):
+        import urllib.error
+        from unittest.mock import patch
+
+        with ru._LOCK:
+            ru._STATE['state'] = 'idle'
+            ru._STATE['latest'] = None
+
+        def fake_api(url, timeout=12.0):
+            raise urllib.error.HTTPError(url, 403, 'rate limit exceeded', {}, None)
+
+        def fake_web(url, timeout=12.0, *, accept='text/html'):
+            if url.endswith('/releases/latest'):
+                return (
+                    'https://github.com/fortuneCookieGO/idaodao/releases/tag/v0.5.1-wegame-1229',
+                    '<html><h1>v0.5.1-wegame-1229</h1><div class="markdown-body"><p>增量修复</p></div></html>',
+                )
+            return (
+                url,
+                '<li><a href="/fortuneCookieGO/idaodao/releases/download/v0.5.1-wegame-1229/tiandao_patch_v0.5.1-wegame-1229.zip">zip</a><span>9.68 MB</span></li>',
+            )
+
+        with patch.object(ru, '_http_get_json', side_effect=fake_api), \
+             patch.object(ru, '_http_get_text', side_effect=fake_web):
+            st = ru.check_latest_release('fortuneCookieGO/idaodao')
+        self.assertEqual(st['error'], '')
+        self.assertEqual(st['latest']['tag'], 'v0.5.1-wegame-1229')
+        self.assertEqual(st['latest']['asset_name'], 'tiandao_patch_v0.5.1-wegame-1229.zip')
+        self.assertGreater(st['latest']['asset_size'], 9_000_000)
+
     def test_real_local_saves_pass_subprocess_verifier(self):
         here = Path(__file__).resolve().parent
         saves = sorted(here.glob('role_inventory_*.mall.json'))
