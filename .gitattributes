@@ -1,10 +1,10 @@
 # Preserve exact byte-for-byte SHA256 checksums for all game data tables and binary assets across OS/autocrlf settings
-static/**/*.json -text
-static/**/*.jsonl -text
-static/**/*.xml -text
-static/**/*.csv -text
-static/**/*.txt -text
-static/**/*.lua -text
+analysis/codex_takeover/static/**/*.json -text
+analysis/codex_takeover/static/**/*.jsonl -text
+analysis/codex_takeover/static/**/*.xml -text
+analysis/codex_takeover/static/**/*.csv -text
+analysis/codex_takeover/static/**/*.txt -text
+analysis/codex_takeover/static/**/*.lua -text
 *.json -text
 *.jsonl -text
 *.xml -text

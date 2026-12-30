@@ -5,26 +5,34 @@ __pycache__/
 
 # Misc stray files
 $null
+*.disabled
+*.stop
+*.bak
+*.bak_*
 
 # Runtime sessions, logs, saves, databases
 offline_sessions/
 offline_sessions*/
+backups/
+runtime/
 tmp/
 *.log
 *.jsonl
 *.pid
 *.tmp
-*.bak
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
 role_*.json
 offline_*.json
 session_*.json
+server_*.json
+launcher_config.json
 launcher_server.state.json
-!offline_identity_rules.json
-!offline_dungeon_rules.json
-!offline_world_mob_rules.json
+release_version.json
+!analysis/codex_takeover/offline_identity_rules.json
+!analysis/codex_takeover/offline_dungeon_rules.json
+!analysis/codex_takeover/offline_world_mob_rules.json
 
 # Historical deployment snapshots & backups
 *_deployment_*/
@@ -39,13 +47,13 @@ villa_dirty_acceptance_*/
 dungeon_client_qa/
 
 # Heavy extracted game-table JSON/data dumps under static/ (keep Python code & tests!)
-static/dungeons/
-static/**/*.json
-static/**/*.txt
-static/**/*.lua
-static/**/*.csv
-static/**/*.md
-static/**/*.pkl
+analysis/codex_takeover/static/dungeons/
+analysis/codex_takeover/static/**/*.json
+analysis/codex_takeover/static/**/*.txt
+analysis/codex_takeover/static/**/*.lua
+analysis/codex_takeover/static/**/*.csv
+analysis/codex_takeover/static/**/*.md
+analysis/codex_takeover/static/**/*.pkl
 *.bin
 *.asm
 *.xml
@@ -60,7 +68,3 @@ static/**/*.pkl
 *.dll
 *.sfc
 *.vfs
-# Standalone release artifacts
-!static/shenbing/dabei_shenjian_1223.json
-!releases/*.zip
-!releases/*.cmd
