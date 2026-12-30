@@ -453,15 +453,59 @@ def _locate_extracted_roots(stage_dir: Path) -> tuple[Path, Path | None]:
     raise RuntimeError('更新包结构无法识别（未找到 launcher_server.py）')
 
 
+def _files_identical(src: Path, dst: Path) -> bool:
+    if not dst.is_file():
+        return False
+    try:
+        if src.stat().st_size != dst.stat().st_size:
+            return False
+        return _sha256_file(src) == _sha256_file(dst)
+    except OSError:
+        return False
+
+
+def _cleanup_stale_upd_old(directory: Path) -> None:
+    for pattern in ('*.upd.tmp', '*.upd_old_*'):
+        for stale in directory.glob(pattern):
+            try:
+                stale.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def _copy_file_atomic(src: Path, dst: Path) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + '.upd.tmp')
+    shutil.copy2(src, tmp)
     try:
-        shutil.copy2(src, tmp)
         os.replace(tmp, dst)
-    except OSError:
+        return
+    except OSError as first_err:
+        # On Windows, a loaded .pyd/.dll (e.g. td_native_rs.pyd) cannot be overwritten
+        # in-place (WinError 5 / 32), but Windows DOES allow renaming it aside first.
+        winerr = getattr(first_err, 'winerror', None)
+        if dst.is_file() and (isinstance(first_err, PermissionError) or winerr in (5, 32)):
+            aside = dst.with_name(f'{dst.name}.upd_old_{os.getpid()}_{int(time.time() * 1000)}')
+            try:
+                os.replace(dst, aside)
+                os.replace(tmp, dst)
+                try:
+                    aside.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                return
+            except OSError:
+                # Best effort restore if rename-aside partially happened
+                if aside.is_file() and not dst.is_file():
+                    try:
+                        os.replace(aside, dst)
+                    except OSError:
+                        pass
         tmp.unlink(missing_ok=True)
-        shutil.copy2(src, dst)
+        try:
+            shutil.copy2(src, dst)
+        except OSError as final_err:
+            raise OSError(f'{final_err} ({dst.name})') from final_err
 
 
 def apply_update_zip(
@@ -478,6 +522,9 @@ def apply_update_zip(
     updated = 0
     preserved = 0
     tag = str(release_meta.get('tag') or '')
+
+    # Clean any leftover temp/renamed files from earlier updates
+    _cleanup_stale_upd_old(dst_here)
 
     # Step 1: Back up ALL local player saves & configs before modifying any file
     backup_name, pre_hashes = _backup_user_saves(dst_here, tag)
@@ -508,6 +555,8 @@ def apply_update_zip(
 
         def _stage_and_write(sf: Path, dst: Path) -> None:
             nonlocal rb_idx, updated
+            if _files_identical(sf, dst):
+                return
             if dst.is_file():
                 rb_idx += 1
                 rb_copy = rollback_dir / f'{rb_idx}.bak'
@@ -699,6 +748,7 @@ def start_pull_update(*, force: bool = False) -> dict:
 def start_background_check() -> None:
     """Trigger a non-blocking release check once on console startup."""
     def _bg():
+        _cleanup_stale_upd_old(HERE)
         time.sleep(1.5)
         try:
             check_latest_release(timeout=8.0)

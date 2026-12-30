@@ -136,6 +136,41 @@ class TestReleaseUpdater(unittest.TestCase):
             self.assertFalse((here / 'release_version.json').exists())
             self.assertEqual((here / 'role_inventory_281475032260659.mall.json').read_text(encoding='utf-8'), '{"my_save": true}')
 
+    def test_skips_identical_files_and_handles_locked_pyd_hot_swap(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src_same = root / 'src_same.pyd'
+            dst_same = root / 'dst_same.pyd'
+            src_same.write_bytes(b'SAME_PYD_BYTES')
+            dst_same.write_bytes(b'SAME_PYD_BYTES')
+            self.assertTrue(ru._files_identical(src_same, dst_same))
+
+            # Simulate Windows WinError 32 on direct overwrite of a loaded .pyd,
+            # verifying rename-aside hot-swap succeeds cleanly.
+            src_new = root / 'src_new.pyd'
+            dst_locked = root / 'td_native_rs.pyd'
+            src_new.write_bytes(b'NEW_PYD_V2')
+            dst_locked.write_bytes(b'OLD_PYD_V1')
+            real_replace = ru.os.replace
+            calls = []
+
+            def fake_replace(a, b):
+                calls.append((Path(a).name, Path(b).name))
+                if Path(a).name.endswith('.upd.tmp') and Path(b).name == 'td_native_rs.pyd' and len(calls) == 1:
+                    err = PermissionError(13, 'in use')
+                    err.winerror = 32
+                    raise err
+                return real_replace(a, b)
+
+            ru.os.replace = fake_replace
+            try:
+                ru._copy_file_atomic(src_new, dst_locked)
+            finally:
+                ru.os.replace = real_replace
+
+            self.assertEqual(dst_locked.read_bytes(), b'NEW_PYD_V2')
+            self.assertGreaterEqual(len(calls), 3)
+
     def test_real_local_saves_pass_subprocess_verifier(self):
         here = Path(__file__).resolve().parent
         saves = sorted(here.glob('role_inventory_*.mall.json'))
