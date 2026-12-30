@@ -11,11 +11,17 @@ def _max_effects(skill_type):
             if row['eSkillType'] == skill_type and row['eEffectRule'] == 'PSER_MAX'}
 
 
+def active_pets(state):
+    """Pets providing passive skills: explicitly enabled ones, or all owned pets when none is enabled."""
+    pets = list(state.identity['activities'].get('pets', {}).get('owned', {}).values())
+    enabled = [pet for pet in pets if pet['status_mask'] & 1]
+    return enabled or pets
+
+
 def max_effect(state, skill_type):
-    pets = state.identity['activities'].get('pets', {}).get('owned', {})
-    enabled = [pet for pet in pets.values() if pet['status_mask'] & 1]
-    if not enabled:
+    pets = active_pets(state)
+    if not pets:
         return 0
     effects = _max_effects(skill_type)
-    return max((effects.get(skill['skill_id'], 0) for pet in enabled
+    return max((effects.get(skill['skill_id'], 0) for pet in pets
                 for skill in pet['common_skills']), default=0)

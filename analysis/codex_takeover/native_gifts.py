@@ -505,7 +505,8 @@ class Gifts:
                 complete(store,proposed,self.role,row['achievement_item'],achievement_token)
             if 'avatar_frame' in row:
                 from native_avatar_frame import unlock
-                unlock(proposed)
+                unlock(proposed,row['avatar_frame'],row['avatar_frame_seconds'],store.wall_clock(),
+                       row['avatar_frame_duplicate'],category='frame')
             if 'head_image' in row:
                 from native_avatar_frame import unlock_head_image
                 unlock_head_image(proposed,row['head_image'],row['head_image_seconds'],store.wall_clock(),row['head_image_duplicate'])
@@ -705,7 +706,8 @@ class Gifts:
                         unlock(proposed,row['head_print'],store.wall_clock(),seconds=row.get('head_print_seconds'))
                     if 'card_background' in row:
                         from native_avatar_frame import unlock_background
-                        unlock_background(proposed,store.wall_clock())
+                        unlock_background(proposed,store.wall_clock(),row['card_background'],
+                                           row['card_background_seconds'],row['card_background_duplicate'])
                     if any(key in row for key in ('footprint','bliss_flower','timed_appearance')):
                         if self.timed_appearance is None:raise PurchaseError('装扮状态服务未就绪，道具未消耗。')
                         self.timed_appearance.apply(proposed,row)
@@ -906,12 +908,15 @@ class Gifts:
             if row['head_print_notice']:
                 extra.append(build_system_chat(row['head_print_notice'],server_time=int(now)))
         if 'avatar_frame' in row or 'card_background' in row or 'head_image' in row:
-            from native_avatar_frame import BACKGROUND_NOTICE, NOTICE, initial as avatar_frame_sync
+            from native_avatar_frame import initial as avatar_frame_sync
             from native_system_chat import build_system_chat
             now=store.wall_clock()
             extra.extend(avatar_frame_sync(store.state,now))
-            notice = row['head_image_notice'] if 'head_image' in row else (BACKGROUND_NOTICE if 'card_background' in row else NOTICE)
-            extra.append(build_system_chat(notice,server_time=int(now)))
+            notice = (row.get('head_image_notice') if 'head_image' in row
+                      else row.get('card_background_notice') if 'card_background' in row
+                      else row.get('avatar_frame_notice'))
+            if notice:
+                extra.append(build_system_chat(notice,server_time=int(now)))
         if consumable_plan is not None:
             extra.extend(self.consumable_buffs.install(consumable_plan))
         if social_plan is not None:

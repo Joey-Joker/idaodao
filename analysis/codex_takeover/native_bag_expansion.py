@@ -94,11 +94,14 @@ def pet_expansion_sizes():
             if row['eSkillType'] == 'PST_EXPAND_BAG' and row['eEffectRule'] == 'PSER_MAX'}
 
 
-def capacity(state):
+def capacity(state, *, enabled_only=False):
+    from pet_passive import active_pets
     pets = state.identity['activities'].get('pets', {})
     sizes = pet_expansion_sizes() if pets.get('owned') else {}
+    sources = ([pet for pet in pets.get('owned', {}).values() if pet['status_mask'] & 1]
+               if enabled_only else active_pets(state))
     bonus = max((sizes.get(skill['skill_id'], 0)
-                 for pet in pets.get('owned', {}).values() if pet['status_mask'] & 1
+                 for pet in sources
                  for skill in pet['common_skills']), default=0)
     return ordinary_capacity(installed_capacity(state.installed_bags) + bonus)
 

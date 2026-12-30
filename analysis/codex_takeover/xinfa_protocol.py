@@ -121,7 +121,7 @@ def new_row(row):
     result+=struct.pack('>BQ',row.get('locked',0),int(row.get('instance_uid',0)))
     return result
 
-def info(progress):
+def info(progress, jingmai_progress=None):
     """45AC full information, including new books and milestone progress."""
     names=progress.get('page_names',[])
     if len(names)>10:raise ValueError('Xinfa page count')
@@ -165,7 +165,10 @@ def info(progress):
     body+=struct.pack('>i',len(milestones))
     body+=b''.join(milestone_row(row) for _,row in sorted(milestones.items(),key=lambda item:int(item[0])))
     # WeGame 2026-12-23 45AC tail (0x13f13f7 -> 0x13f0740): stXinfa2_slot_growth (5 x 12B slots + iPage_id = 64B).
-    body+=struct.pack('>16i',*([0]*15),progress.get('page',0))
+    # Keep the persisted slot growth in sync with 0x4583, otherwise the client
+    # keeps submitting stale expected_growth and every 0x4580 upgrade is refused.
+    from xinfa_slot_growth import encode_slot_info
+    body+=encode_slot_info(progress,jingmai_progress)
     return response(0x45ac,body)
 
 def combine_scroll_response(item_id,count,error=0):

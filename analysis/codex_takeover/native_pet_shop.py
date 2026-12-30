@@ -4,6 +4,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 import struct
+from types import SimpleNamespace
 
 from identity_hunting_pet_catalog import skills
 from market_protocol import decode_global_open_request
@@ -14,6 +15,7 @@ from npc_protocol import (
     decode_npc_shop_buy_request,
 )
 from pet_lifetime import require_alive
+from pet_passive import active_pets
 from native_pet_shop_repair import repair
 from native_pet_shop_sales import ShopSales
 
@@ -52,10 +54,7 @@ class PortableShop:
             core = self.host.catalog.attributes(self.host.state['core']['identities'])
         now = int(self.host.clock())
         shop_skills = {sid for sid, skill in skills().items() if skill['eSkillType'] == 'PST_PORTABLE_SHOP'}
-        owned = self.host.state['activities'].get('pets', {}).get('owned', {})
-        for pet in owned.values():
-            if not pet['status_mask'] & 1:
-                continue
+        for pet in active_pets(SimpleNamespace(identity=self.host.state)):
             if not any(entry['skill_id'] in shop_skills for entry in pet['common_skills']):
                 continue
             try:

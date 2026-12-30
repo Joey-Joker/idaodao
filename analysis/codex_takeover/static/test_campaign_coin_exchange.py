@@ -231,7 +231,7 @@ class CampaignCoinExchangeTests(unittest.TestCase):
         self.assertLess(market.error(session.handle_request(0x37de, request(actor, 2, 4332, shelf=17638,
                                                                           sequence=6215))), 0)
         self.assertEqual((count(2491129), count(ITEM)), (180, 1))
-        self.assertIsNone(store.state.avatar_frame)
+        self.assertFalse(store.state.avatar_frame)
         self.assertLess(select_frame(6217, FRAME)[0], 0)
         self.assertEqual(session.handle_request(SET_REQUEST,
             native_request(actor + 1, SET_REQUEST, 6218, struct.pack('>i', FRAME))), [])
@@ -247,11 +247,11 @@ class CampaignCoinExchangeTests(unittest.TestCase):
         replies = session.handle_request(0x3e80, unlock)
         self.assertEqual(gifts.error(replies), 0)
         synced_frame(replies, 0)
-        self.assertEqual((count(ITEM), store.state.avatar_frame), (0, 0))
+        self.assertEqual((count(ITEM), store.state.avatar_frame), (0, dict(owned=[FRAME], shown=0)))
 
         with patch('native_inventory_store.atomic_replace', side_effect=OSError('isolated frame select failure')):
             self.assertLess(select_frame(6220, FRAME)[0], 0)
-        self.assertEqual(store.state.avatar_frame, 0)
+        self.assertEqual(store.state.avatar_frame, dict(owned=[FRAME], shown=0))
         self.assertLess(select_frame(6221, FRAME + 1)[0], 0)
         self.assertEqual(select_frame(6222, FRAME), (0, FRAME))
         self.assertEqual(select_frame(6223, 0), (0, 0))
@@ -276,7 +276,8 @@ class CampaignCoinExchangeTests(unittest.TestCase):
         self.assertEqual(store.path.read_bytes(), saved)
         session, store = enter()
         synced_frame(loaded(6226), FRAME)
-        self.assertEqual((count(2491129), count(ITEM), store.state.avatar_frame), (180, 1, FRAME))
+        self.assertEqual((count(2491129), count(ITEM), store.state.avatar_frame),
+                         (180, 1, dict(owned=[FRAME], shown=FRAME)))
         self.assertEqual(store.state.head_print['shown'], [9170, 0, 0])
 
     def test_linggu_shards_exchange_and_pay_original_refinement(self):
@@ -529,12 +530,13 @@ class CampaignCoinExchangeTests(unittest.TestCase):
         unlocked = session.handle_request(0x3e80, use)
         deadline = wall + BACKGROUND_SECONDS
         self.assertEqual(gifts.error(unlocked), 0)
-        self.assertEqual(store.state.card_background, dict(expires_at=deadline, shown=DEFAULT_BACKGROUND))
+        self.assertEqual(store.state.card_background,
+                         dict(owned=[], shown=DEFAULT_BACKGROUND, timed={str(BACKGROUND): deadline}))
         self.assertFalse(any(item.template_id == BACKGROUND_ITEM for item in store.state.items))
         sync(unlocked, (1, DEFAULT_BACKGROUND, BACKGROUND, deadline), (0, 0, 0, 0))
 
         proposed = deepcopy(store.state)
-        proposed.avatar_frame = FRAME
+        proposed.avatar_frame = dict(owned=[FRAME], shown=FRAME)
         store._deliver(proposed, Offer('fixture.goose.replacement', BACKGROUND_ITEM, 1, 'points', 0, 1), 1)
         store._commit(proposed)
         session.active[2]._restore()
